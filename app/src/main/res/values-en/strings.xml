@@ -1,11 +1,7 @@
 <resources>
     <string name="app_name">Aurō Player</string>
-    <string name="open_file">Open File (WAV/FLAC)</string>
     <string name="no_file_loaded">No file loaded</string>
     <string name="play">Play</string>
-    <string name="pause">Pause</string>
-    <string name="stop">Stop</string>
-    <string name="initial_time">00:00</string>
 
     <!-- Empty States -->
     <string name="empty_library_title">No music found</string>
@@ -24,7 +20,6 @@
     <string name="permission_library_title">Choose your music folder</string>
     <string name="permission_library_message">Select a folder on your device where your music is stored. Aurō accesses only the folders you authorize.</string>
     <string name="permission_action_grant">Choose folder</string>
-    <string name="permission_action_settings">Open settings</string>
     <string name="permission_notification_denied">Enable notifications to control playback.</string>
     <string name="permission_notification_action">Enable</string>
 
@@ -42,7 +37,6 @@
     <string name="search_section_tracks">Tracks</string>
     <string name="search_section_albums">Albums</string>
     <string name="search_section_artists">Artists</string>
-    <string name="search_view_all">View all</string>
 
     <!-- Playback Error -->
     <string name="playback_error_skipping">Could not play “%1$s”. Skipping…</string>
@@ -67,11 +61,9 @@
     <string name="settings_rescan_library">Refresh library</string>
     <string name="settings_rescan_library_desc">Reload audio files from device</string>
     <string name="settings_music_folders">Music folders</string>
-    <string name="settings_music_folders_desc">All media (tap to choose folder)</string>
     <string name="settings_music_folders_empty">No folder selected (tap to choose)</string>
     <string name="settings_add_folder">Add music folder</string>
     <string name="settings_add_folder_desc">Authorize another folder or SD card</string>
-    <string name="settings_music_folder_selected">Accessing only: %1$s</string>
     <string name="settings_music_folder_clear">Remove folder</string>
     <string name="settings_pause_headset">Pause on headset disconnect</string>
     <string name="settings_pause_headset_desc">Stops playback when Bluetooth or wired headphones are disconnected</string>
@@ -117,17 +109,12 @@
     <string name="notification_next">Next</string>
 
     <!-- Accessibility & Semantics (Phase 5.1 & 5.2) -->
-    <string name="cd_track_progress">Track progress</string>
-    <string name="progress_state_desc">%1$s of %2$s</string>
-    <string name="cd_seek_back_10">Rewind 10 seconds</string>
-    <string name="cd_seek_forward_10">Fast forward 10 seconds</string>
     <string name="cd_eq_band">%1$s band</string>
     <string name="cd_album_cover">Album cover</string>
     <string name="cd_favorite">Favorite</string>
     <string name="cd_unfavorite">Remove from favorites</string>
     <string name="cd_more_options">More options</string>
     <string name="cd_collapse">Collapse</string>
-    <string name="cd_close">Close</string>
     <string name="cd_back">Back</string>
     <string name="cd_shuffle">Shuffle</string>
     <string name="cd_repeat">Repeat</string>
@@ -153,8 +140,6 @@
     <string name="ok">OK</string>
     <string name="unknown_artist">Unknown</string>
     <string name="unknown_album">Unknown album</string>
-    <string name="rating_stars_toast">Rated %1$d stars</string>
-    <string name="rating_removed_toast">Rating removed</string>
 
     <!-- Plurals (Phase 5.3) -->
     <string name="tracks_count_zero">0 tracks</string>
@@ -188,11 +173,7 @@
     </plurals>
 
     <!-- Now Playing (Phase 5.3) -->
-    <string name="queue_label">Queue</string>
-    <string name="lyrics_label">Lyrics</string>
     <string name="end_of_queue">End of queue</string>
-    <string name="section_queue_with_count">QUEUE (%1$d)</string>
-    <string name="section_queue">QUEUE</string>
 
     <!-- Dialogs & Overlays (Phase 5.3) -->
     <string name="context_rating">Rating:</string>
@@ -210,16 +191,11 @@
     <string name="track_info_sample_rate">Sample Rate</string>
     <string name="track_info_bitrate">Bitrate</string>
     <string name="track_info_path">Path</string>
-    <string name="add_to_playlist_title">Add to playlist</string>
-    <string name="new_playlist_header">New playlist</string>
     <string name="new_playlist_hint">Playlist name…</string>
-    <string name="create_and_add">Create &amp; Add</string>
     <string name="new_playlist_button">+ New Playlist</string>
-    <string name="no_playlists_yet">No playlists created yet</string>
     <string name="sleep_timer_title">Sleep timer</string>
     <string name="sleep_timer_active_desc">ACTIVE: %1$dm %2$ds remaining</string>
     <string name="sleep_timer_stop_at_end">Play until end of track</string>
-    <string name="menu_sheet_title">Menu</string>
     <string name="audio_engine_title">Native audio engine</string>
     <string name="audio_engine_pipeline">Pipeline</string>
     <string name="audio_engine_pipeline_val">Google Oboe (C++ High-Performance)</string>
@@ -256,20 +232,11 @@
 
     <!-- Library & Navigation (Phase 5.3) -->
     <string name="tab_home">Home</string>
-    <string name="tab_queue">Queue</string>
-    <string name="home_title">Home</string>
-    <string name="home_continue_listening">Continue Listening</string>
-    <string name="home_recently_played">Recently Played</string>
-    <string name="home_most_played">Most Played</string>
     <string name="home_recently_added">Recently Added</string>
     <string name="home_top_albums">Top albums</string>
     <string name="library_pins_title">Pinned</string>
     <string name="action_pin">Pin to Library</string>
     <string name="action_unpin">Unpin</string>
-    <string name="volume_label">Volume</string>
-    <string name="now_playing_mode_artwork">Artwork</string>
-    <string name="now_playing_mode_lyrics">Lyrics</string>
-    <string name="now_playing_mode_queue">Queue</string>
     <string name="play_all">Play All</string>
     <string name="shuffle_all">Shuffle</string>
     <string name="library_breadcrumb">Library</string>
@@ -278,7 +245,6 @@
     <string name="tab_equalizer">Equalizer</string>
     <string name="tab_library">Library</string>
     <string name="tab_search">Search</string>
-    <string name="tab_menu">Menu</string>
     <string name="tab_tune">Audio &amp; Settings</string>
     <string name="home_greeting_recommended">Home</string>
     <string name="home_mix_shuffle">Shuffle</string>
@@ -288,7 +254,6 @@
     <string name="home_mix_recent">Recent</string>
     <string name="home_banner_collections">Collections</string>
     <string name="view_all">View all</string>
-    <string name="hub_title">Audio &amp; Settings</string>
     <string name="top_songs">Top Songs</string>
 
     <!-- Equalizer (Phase 5.3) -->
@@ -402,7 +367,6 @@
     <string name="queue_item_removed">Removed from queue</string>
     <string name="queue_manual_cleared">Queue cleared</string>
     <string name="history_clear">Clear history</string>
-    <string name="history_empty">No listening history yet</string>
     <string name="history_added_next">Added to play next</string>
 
     <!-- Streaming-Style Artist Screen -->
@@ -413,9 +377,7 @@
     <string name="artist_show_feats">Show features</string>
     <string name="artist_change_media">Change photo or GIF</string>
     <string name="artist_remove_media">Remove photo</string>
-    <string name="artist_media_updated">Artist photo updated</string>
     <string name="artist_media_removed">Artist photo removed</string>
-    <string name="artist_see_all">See all</string>
 
     <!-- Library, Queue Search & Years -->
     <string name="tracks_filtered_count">%1$d of %2$d tracks</string>
@@ -508,7 +470,6 @@
     <string name="media_editor_paused_mode_title">When GIFs are paused</string>
     <string name="media_editor_mode_gif_frame">GIF frame</string>
     <string name="media_editor_mode_static_image">Static image</string>
-    <string name="media_editor_updated">Media updated</string>
     <string name="settings_section_backup">Backup &amp; Permanence</string>
     <string name="settings_backup_export">Export backup (.zip)</string>
     <string name="settings_backup_export_desc">Saves playlists, collections, album notes, custom covers, GIFs and stats</string>

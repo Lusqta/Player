@@ -1,6 +1,5 @@
 package com.lucas.player.ui.theme
 
-import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.RuntimeShader
 import android.os.Build
@@ -63,7 +62,6 @@ import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.max
 import kotlin.math.sin
-import kotlin.math.sqrt
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -80,12 +78,9 @@ import kotlinx.coroutines.withContext
 object AuroColor {
     val Canvas = Color(0xFF050505)                      // Fundo OLED profundo
     val Black = Canvas                                  // Alias
-    val SurfaceLow = Color(0xFF0E0E10)                  // Navbar, fundos secundários
     val SurfaceCard = Color(0xFF151518)                 // Cards de álbuns, configurações, mini player
     val SurfaceGrouped = Color(0xFF1C1C20)              // Sheets, diálogos, grupos do EQ
     val SurfaceElevated = Color(0xFF25252A)             // Placeholders, pílulas elevadas
-    val NavBarBg = Color(0xE0161618)                    // Fundo da barra flutuante (88% opacidade)
-    val NavBarBorder = Color.White.copy(alpha = 0.08f)  // Borda sutil da navbar
     val ControlGlass = Color.White.copy(alpha = 0.22f)  // Botões de controle translúcidos
     val PillMuted = Color.White.copy(alpha = 0.12f)     // Pílulas secundárias ("Ver tudo")
     val TextPrimary = Color(0xFFFFFFFF)                 // Texto principal 100% branco
@@ -93,11 +88,9 @@ object AuroColor {
     val TextTertiary = Color.White.copy(alpha = 0.46f)  // Rótulos terciários 46% branco (WCAG em dicas/legendas)
     val LyricsInactive = Color.White.copy(alpha = 0.28f)// Exclusivo para versos inativos da letra
     val ScrubberTrack = Color.White.copy(alpha = 0.20f) // Trilho inativo do scrubber
-    val ScrubberActive = Color(0xFFFFFFFF)              // Trilho ativo do scrubber branco puro
     val Separator = Color.White.copy(alpha = 0.08f)     // Divisores sutis
     val Hairline = Separator                            // Alias
     val IconMono = Color(0xFFEBEBF5).copy(alpha = 0.85f)// Ícones monocromáticos
-    val FavoriteYellow = Color(0xFFFFD60A)              // Estrela/coração ativo
     val ToggleGreen = Color(0xFF34C759)                 // Chave ativa padrão
     val Danger = Color(0xFFFF453A)                      // Ações destrutivas
     val Track = ScrubberTrack                           // Alias
@@ -205,14 +198,6 @@ object AuroType {
     val Label = Subtitle
     val Display = HeroName
     val Title = SectionTitle
-    val NavLabel = TextStyle(
-        fontFamily = AuroFontFamily,
-        fontSize = 10.sp,
-        lineHeight = 12.sp,
-        fontWeight = FontWeight.Normal,
-        color = AuroColor.TextSecondary
-    )
-    val SectionHeader = MicroLabel.copy(letterSpacing = 1.sp)
     val FastScroller = TextStyle(
         fontFamily = AuroFontFamily,
         fontSize = 8.5.sp,
@@ -223,37 +208,16 @@ object AuroType {
 }
 
 object AuroSpace {
-    val xxs = 2.dp
-    val xs = 4.dp
     val s = 8.dp
     val m = 12.dp
     val l = 16.dp
-    val xl = 20.dp
-    val xxl = 24.dp
-    val xxxl = 32.dp
-
-    val Micro = 4.dp
-    val Compact = 8.dp
-    val Standard = 12.dp
-    val ScreenGutter = 16.dp
-    val Section = 24.dp
-    val Large = 32.dp
     val TouchTarget = 48.dp
-
     val ScreenMargin = 24.dp
-    val EdgeMargin = 24.dp
 }
 
 object AuroHeight {
-    val MiniPlayer = 56.dp
-    val TabBar = 62.dp
-    val CategoryRow = 48.dp
-    val TrackRow = 54.dp
     val GlassButton = 40.dp
     val TouchTarget = 48.dp
-    val Dock = 122.dp
-    val DockCollapsed = 62.dp
-    val SearchField = 48.dp
     val DialogOption = 48.dp
     val DialogInputField = 44.dp
     val Chip = 32.dp
@@ -262,16 +226,10 @@ object AuroHeight {
 object AuroRadius {
     val hero = 0.dp
     val cover = 0.dp
-    val sheet = 28.dp
     val card = 24.dp
-    val mix = 16.dp
     val artist = 0.dp
     val thumbnail = 0.dp
     val pill = 999.dp
-
-    val chip = pill
-    val dock = pill
-    val button = pill
 }
 
 val AuroSquircle = RoundedCornerShape(0.dp)
@@ -280,7 +238,6 @@ object AuroMotion {
     // Spatial: posição, escala, tamanho, forma (elásticas e interrompíveis)
     fun <T> spatialFast(): FiniteAnimationSpec<T> = spring(dampingRatio = 0.72f, stiffness = 520f)
     fun <T> spatialDefault(): FiniteAnimationSpec<T> = spring(dampingRatio = 0.80f, stiffness = 340f)
-    fun <T> spatialSlow(): FiniteAnimationSpec<T> = spring(dampingRatio = 0.84f, stiffness = 240f)
 
     // Effects: cor e opacidade (damping = 1.0, ZERO overshoot)
     fun <T> effectsFast(): FiniteAnimationSpec<T> = spring(dampingRatio = 1.0f, stiffness = 600f)
@@ -291,7 +248,6 @@ object AuroMotion {
 
     val Emphasized = CubicBezierEasing(0.2f, 0f, 0f, 1f)   // Suave e responsivo
     const val ColorMs = 700                                 // Transição de cores da capa
-    const val DriftMs = 18000                               // Onda de fundo do Now Playing
     fun <T> accent(): FiniteAnimationSpec<T> = effectsDefault()
     fun <T> liquid(): FiniteAnimationSpec<T> = spatialDefault()
     fun <T> press(): FiniteAnimationSpec<T> = spatialFast()
@@ -309,7 +265,6 @@ data class AuroAccent(
     val mesh4: Color = Color(0xFF101012)
 ) {
     companion object {
-        val WarmRed = Color(0xFF9A1D1D)
         val Neutral = AuroAccent(
             a = Color(0xFF0A84FF),
             b = Color(0xFF0071E3),
@@ -506,19 +461,6 @@ object CoverGlow {
     }
 }
 
-// <AuroTilt>
-/** Inclinação do celular -> direção da luz do ouvinte. Pura (sem Android), testável na JVM. */
-object AuroTilt {
-    fun light(gx: Float, gy: Float, sideGain: Float = 1.6f, bias: Float = 0.25f): FloatArray {
-        val x = (gx / 9.81f) * sideGain
-        val y = -(gy / 9.81f) - bias
-        val len = sqrt(x * x + y * y)
-        val inPlane = sqrt(gx * gx + gy * gy) / 9.81f
-        val gain = 0.6f + 0.4f * inPlane.coerceIn(0f, 1f)
-        return if (len < 1e-4f) floatArrayOf(0f, -1f, gain) else floatArrayOf(x / len, y / len, gain)
-    }
-}
-// </AuroTilt>
 
 // ─────────────────── CompositionLocals & Tema ───────────────────
 

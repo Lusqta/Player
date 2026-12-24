@@ -7,7 +7,6 @@ import android.os.Handler
 import android.os.Looper
 import android.provider.DocumentsContract
 import com.lucas.player.model.*
-import java.io.File
 import java.util.concurrent.Executors
 
 class LibraryRepository() {

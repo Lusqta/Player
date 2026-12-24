@@ -23,40 +23,11 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.animation.*
-import androidx.compose.animation.core.*
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.lazy.LazyListState
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
-import java.io.File
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.PlaylistAdd
-import androidx.compose.material.icons.automirrored.rounded.PlaylistPlay
-import androidx.compose.material.icons.automirrored.rounded.QueueMusic
-import androidx.compose.material.icons.rounded.*
-import androidx.compose.material3.*
 import androidx.compose.runtime.*
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawWithContent
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.layer.drawLayer
-import androidx.compose.ui.graphics.rememberGraphicsLayer
-import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.layout.onSizeChanged
-import androidx.compose.ui.layout.positionInRoot
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
-import androidx.compose.ui.zIndex
-import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.lifecycleScope
 import com.lucas.player.data.BackupManager
@@ -70,13 +41,17 @@ import com.lucas.player.queue.QueueSection
 import com.lucas.player.queue.RepeatMode
 import com.lucas.player.queue.ShuffleMode
 import com.lucas.player.service.PlaybackService
+import com.lucas.player.ui.AuroAppScaffold
+import com.lucas.player.ui.AuroCrashRecoveryScreen
+import com.lucas.player.ui.AuroLibraryPermissionScreen
 import com.lucas.player.ui.GroupItem
 import com.lucas.player.ui.components.*
 import com.lucas.player.ui.navigation.NavScreen
 import com.lucas.player.ui.navigation.PlayerNavController
 import com.lucas.player.ui.screens.*
-import com.lucas.player.ui.screens.HomePlaylist
-import com.lucas.player.ui.theme.*
+import com.lucas.player.ui.theme.AuroAccent
+import com.lucas.player.ui.theme.CoverGlow
+import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -86,8 +61,6 @@ import kotlinx.coroutines.withContext
 sealed class LibraryAccess {
     object Granted : LibraryAccess()
     object NeedsRequest : LibraryAccess()
-    object Denied : LibraryAccess()
-    object PermanentlyDenied : LibraryAccess()
 }
 
 private data class HomeSnapshot(
@@ -113,23 +86,6 @@ class MainActivity : ComponentActivity(), PlaybackService.PlaybackListener {
 
     // Controlador de Navegação com Pilha de Histórico estilo Apple Music 7.0.2
     private val navController = PlayerNavController(NavScreen.Home)
-
-    private fun screenDepth(screen: NavScreen): Int = when (screen) {
-        is NavScreen.Home -> 0
-        is NavScreen.LibraryRoot -> 1
-        is NavScreen.CategoryList,
-        is NavScreen.MostPlayed,
-        is NavScreen.Search,
-        is NavScreen.Equalizer,
-        is NavScreen.Queue,
-        is NavScreen.Settings -> 2
-        is NavScreen.Drilldown,
-        is NavScreen.AlbumCollectionDetail,
-        is NavScreen.ArtistProfile -> 3
-        is NavScreen.ArtistTracks,
-        is NavScreen.ArtistDiscography -> 4
-        is NavScreen.NowPlaying -> 5
-    }
 
     // Estados Reativos do Player
     private val currentTrackState = mutableStateOf<Track?>(null)
@@ -199,23 +155,9 @@ class MainActivity : ComponentActivity(), PlaybackService.PlaybackListener {
         }
     }
 
-    private val targetArtistForMediaState = mutableStateOf<String?>(null)
     private val artistMediaVersionState = mutableIntStateOf(0)
     private val targetArtistForLogoState = mutableStateOf<String?>(null)
     private val artistStyleVersionState = mutableIntStateOf(0)
-
-    private val pickArtistMediaLauncher = registerForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
-        val artist = targetArtistForMediaState.value
-        if (uri != null && !artist.isNullOrBlank()) {
-            val result = CoverArtLoader.saveArtistMedia(this, artist, uri)
-            if (result != null) {
-                libraryRepo.setArtistMedia(artist, result.first, result.second)
-                artistMediaVersionState.intValue++
-                AuroHaptics.confirm(window.decorView)
-                snackbarState.show(text = getString(R.string.artist_media_updated))
-            }
-        }
-    }
 
     private val pickArtistLogoLauncher = registerForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         val artist = targetArtistForLogoState.value
@@ -465,10 +407,6 @@ class MainActivity : ComponentActivity(), PlaybackService.PlaybackListener {
         snackbarState.show(getString(R.string.snackbar_folder_removed))
     }
 
-    private fun requestLibraryPermission() {
-        folderPickerLauncher.launch(null)
-    }
-
     private fun checkNotificationPermissionNonBlocking() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             val granted = ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
@@ -488,15 +426,6 @@ class MainActivity : ComponentActivity(), PlaybackService.PlaybackListener {
                 )
             }
         }
-    }
-
-    private fun openAppSettings() {
-        val intent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
-            data = Uri.fromParts("package", packageName, null)
-        }
-        try {
-            startActivity(intent)
-        } catch (_: Exception) {}
     }
 
     override fun onResume() {
@@ -594,85 +523,27 @@ class MainActivity : ComponentActivity(), PlaybackService.PlaybackListener {
 
             val pendingCrash = lastCrashLogState.value
             if (pendingCrash != null) {
-                AuroTheme(
-                    accent = AuroAccent.Neutral,
-                    playing = false
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .background(AuroColor.Black)
-                    ) {
-                        AuroOverlay(
-                            visible = true,
-                            onDismiss = {
-                                lastCrashLogState.value = null
-                                try { crashFile.delete() } catch (_: Exception) {}
-                                if (libraryAccessState.value is LibraryAccess.Granted) {
-                                    loadLibrary()
-                                    checkNotificationPermissionNonBlocking()
-                                }
-                            },
-                            type = AuroOverlayType.Dialog
-                        ) {
-                            AuroDialogContainer(
-                                title = stringResource(R.string.crash_dialog_title),
-                                onDismiss = {
-                                    lastCrashLogState.value = null
-                                    try { crashFile.delete() } catch (_: Exception) {}
-                                    if (libraryAccessState.value is LibraryAccess.Granted) {
-                                        loadLibrary()
-                                        checkNotificationPermissionNonBlocking()
-                                    }
-                                },
-                                actions = {
-                                    AuroDialogTextButton(
-                                        text = stringResource(R.string.crash_dialog_copy),
-                                        onClick = {
-                                            val cm = getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
-                                            cm?.setPrimaryClip(ClipData.newPlainText("AuroCrashLog", pendingCrash))
-                                            snackbarState.show(getString(R.string.crash_dialog_copied))
-                                        }
-                                    )
-                                    AuroDialogTextButton(
-                                        text = stringResource(R.string.crash_dialog_close),
-                                        onClick = {
-                                            lastCrashLogState.value = null
-                                            try { crashFile.delete() } catch (_: Exception) {}
-                                            if (libraryAccessState.value is LibraryAccess.Granted) {
-                                                loadLibrary()
-                                                checkNotificationPermissionNonBlocking()
-                                            }
-                                        }
-                                    )
-                                }
-                            ) {
-                                Text(
-                                    text = pendingCrash,
-                                    style = AuroType.Caption.copy(color = AuroColor.TextSecondary, fontSize = 11.sp),
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .heightIn(max = 320.dp)
-                                        .verticalScroll(rememberScrollState())
-                                )
-                            }
+                AuroCrashRecoveryScreen(
+                    crashLog = pendingCrash,
+                    snackbarState = snackbarState,
+                    onCopyLog = {
+                        val cm = getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                        cm?.setPrimaryClip(ClipData.newPlainText("AuroCrashLog", pendingCrash))
+                        snackbarState.show(getString(R.string.crash_dialog_copied))
+                    },
+                    onDismiss = {
+                        lastCrashLogState.value = null
+                        try { crashFile.delete() } catch (_: Exception) {}
+                        if (libraryAccessState.value is LibraryAccess.Granted) {
+                            loadLibrary()
+                            checkNotificationPermissionNonBlocking()
                         }
-
-                        AuroSnackbarHost(
-                            state = snackbarState,
-                            modifier = Modifier
-                                .align(Alignment.BottomCenter)
-                                .padding(horizontal = 16.dp, vertical = 24.dp)
-                        )
                     }
-                }
+                )
                 return@setContent
             }
 
             lastLifecycleStage = "setContent:main"
-            val backdropLayer = rememberGraphicsLayer()
-            val isBackdropRecorded = remember { booleanArrayOf(false) }
-            var contentRootOffset by remember { mutableStateOf(Offset.Zero) }
             val libraryAccess by libraryAccessState
             val isLoadingLibrary by isLoadingLibraryState
             val loadingTracksCount by loadingTracksCountState
@@ -889,260 +760,80 @@ class MainActivity : ComponentActivity(), PlaybackService.PlaybackListener {
             }
 
             if (libraryAccess !is LibraryAccess.Granted) {
-                AuroTheme(
+                AuroLibraryPermissionScreen(
                     accent = currentAccent,
-                    playing = false
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .background(AuroColor.Black)
-                            .statusBarsPadding()
-                    ) {
-                        AuroEmptyState(
-                            icon = Icons.Rounded.FolderOpen,
-                            title = stringResource(R.string.permission_library_title),
-                            message = stringResource(R.string.permission_library_message),
-                            actionLabel = stringResource(R.string.permission_action_grant),
-                            onAction = {
-                                folderPickerLauncher.launch(null)
-                            },
-                            modifier = Modifier.fillMaxSize()
-                        )
-
-                        AuroSnackbarHost(
-                            state = snackbarState,
-                            modifier = Modifier
-                                .align(Alignment.BottomCenter)
-                                .padding(horizontal = 16.dp, vertical = 24.dp)
-                        )
+                    snackbarState = snackbarState,
+                    onGrantAccess = {
+                        folderPickerLauncher.launch(null)
                     }
-                }
+                )
             } else {
                 lastLifecycleStage = "compose:else_granted"
-                AuroTheme(
+                AuroAppScaffold(
                     accent = currentAccent,
-                    playing = isPlaying,
+                    isPlaying = isPlaying,
+                    pauseGifs = pauseGifs,
                     reduceMotionOverride = when (preferencesManager.getReduceMotionMode()) {
                         1 -> true
                         2 -> false
                         else -> null
-                    }
-                ) {
-                    val reduceMotion = rememberReduceMotion()
-                    val navBarBottomInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-                    val barsHeight = 56.dp + (if (currentTrack != null) 60.dp else 0.dp)
-                    val activeBottomInset = if (currentScreen is NavScreen.NowPlaying) 0.dp else (barsHeight + navBarBottomInset)
-
-                    CompositionLocalProvider(
-                        LocalAuroBottomInset provides activeBottomInset,
-                        LocalAuroIsPlaying provides isPlaying,
-                        LocalAuroPauseGifs provides pauseGifs
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .background(AuroColor.Canvas)
-                        ) {
-                        // Barra Superior de Seleção Múltipla (Fase 4.3)
-                        if (isSelectionModeState.value) {
-                            val selectedCount = selectedTrackIdsState.size
-                            Surface(
-                                color = AuroColor.Black,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .statusBarsPadding()
-                                    .zIndex(15f)
-                                    .border(1.dp, AuroColor.Hairline)
-                            ) {
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .height(56.dp)
-                                        .padding(horizontal = 8.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.SpaceBetween
-                                ) {
-                                    Row(verticalAlignment = Alignment.CenterVertically) {
-                                        IconButton(onClick = {
-                                            isSelectionModeState.value = false
-                                            selectedTrackIdsState.clear()
-                                        }) {
-                                            Icon(
-                                                imageVector = Icons.Rounded.Close,
-                                                contentDescription = stringResource(R.string.selection_exit),
-                                                tint = AuroColor.TextPrimary
-                                            )
-                                        }
-                                        Spacer(modifier = Modifier.width(4.dp))
-                                        Text(
-                                            text = if (selectedCount == 1) {
-                                                stringResource(R.string.selection_count_single)
-                                            } else {
-                                                stringResource(R.string.selection_count, selectedCount)
-                                            },
-                                            style = AuroType.Subtitle.copy(fontWeight = FontWeight.Bold)
-                                        )
-                                    }
-
-                                    Row(verticalAlignment = Alignment.CenterVertically) {
-                                        // Tocar a seguir
-                                        IconButton(
-                                            onClick = {
-                                                val all = libraryRepo.getAllTracks()
-                                                val tracksToEnqueue = all.filter { selectedTrackIdsState.contains(it.id) }
-                                                tracksToEnqueue.reversed().forEach { playbackService?.enqueueNext(it) }
-                                                val count = tracksToEnqueue.size
-                                                isSelectionModeState.value = false
-                                                selectedTrackIdsState.clear()
-                                                snackbarState.show(getString(R.string.selection_added_next, count))
-                                            },
-                                            enabled = selectedCount > 0
-                                        ) {
-                                            Icon(
-                                                imageVector = Icons.AutoMirrored.Rounded.QueueMusic,
-                                                contentDescription = stringResource(R.string.selection_play_next),
-                                                tint = if (selectedCount > 0) currentAccent.a else AuroColor.TextTertiary
-                                            )
-                                        }
-
-                                        // Adicionar à fila
-                                        IconButton(
-                                            onClick = {
-                                                val all = libraryRepo.getAllTracks()
-                                                val tracksToEnqueue = all.filter { selectedTrackIdsState.contains(it.id) }
-                                                tracksToEnqueue.forEach { playbackService?.enqueueEnd(it) }
-                                                val count = tracksToEnqueue.size
-                                                isSelectionModeState.value = false
-                                                selectedTrackIdsState.clear()
-                                                snackbarState.show(getString(R.string.selection_added_queue, count))
-                                            },
-                                            enabled = selectedCount > 0
-                                        ) {
-                                            Icon(
-                                                imageVector = Icons.AutoMirrored.Rounded.PlaylistPlay,
-                                                contentDescription = stringResource(R.string.selection_add_queue),
-                                                tint = if (selectedCount > 0) AuroColor.TextPrimary else AuroColor.TextTertiary
-                                            )
-                                        }
-
-                                        // Adicionar à playlist
-                                        IconButton(
-                                            onClick = {
-                                                val all = libraryRepo.getAllTracks()
-                                                val tracksToPlaylist = all.filter { selectedTrackIdsState.contains(it.id) }
-                                                if (tracksToPlaylist.isNotEmpty()) {
-                                                    tracksToAddToPlaylistState.value = tracksToPlaylist
-                                                }
-                                            },
-                                            enabled = selectedCount > 0
-                                        ) {
-                                            Icon(
-                                                imageVector = Icons.AutoMirrored.Rounded.PlaylistAdd,
-                                                contentDescription = stringResource(R.string.selection_add_playlist),
-                                                tint = if (selectedCount > 0) AuroColor.TextPrimary else AuroColor.TextTertiary
-                                            )
-                                        }
-
-                                        // Selecionar tudo
-                                        IconButton(
-                                            onClick = {
-                                                val activeTracks = if (currentScreen is NavScreen.Drilldown) drilldownTracks else displayedTracks
-                                                if (selectedTrackIdsState.size == activeTracks.size && activeTracks.isNotEmpty()) {
-                                                    selectedTrackIdsState.clear()
-                                                } else {
-                                                    selectedTrackIdsState.clear()
-                                                    selectedTrackIdsState.addAll(activeTracks.map { it.id })
-                                                }
-                                            }
-                                        ) {
-                                            Icon(
-                                                imageVector = Icons.Rounded.SelectAll,
-                                                contentDescription = stringResource(R.string.selection_select_all),
-                                                tint = AuroColor.TextSecondary
-                                            )
-                                        }
-                                    }
-                                }
-                            }
+                    },
+                    currentScreen = currentScreen,
+                    currentTrack = currentTrack,
+                    progressMs = progressMsState.longValue,
+                    durationMs = durationMs,
+                    miniPlayerCover = miniPlayerCover,
+                    isSelectionMode = isSelectionModeState.value,
+                    selectedCount = selectedTrackIdsState.size,
+                    snackbarState = snackbarState,
+                    onExitSelection = {
+                        isSelectionModeState.value = false
+                        selectedTrackIdsState.clear()
+                    },
+                    onSelectionPlayNext = {
+                        val all = libraryRepo.getAllTracks()
+                        val tracksToEnqueue = all.filter { selectedTrackIdsState.contains(it.id) }
+                        tracksToEnqueue.reversed().forEach { playbackService?.enqueueNext(it) }
+                        val count = tracksToEnqueue.size
+                        isSelectionModeState.value = false
+                        selectedTrackIdsState.clear()
+                        snackbarState.show(getString(R.string.selection_added_next, count))
+                    },
+                    onSelectionAddToQueue = {
+                        val all = libraryRepo.getAllTracks()
+                        val tracksToEnqueue = all.filter { selectedTrackIdsState.contains(it.id) }
+                        tracksToEnqueue.forEach { playbackService?.enqueueEnd(it) }
+                        val count = tracksToEnqueue.size
+                        isSelectionModeState.value = false
+                        selectedTrackIdsState.clear()
+                        snackbarState.show(getString(R.string.selection_added_queue, count))
+                    },
+                    onSelectionAddToPlaylist = {
+                        val all = libraryRepo.getAllTracks()
+                        val tracksToPlaylist = all.filter { selectedTrackIdsState.contains(it.id) }
+                        if (tracksToPlaylist.isNotEmpty()) {
+                            tracksToAddToPlaylistState.value = tracksToPlaylist
                         }
-
-                    // Conteúdo Principal de Acordo com a Tela Ativa (Fase 5.4: insets medidos via LocalAuroBottomInset)
-                    Box(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .onGloballyPositioned { contentRootOffset = it.positionInRoot() }
-                            .drawWithContent {
-                                if (!backdropLayer.isReleased && size.width > 0f && size.height > 0f) {
-                                    val recorded = try {
-                                        backdropLayer.record {
-                                            drawRect(AuroColor.Canvas)
-                                            this@drawWithContent.drawContent()
-                                        }
-                                        isBackdropRecorded[0] = true
-                                        drawLayer(backdropLayer)
-                                        true
-                                    } catch (_: Throwable) {
-                                        false
-                                    }
-                                    if (!recorded) {
-                                        drawContent()
-                                    }
-                                } else {
-                                    drawContent()
-                                }
-                            }
-                    ) {
-                        AnimatedContent(
-                            targetState = currentScreen,
-                            transitionSpec = {
-                                if (reduceMotion) {
-                                    EnterTransition.None togetherWith ExitTransition.None
-                                } else if (targetState is NavScreen.NowPlaying) {
-                                    (slideInVertically(spring(dampingRatio = 0.80f, stiffness = 280f)) { it } +
-                                            scaleIn(initialScale = 0.92f, animationSpec = spring(0.80f, 280f)) +
-                                            fadeIn(spring(0.80f, 280f)))
-                                        .togetherWith(
-                                            scaleOut(targetScale = 0.92f, animationSpec = spring(0.80f, 280f)) +
-                                                    fadeOut(tween(180))
-                                        )
-                                } else if (initialState is NavScreen.NowPlaying) {
-                                    (fadeIn(tween(220, easing = FastOutSlowInEasing)) +
-                                            scaleIn(initialScale = 0.92f, animationSpec = spring(0.80f, 280f)))
-                                        .togetherWith(
-                                            slideOutVertically(spring(dampingRatio = 0.80f, stiffness = 280f)) { it } +
-                                                    scaleOut(targetScale = 0.92f, animationSpec = spring(0.80f, 280f)) +
-                                                    fadeOut(spring(0.80f, 280f))
-                                        )
-                                } else {
-                                    val initialDepth = screenDepth(initialState)
-                                    val targetDepth = screenDepth(targetState)
-                                    if (targetDepth > initialDepth) {
-                                        (slideInHorizontally(spring(dampingRatio = 0.82f, stiffness = 320f)) { (it * 0.28f).toInt() } +
-                                                fadeIn(tween(220, easing = FastOutSlowInEasing)))
-                                            .togetherWith(
-                                                slideOutHorizontally(spring(dampingRatio = 0.82f, stiffness = 320f)) { -(it * 0.12f).toInt() } +
-                                                        scaleOut(targetScale = 0.96f, animationSpec = spring(0.82f, 320f)) +
-                                                        fadeOut(tween(180))
-                                            )
-                                    } else if (targetDepth < initialDepth) {
-                                        (slideInHorizontally(spring(dampingRatio = 0.82f, stiffness = 320f)) { -(it * 0.12f).toInt() } +
-                                                scaleIn(initialScale = 0.96f, animationSpec = spring(0.82f, 320f)) +
-                                                fadeIn(tween(220, easing = FastOutSlowInEasing)))
-                                            .togetherWith(
-                                                slideOutHorizontally(spring(dampingRatio = 0.82f, stiffness = 320f)) { (it * 0.28f).toInt() } +
-                                                        scaleOut(targetScale = 0.96f, animationSpec = spring(0.82f, 320f)) +
-                                                        fadeOut(tween(180))
-                                            )
-                                    } else {
-                                        fadeIn(tween(220)).togetherWith(fadeOut(tween(140)))
-                                    }
-                                }
-                            },
-                            label = "ScreenTransition",
-                            modifier = Modifier.fillMaxSize()
-                        ) { activeScreen ->
-                            when (activeScreen) {
+                    },
+                    onSelectionSelectAll = {
+                        val activeTracks = if (currentScreen is NavScreen.Drilldown) drilldownTracks else displayedTracks
+                        if (selectedTrackIdsState.size == activeTracks.size && activeTracks.isNotEmpty()) {
+                            selectedTrackIdsState.clear()
+                        } else {
+                            selectedTrackIdsState.clear()
+                            selectedTrackIdsState.addAll(activeTracks.map { it.id })
+                        }
+                    },
+                    onOpenNowPlaying = { navController.openNowPlaying() },
+                    onPlayPause = { playbackService?.togglePlayPause() },
+                    onNext = { playbackService?.playNext() },
+                    onPrevious = { playbackService?.playPrevious() },
+                    onHomeClick = { navController.toggleHome() },
+                    onSearchClick = { navController.toggleSearch() },
+                    onLibraryClick = { navController.toggleLibrary() },
+                    onTuneClick = { showMenuSheetState.value = true },
+                    screenContent = { activeScreen ->
+                        when (activeScreen) {
                             is NavScreen.Home -> {
                                 AuroHomeScreen(
                                     currentTrack = currentTrack,
@@ -2379,74 +2070,8 @@ class MainActivity : ComponentActivity(), PlaybackService.PlaybackListener {
                                 )
                             }
                         }
-                        }
-                    }
-
-                    // AuroSnackbarHost posicionado acima do mini player / navbar (Fase 5.4: insets medidos)
-                    val snackbarBottomPadding = if (currentScreen is NavScreen.NowPlaying) {
-                        16.dp
-                    } else {
-                        activeBottomInset + 16.dp
-                    }
-
-                    AuroSnackbarHost(
-                        state = snackbarState,
-                        modifier = Modifier
-                            .align(Alignment.BottomCenter)
-                            .padding(horizontal = 16.dp)
-                            .padding(bottom = snackbarBottomPadding)
-                    )
-
-                    // Dock Inferior Colado na Borda (Editorial Dark OLED)
-                    if (currentScreen !is NavScreen.NowPlaying) {
-                        Column(
-                            modifier = Modifier
-                                .align(Alignment.BottomCenter)
-                                .fillMaxWidth()
-                        ) {
-                            if (currentTrack != null) {
-                                Box(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .background(
-                                            Brush.verticalGradient(
-                                                listOf(Color.Transparent, Color(0xCC050505), Color.Transparent)
-                                            )
-                                        )
-                                        .padding(top = 8.dp, bottom = 8.dp)
-                                ) {
-                                    EditorialMiniPlayer(
-                                        track = currentTrack,
-                                        isPlaying = isPlaying,
-                                        progressMs = progressMsState.longValue,
-                                        durationMs = durationMs,
-                                        coverBitmap = miniPlayerCover,
-                                        onOpenNowPlaying = { navController.openNowPlaying() },
-                                        onPlayPause = { playbackService?.togglePlayPause() },
-                                        onNext = { playbackService?.playNext() },
-                                        onPrevious = { playbackService?.playPrevious() }
-                                    )
-                                }
-                            }
-
-                            EditorialFloatingNavbar(
-                                currentScreen = currentScreen,
-                                onHomeClick = { navController.toggleHome() },
-                                onSearchClick = { navController.toggleSearch() },
-                                onLibraryClick = { navController.toggleLibrary() },
-                                onTuneClick = { showMenuSheetState.value = true },
-                                backdropLayer = backdropLayer,
-                                backdropOrigin = contentRootOffset,
-                                isBackdropReady = {
-                                    isBackdropRecorded[0] &&
-                                        !backdropLayer.isReleased &&
-                                        backdropLayer.size.width > 0 &&
-                                        backdropLayer.size.height > 0
-                                }
-                            )
-                        }
-                    }
-
+                    },
+                    overlays = {
                     // Diálogos Modais Funcionais e Limpos
                     trackContextMenu?.let { track ->
                         val currentScreen = navController.currentScreen
@@ -2857,12 +2482,11 @@ class MainActivity : ComponentActivity(), PlaybackService.PlaybackListener {
                             }
                         )
                     }
-                }
+                    }
+                )
             }
         }
-        }
     }
-}
 
     private fun resetEqualizerToFlat() {
         val service = playbackService ?: return

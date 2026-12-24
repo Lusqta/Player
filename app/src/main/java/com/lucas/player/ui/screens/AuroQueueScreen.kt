@@ -1,12 +1,8 @@
 package com.lucas.player.ui.screens
 
-import android.view.View
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.spring
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.layout.*
@@ -14,16 +10,13 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.QueueMusic
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.Shuffle
 import androidx.compose.material.icons.rounded.*
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -35,7 +28,6 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.pluralStringResource
@@ -47,7 +39,6 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
 import com.lucas.player.R
 import com.lucas.player.model.Track
@@ -55,7 +46,6 @@ import com.lucas.player.model.formatArtistsDisplay
 import com.lucas.player.queue.QueueSection
 import com.lucas.player.ui.components.*
 import com.lucas.player.ui.theme.AuroColor
-import com.lucas.player.ui.theme.AuroMotion
 import com.lucas.player.ui.theme.AuroSpace
 import com.lucas.player.ui.theme.AuroType
 import com.lucas.player.ui.theme.LocalAuroBottomInset
@@ -152,7 +142,6 @@ fun AuroQueueScreen(
     }
 
     val itemHeightPx = with(density) { 68.dp.toPx() }
-    val context = LocalContext.current
     val movedString = stringResource(R.string.queue_track_moved)
     val undoString = stringResource(R.string.undo)
 
@@ -466,7 +455,6 @@ private fun AuroQueueTrackRow(
     onAccessibilityMove: (from: Int, to: Int) -> Unit,
     dragHandleModifier: Modifier = Modifier
 ) {
-    val context = LocalContext.current
     val moveUpText = stringResource(R.string.queue_move_up)
     val moveDownText = stringResource(R.string.queue_move_down)
 

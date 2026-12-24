@@ -1,11 +1,7 @@
 <resources>
     <string name="app_name">Aurō Player</string>
-    <string name="open_file">Abrir Arquivo (WAV/FLAC)</string>
     <string name="no_file_loaded">Nenhum arquivo carregado</string>
     <string name="play">Play</string>
-    <string name="pause">Pause</string>
-    <string name="stop">Stop</string>
-    <string name="initial_time">00:00</string>
 
     <!-- Empty States -->
     <string name="empty_library_title">Nenhuma música encontrada</string>
@@ -24,7 +20,6 @@
     <string name="permission_library_title">Escolha sua pasta de músicas</string>
     <string name="permission_library_message">Selecione uma pasta do dispositivo onde suas músicas estão armazenadas. O Aurō acessa apenas as pastas autorizadas por você.</string>
     <string name="permission_action_grant">Escolher pasta</string>
-    <string name="permission_action_settings">Abrir configurações</string>
     <string name="permission_notification_denied">Ative as notificações para controlar a reprodução.</string>
     <string name="permission_notification_action">Ativar</string>
 
@@ -42,7 +37,6 @@
     <string name="search_section_tracks">Faixas</string>
     <string name="search_section_albums">Álbuns</string>
     <string name="search_section_artists">Artistas</string>
-    <string name="search_view_all">Ver todos</string>
 
     <!-- Erro de Reprodução -->
     <string name="playback_error_skipping">Não foi possível tocar “%1$s”. Pulando…</string>
@@ -67,11 +61,9 @@
     <string name="settings_rescan_library">Atualizar biblioteca</string>
     <string name="settings_rescan_library_desc">Recarrega arquivos de áudio do dispositivo</string>
     <string name="settings_music_folders">Pastas de músicas</string>
-    <string name="settings_music_folders_desc">Todas as mídias (toque para escolher pasta)</string>
     <string name="settings_music_folders_empty">Nenhuma pasta selecionada (toque para escolher)</string>
     <string name="settings_add_folder">Adicionar pasta de músicas</string>
     <string name="settings_add_folder_desc">Autorizar outra pasta ou cartão SD</string>
-    <string name="settings_music_folder_selected">Acessando apenas: %1$s</string>
     <string name="settings_music_folder_clear">Remover pasta</string>
     <string name="settings_pause_headset">Pausar ao desconectar fones</string>
     <string name="settings_pause_headset_desc">Interrompe quando fones Bluetooth ou cabo forem desconectados</string>
@@ -117,17 +109,12 @@
     <string name="notification_next">Próxima</string>
 
     <!-- Acessibilidade & Semantics (Fase 5.1 & 5.2) -->
-    <string name="cd_track_progress">Progresso da faixa</string>
-    <string name="progress_state_desc">%1$s de %2$s</string>
-    <string name="cd_seek_back_10">Voltar 10 segundos</string>
-    <string name="cd_seek_forward_10">Avançar 10 segundos</string>
     <string name="cd_eq_band">Banda %1$s</string>
     <string name="cd_album_cover">Capa do álbum</string>
     <string name="cd_favorite">Favoritar</string>
     <string name="cd_unfavorite">Remover dos favoritos</string>
     <string name="cd_more_options">Mais opções</string>
     <string name="cd_collapse">Recolher</string>
-    <string name="cd_close">Fechar</string>
     <string name="cd_back">Voltar</string>
     <string name="cd_shuffle">Aleatório</string>
     <string name="cd_repeat">Repetir</string>
@@ -153,8 +140,6 @@
     <string name="ok">OK</string>
     <string name="unknown_artist">Desconhecido</string>
     <string name="unknown_album">Álbum desconhecido</string>
-    <string name="rating_stars_toast">Classificada com %1$d estrelas</string>
-    <string name="rating_removed_toast">Classificação removida</string>
 
     <!-- Plurais (Fase 5.3) -->
     <string name="tracks_count_zero">0 faixas</string>
@@ -188,11 +173,7 @@
     </plurals>
 
     <!-- Now Playing (Fase 5.3) -->
-    <string name="queue_label">Fila</string>
-    <string name="lyrics_label">Letras</string>
     <string name="end_of_queue">Fim da fila</string>
-    <string name="section_queue_with_count">FILA (%1$d)</string>
-    <string name="section_queue">FILA</string>
 
     <!-- Diálogos & Overlays (Fase 5.3) -->
     <string name="context_rating">Classificação:</string>
@@ -210,16 +191,11 @@
     <string name="track_info_sample_rate">Taxa de Amostragem</string>
     <string name="track_info_bitrate">Bitrate</string>
     <string name="track_info_path">Caminho</string>
-    <string name="add_to_playlist_title">Adicionar à playlist</string>
-    <string name="new_playlist_header">Nova playlist</string>
     <string name="new_playlist_hint">Nome da lista…</string>
-    <string name="create_and_add">Criar &amp; Adicionar</string>
     <string name="new_playlist_button">+ Nova Lista de Reprodução</string>
-    <string name="no_playlists_yet">Nenhuma lista criada ainda</string>
     <string name="sleep_timer_title">Temporizador</string>
     <string name="sleep_timer_active_desc">ATIVO: %1$dm %2$ds restantes</string>
     <string name="sleep_timer_stop_at_end">Tocar até o fim da faixa</string>
-    <string name="menu_sheet_title">Menu</string>
     <string name="audio_engine_title">Motor de áudio nativo</string>
     <string name="audio_engine_pipeline">Pipeline</string>
     <string name="audio_engine_pipeline_val">Google Oboe (C++ High-Performance)</string>
@@ -256,30 +232,19 @@
 
     <!-- Biblioteca & Navegação (Fase 5.3) -->
     <string name="tab_home">Início</string>
-    <string name="tab_queue">Fila</string>
-    <string name="home_title">Início</string>
-    <string name="home_continue_listening">Continuar Ouvindo</string>
-    <string name="home_recently_played">Tocadas Recentemente</string>
-    <string name="home_most_played">Mais Tocadas</string>
     <string name="home_recently_added">Adicionadas Recentemente</string>
     <string name="home_top_albums">Álbuns mais ouvidos</string>
     <string name="library_pins_title">Fixados</string>
     <string name="action_pin">Fixar na Biblioteca</string>
     <string name="action_unpin">Desafixar</string>
-    <string name="volume_label">Volume</string>
-    <string name="now_playing_mode_artwork">Capa</string>
-    <string name="now_playing_mode_lyrics">Letras</string>
-    <string name="now_playing_mode_queue">Fila</string>
     <string name="play_all">Tocar Todas</string>
     <string name="shuffle_all">Aleatório</string>
-    <string name="action_resume">Continuar</string>
     <string name="library_breadcrumb">Biblioteca</string>
     <string name="queue_breadcrumb">Fila de Reprodução</string>
     <string name="equalizer_breadcrumb">Equalizador</string>
     <string name="tab_equalizer">Equalizador</string>
     <string name="tab_library">Biblioteca</string>
     <string name="tab_search">Buscar</string>
-    <string name="tab_menu">Menu</string>
     <string name="tab_tune">Áudio &amp; Ajustes</string>
     <string name="home_greeting_recommended">Início</string>
     <string name="home_mix_shuffle">Aleatório</string>
@@ -289,7 +254,6 @@
     <string name="home_mix_recent">Recentes</string>
     <string name="home_banner_collections">Coleções</string>
     <string name="view_all">Ver tudo</string>
-    <string name="hub_title">Áudio &amp; Ajustes</string>
     <string name="top_songs">Principais músicas</string>
 
     <!-- Equalizador (Fase 5.3) -->
@@ -403,7 +367,6 @@
     <string name="queue_item_removed">Removida da fila</string>
     <string name="queue_manual_cleared">Fila limpa</string>
     <string name="history_clear">Limpar histórico</string>
-    <string name="history_empty">Nenhuma música tocada ainda</string>
     <string name="history_added_next">Adicionada a seguir</string>
 
     <!-- Tela de Artista Estilo Streaming -->
@@ -414,9 +377,7 @@
     <string name="artist_show_feats">Mostrar feats</string>
     <string name="artist_change_media">Alterar foto ou GIF</string>
     <string name="artist_remove_media">Remover foto</string>
-    <string name="artist_media_updated">Foto do artista atualizada</string>
     <string name="artist_media_removed">Foto do artista removida</string>
-    <string name="artist_see_all">Ver tudo</string>
 
     <!-- Biblioteca, Busca na Fila e Anos -->
     <string name="tracks_filtered_count">%1$d de %2$d faixas</string>
@@ -509,7 +470,6 @@
     <string name="media_editor_paused_mode_title">Quando GIFs estiverem pausados</string>
     <string name="media_editor_mode_gif_frame">Frame do GIF</string>
     <string name="media_editor_mode_static_image">Imagem estática</string>
-    <string name="media_editor_updated">Mídia atualizada</string>
     <string name="settings_section_backup">Backup e Permanência</string>
     <string name="settings_backup_export">Exportar backup (.zip)</string>
     <string name="settings_backup_export_desc">Salva playlists, coleções, anotações, capas personalizadas, GIFs e estatísticas</string>

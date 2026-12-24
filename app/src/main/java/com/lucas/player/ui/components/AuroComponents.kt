@@ -2,7 +2,6 @@ package com.lucas.player.ui.components
 
 import android.content.Context
 import android.graphics.Bitmap
-import android.graphics.BitmapFactory
 import android.graphics.ImageDecoder
 import android.graphics.drawable.AnimatedImageDrawable
 import android.graphics.drawable.Drawable
@@ -24,7 +23,6 @@ import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.*
 import androidx.compose.foundation.gestures.detectDragGestures
@@ -38,7 +36,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
-import androidx.compose.material.icons.automirrored.rounded.QueueMusic
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
@@ -81,10 +78,8 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.*
-import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -113,15 +108,7 @@ fun formatTimeMs(ms: Long): String {
     }
 }
 
-fun splitArtists(raw: String): List<String> = com.lucas.player.model.splitArtists(raw)
-
 fun formatArtistsDisplay(raw: String, fallback: String = ""): String = com.lucas.player.model.formatArtistsDisplay(raw, fallback)
-
-fun formatDisplayArtist(raw: String, fallback: String = ""): String = formatArtistsDisplay(raw, fallback)
-
-fun isJunkAudio(track: Track, minSecFloor: Int = 30): Boolean = com.lucas.player.model.isJunkAudio(track, minSecFloor)
-
-fun isValidHighlightName(raw: String): Boolean = com.lucas.player.model.isValidHighlightName(raw)
 
 @Composable
 fun ArtistMonogram(
@@ -1803,8 +1790,6 @@ fun AuroTopBar(
     }
 }
 
-
-
 /**
  * 6. INDEXADOR ALFABÉTICO RÁPIDO (A-Z SCROLLER)
  */
@@ -2152,5 +2137,3 @@ fun AuroSlider(
         )
     }
 }
-
-

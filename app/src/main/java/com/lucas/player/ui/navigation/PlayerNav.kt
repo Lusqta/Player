@@ -118,17 +118,6 @@ class PlayerNavController(initialScreen: NavScreen = NavScreen.Home) {
     }
 
     /**
-     * Comportamento da aba "Fila" na barra flutuante:
-     */
-    fun toggleQueue() {
-        if (currentScreen is NavScreen.Queue) {
-            navigateUp()
-        } else {
-            navigateTo(NavScreen.Queue)
-        }
-    }
-
-    /**
      * Comportamento da aba "Buscar" na barra flutuante:
      */
     fun toggleSearch() {
@@ -140,33 +129,10 @@ class PlayerNavController(initialScreen: NavScreen = NavScreen.Home) {
     }
 
     /**
-     * Abre a tela do Equalizador a partir do NowPlaying ou Configurações.
-     */
-    fun toggleEqualizer() {
-        if (currentScreen is NavScreen.Equalizer) {
-            navigateUp()
-        } else {
-            navigateTo(NavScreen.Equalizer)
-        }
-    }
-
-    /**
      * Abre a tela do NowPlaying ao tocar em uma faixa ou no MiniPlayer.
      */
     fun openNowPlaying() {
         navigateTo(NavScreen.NowPlaying)
-    }
-
-    /**
-     * Trata o botão Voltar físico/gestual do Android:
-     * Retorna true se consumiu o evento de voltar, ou false se o app deve fechar.
-     */
-    fun handleBack(): Boolean {
-        if (backStack.size > 1) {
-            backStack.removeAt(backStack.size - 1)
-            return true
-        }
-        return false
     }
 
     /**
@@ -175,13 +141,5 @@ class PlayerNavController(initialScreen: NavScreen = NavScreen.Home) {
     fun resetToLibraryRoot() {
         backStack.clear()
         backStack.add(NavScreen.LibraryRoot)
-    }
-
-    /**
-     * Reseta a navegação diretamente para a Tela Inicial (Início).
-     */
-    fun resetToHome() {
-        backStack.clear()
-        backStack.add(NavScreen.Home)
     }
 }
