@@ -4,6 +4,7 @@ import android.graphics.Bitmap
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
@@ -12,9 +13,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInHorizontally
-import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutHorizontally
-import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -49,16 +48,18 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.layer.GraphicsLayer
 import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.graphics.rememberGraphicsLayer
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -77,6 +78,9 @@ import com.lucas.player.ui.components.AuroSnackbarHost
 import com.lucas.player.ui.components.AuroSnackbarState
 import com.lucas.player.ui.components.EditorialFloatingNavbar
 import com.lucas.player.ui.components.EditorialMiniPlayer
+import com.lucas.player.ui.components.MINI_PLAYER_BOTTOM_GAP
+import com.lucas.player.ui.components.MINI_PLAYER_HEIGHT
+import com.lucas.player.ui.components.NAV_BAR_HEIGHT
 import com.lucas.player.ui.navigation.NavScreen
 import com.lucas.player.ui.screens.AuroDialogContainer
 import com.lucas.player.ui.screens.AuroDialogTextButton
@@ -88,6 +92,20 @@ import com.lucas.player.ui.theme.LocalAuroBottomInset
 import com.lucas.player.ui.theme.LocalAuroIsPlaying
 import com.lucas.player.ui.theme.LocalAuroPauseGifs
 import com.lucas.player.ui.theme.rememberReduceMotion
+import kotlinx.coroutines.launch
+import kotlin.math.abs
+
+data class PlayerTransitionState(
+    val progressProvider: () -> Float,
+    val isClosing: Boolean,
+    val appBackdropLayer: GraphicsLayer,
+    val appBackdropOrigin: Offset,
+    val isAppBackdropReady: () -> Boolean,
+    val onRequestExpand: () -> Unit,
+    val onRequestCollapse: () -> Unit,
+    val onInteractiveDragDelta: (Float) -> Unit,
+    val onInteractiveDragEnd: (Float) -> Unit
+)
 
 private fun auroScreenDepth(screen: NavScreen): Int = when (screen) {
     is NavScreen.Home -> 0
@@ -314,13 +332,28 @@ fun AuroAppScaffold(
     onHomeClick: () -> Unit,
     onSearchClick: () -> Unit,
     onLibraryClick: () -> Unit,
-    onTuneClick: () -> Unit,
+    onTuneClick: () -> Unit = {},
+    underlyingScreen: NavScreen = if (currentScreen is NavScreen.NowPlaying) NavScreen.Home else currentScreen,
+    isNowPlayingExpanded: Boolean = currentScreen is NavScreen.NowPlaying,
+    onCollapseNowPlaying: () -> Unit = {},
+    initialPlayerProgress: Float? = null,
+    nowPlayingOverlay: (@Composable (PlayerTransitionState) -> Unit)? = null,
     screenContent: @Composable (NavScreen) -> Unit,
     overlays: @Composable BoxScope.() -> Unit
 ) {
     val backdropLayer = rememberGraphicsLayer()
     val isBackdropRecorded = remember { booleanArrayOf(false) }
     var contentRootOffset by remember { mutableStateOf(Offset.Zero) }
+    val coroutineScope = rememberCoroutineScope()
+
+    val playerProgress = remember {
+        Animatable(initialPlayerProgress ?: if (isNowPlayingExpanded) 1f else 0f)
+    }
+    var isClosingTransition by remember { mutableStateOf(false) }
+    var isDraggingPlayer by remember { mutableStateOf(false) }
+    val transitionSpring = remember {
+        spring<Float>(dampingRatio = 0.86f, stiffness = 360f)
+    }
 
     AuroTheme(
         accent = accent,
@@ -329,8 +362,54 @@ fun AuroAppScaffold(
     ) {
         val reduceMotion = rememberReduceMotion()
         val navBarBottomInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-        val barsHeight = 56.dp + (if (currentTrack != null) 60.dp else 0.dp)
-        val activeBottomInset = if (currentScreen is NavScreen.NowPlaying) 0.dp else (barsHeight + navBarBottomInset)
+        val miniBarAllowance = if (currentTrack != null) {
+            MINI_PLAYER_HEIGHT + MINI_PLAYER_BOTTOM_GAP + 8.dp
+        } else {
+            0.dp
+        }
+        val activeBottomInset = NAV_BAR_HEIGHT + miniBarAllowance + navBarBottomInset
+
+        LaunchedEffect(isNowPlayingExpanded, reduceMotion) {
+            if (initialPlayerProgress != null) return@LaunchedEffect
+            if (isDraggingPlayer) return@LaunchedEffect
+            val target = if (isNowPlayingExpanded) 1f else 0f
+            if (abs(playerProgress.value - target) > 0.001f) {
+                isClosingTransition = target < playerProgress.value
+                if (reduceMotion) {
+                    playerProgress.snapTo(target)
+                } else {
+                    playerProgress.animateTo(target, transitionSpring)
+                }
+            }
+        }
+
+        val animateToTarget: (Float, Float) -> Unit = { target, initialVelocity ->
+            isDraggingPlayer = false
+            isClosingTransition = target < playerProgress.value
+            if (target >= 0.5f && !isNowPlayingExpanded) {
+                onOpenNowPlaying()
+            } else if (target < 0.5f && isNowPlayingExpanded) {
+                onCollapseNowPlaying()
+            }
+            coroutineScope.launch {
+                if (reduceMotion) {
+                    playerProgress.snapTo(target)
+                } else {
+                    playerProgress.animateTo(
+                        targetValue = target,
+                        animationSpec = transitionSpring,
+                        initialVelocity = initialVelocity
+                    )
+                }
+            }
+        }
+
+        val isBackdropReady: () -> Boolean = {
+            isBackdropRecorded[0] &&
+                !backdropLayer.isReleased &&
+                backdropLayer.size.width > 0 &&
+                backdropLayer.size.height > 0
+        }
 
         CompositionLocalProvider(
             LocalAuroBottomInset provides activeBottomInset,
@@ -340,9 +419,9 @@ fun AuroAppScaffold(
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .background(AuroColor.Canvas)
+                    .background(Color.Black)
             ) {
-                if (isSelectionMode) {
+                if (isSelectionMode && !isNowPlayingExpanded) {
                     AuroSelectionTopBar(
                         selectedCount = selectedCount,
                         accentColor = accent.a,
@@ -354,17 +433,21 @@ fun AuroAppScaffold(
                     )
                 }
 
-                // IMPORTANTE: EditorialFloatingNavbar nunca deve entrar dentro deste Box
-                // (que executa backdropLayer.record), para evitar recursão de RenderNode.
+                // IMPORTANTE: EditorialFloatingNavbar e o overlay do Mini/Expanded Player nunca devem
+                // entrar dentro deste Box (que grava backdropLayer) para evitar recursão de RenderNode.
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
                         .onGloballyPositioned { contentRootOffset = it.positionInRoot() }
                         .drawWithContent {
-                            if (!backdropLayer.isReleased && size.width > 0f && size.height > 0f) {
+                            val shouldRecord = playerProgress.value < 0.99f &&
+                                !backdropLayer.isReleased &&
+                                size.width > 0f &&
+                                size.height > 0f
+                            if (shouldRecord) {
                                 val recorded = try {
                                     backdropLayer.record {
-                                        drawRect(AuroColor.Canvas)
+                                        drawRect(Color.Black)
                                         this@drawWithContent.drawContent()
                                     }
                                     isBackdropRecorded[0] = true
@@ -382,26 +465,10 @@ fun AuroAppScaffold(
                         }
                 ) {
                     AnimatedContent(
-                        targetState = currentScreen,
+                        targetState = underlyingScreen,
                         transitionSpec = {
                             if (reduceMotion) {
                                 EnterTransition.None togetherWith ExitTransition.None
-                            } else if (targetState is NavScreen.NowPlaying) {
-                                (slideInVertically(spring(dampingRatio = 0.80f, stiffness = 280f)) { it } +
-                                    scaleIn(initialScale = 0.92f, animationSpec = spring(0.80f, 280f)) +
-                                    fadeIn(spring(0.80f, 280f)))
-                                    .togetherWith(
-                                        scaleOut(targetScale = 0.92f, animationSpec = spring(0.80f, 280f)) +
-                                            fadeOut(tween(180))
-                                    )
-                            } else if (initialState is NavScreen.NowPlaying) {
-                                (fadeIn(tween(220, easing = FastOutSlowInEasing)) +
-                                    scaleIn(initialScale = 0.92f, animationSpec = spring(0.80f, 280f)))
-                                    .togetherWith(
-                                        slideOutVertically(spring(dampingRatio = 0.80f, stiffness = 280f)) { it } +
-                                            scaleOut(targetScale = 0.92f, animationSpec = spring(0.80f, 280f)) +
-                                            fadeOut(spring(0.80f, 280f))
-                                    )
                             } else {
                                 val initialDepth = auroScreenDepth(initialState)
                                 val targetDepth = auroScreenDepth(targetState)
@@ -434,7 +501,7 @@ fun AuroAppScaffold(
                     }
                 }
 
-                val snackbarBottomPadding = if (currentScreen is NavScreen.NowPlaying) {
+                val snackbarBottomPadding = if (isNowPlayingExpanded) {
                     16.dp
                 } else {
                     activeBottomInset + 16.dp
@@ -448,54 +515,71 @@ fun AuroAppScaffold(
                         .padding(bottom = snackbarBottomPadding)
                 )
 
-                // Dock Inferior (irmão do Box de backdropLayer para evitar recursão)
-                if (currentScreen !is NavScreen.NowPlaying) {
-                    Column(
+                // Barra de navegação inferior (3 destinos: Início, Buscar, Biblioteca) colada na base
+                EditorialFloatingNavbar(
+                    currentScreen = underlyingScreen,
+                    onHomeClick = onHomeClick,
+                    onSearchClick = onSearchClick,
+                    onLibraryClick = onLibraryClick,
+                    onTuneClick = onTuneClick,
+                    backdropLayer = backdropLayer,
+                    backdropOrigin = contentRootOffset,
+                    isBackdropReady = isBackdropReady,
+                    transitionProgressProvider = { playerProgress.value },
+                    isClosing = isClosingTransition,
+                    modifier = Modifier.align(Alignment.BottomCenter)
+                )
+
+                // Overlay contínuo Mini Player flutuante <-> Player expandido (irmão do Box de backdropLayer)
+                if (nowPlayingOverlay != null && (currentTrack != null || isNowPlayingExpanded)) {
+                    val transitionState = PlayerTransitionState(
+                        progressProvider = { playerProgress.value },
+                        isClosing = isClosingTransition,
+                        appBackdropLayer = backdropLayer,
+                        appBackdropOrigin = contentRootOffset,
+                        isAppBackdropReady = isBackdropReady,
+                        onRequestExpand = { animateToTarget(1f, 0f) },
+                        onRequestCollapse = { animateToTarget(0f, 0f) },
+                        onInteractiveDragDelta = { delta ->
+                            isDraggingPlayer = true
+                            if (delta != 0f) {
+                                isClosingTransition = delta < 0f
+                            }
+                            coroutineScope.launch {
+                                playerProgress.snapTo((playerProgress.value + delta).coerceIn(0f, 1f))
+                            }
+                        },
+                        onInteractiveDragEnd = { velocityProgressPerSec ->
+                            val currentP = playerProgress.value
+                            val target = when {
+                                velocityProgressPerSec > 1.2f -> 1f
+                                velocityProgressPerSec < -1.2f -> 0f
+                                isClosingTransition -> if (currentP < 0.78f) 0f else 1f
+                                else -> if (currentP > 0.28f) 1f else 0f
+                            }
+                            animateToTarget(target, velocityProgressPerSec)
+                        }
+                    )
+                    nowPlayingOverlay(transitionState)
+                } else if (currentTrack != null && !isNowPlayingExpanded) {
+                    // Fallback para testes/previews que usam AuroAppScaffold sem nowPlayingOverlay
+                    EditorialMiniPlayer(
+                        track = currentTrack,
+                        isPlaying = isPlaying,
+                        progressMs = progressMs,
+                        durationMs = durationMs,
+                        coverBitmap = miniPlayerCover,
+                        onOpenNowPlaying = onOpenNowPlaying,
+                        onPlayPause = onPlayPause,
+                        onNext = onNext,
+                        onPrevious = onPrevious,
+                        backdropLayer = backdropLayer,
+                        backdropOrigin = contentRootOffset,
+                        isBackdropReady = isBackdropReady,
                         modifier = Modifier
                             .align(Alignment.BottomCenter)
-                            .fillMaxWidth()
-                    ) {
-                        if (currentTrack != null) {
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .background(
-                                        Brush.verticalGradient(
-                                            listOf(Color.Transparent, Color(0xCC050505), Color.Transparent)
-                                        )
-                                    )
-                                    .padding(top = 8.dp, bottom = 8.dp)
-                            ) {
-                                EditorialMiniPlayer(
-                                    track = currentTrack,
-                                    isPlaying = isPlaying,
-                                    progressMs = progressMs,
-                                    durationMs = durationMs,
-                                    coverBitmap = miniPlayerCover,
-                                    onOpenNowPlaying = onOpenNowPlaying,
-                                    onPlayPause = onPlayPause,
-                                    onNext = onNext,
-                                    onPrevious = onPrevious
-                                )
-                            }
-                        }
-
-                        EditorialFloatingNavbar(
-                            currentScreen = currentScreen,
-                            onHomeClick = onHomeClick,
-                            onSearchClick = onSearchClick,
-                            onLibraryClick = onLibraryClick,
-                            onTuneClick = onTuneClick,
-                            backdropLayer = backdropLayer,
-                            backdropOrigin = contentRootOffset,
-                            isBackdropReady = {
-                                isBackdropRecorded[0] &&
-                                    !backdropLayer.isReleased &&
-                                    backdropLayer.size.width > 0 &&
-                                    backdropLayer.size.height > 0
-                            }
-                        )
-                    }
+                            .padding(bottom = NAV_BAR_HEIGHT + navBarBottomInset + MINI_PLAYER_BOTTOM_GAP)
+                    )
                 }
 
                 overlays()

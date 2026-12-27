@@ -464,17 +464,21 @@ private fun AuroQueueTrackRow(
             .clickable(onClick = onClick)
             .padding(horizontal = AuroSpace.ScreenMargin, vertical = 12.dp)
             .semantics {
+                val actions = mutableListOf<CustomAccessibilityAction>()
                 if (index > 0) {
-                    customActions = customActions + CustomAccessibilityAction(moveUpText) {
+                    actions += CustomAccessibilityAction(moveUpText) {
                         onAccessibilityMove(index, index - 1)
                         true
                     }
                 }
                 if (index < totalCount - 1) {
-                    customActions = customActions + CustomAccessibilityAction(moveDownText) {
+                    actions += CustomAccessibilityAction(moveDownText) {
                         onAccessibilityMove(index, index + 1)
                         true
                     }
+                }
+                if (actions.isNotEmpty()) {
+                    customActions = actions
                 }
             },
         verticalAlignment = Alignment.CenterVertically

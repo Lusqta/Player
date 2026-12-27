@@ -42,6 +42,16 @@ class PlayerNavController(initialScreen: NavScreen = NavScreen.Home) {
     val currentScreen: NavScreen
         get() = backStack.lastOrNull() ?: NavScreen.Home
 
+    val isNowPlayingOpen: Boolean
+        get() = currentScreen is NavScreen.NowPlaying
+
+    /**
+     * Tela subjacente ativa (Home, Biblioteca, Busca, Drilldown, etc.) mantida viva
+     * por trás do Player expandido para transição contínua 0f..1f.
+     */
+    val underlyingScreen: NavScreen
+        get() = backStack.lastOrNull { it !is NavScreen.NowPlaying } ?: NavScreen.Home
+
     val canNavigateUp: Boolean
         get() = backStack.size > 1
 
@@ -80,7 +90,7 @@ class PlayerNavController(initialScreen: NavScreen = NavScreen.Home) {
     }
 
     /**
-     * Comportamento da aba "Início" na barra flutuante:
+     * Comportamento da aba "Início" na barra inferior:
      */
     fun toggleHome() {
         if (currentScreen is NavScreen.Home) {
@@ -91,7 +101,7 @@ class PlayerNavController(initialScreen: NavScreen = NavScreen.Home) {
     }
 
     /**
-     * Comportamento da aba "Biblioteca" na barra flutuante:
+     * Comportamento da aba "Biblioteca" na barra inferior:
      */
     fun toggleLibrary() {
         when (val curr = currentScreen) {
@@ -118,7 +128,7 @@ class PlayerNavController(initialScreen: NavScreen = NavScreen.Home) {
     }
 
     /**
-     * Comportamento da aba "Buscar" na barra flutuante:
+     * Comportamento da aba "Buscar" na barra inferior:
      */
     fun toggleSearch() {
         if (currentScreen is NavScreen.Search) {
@@ -133,6 +143,29 @@ class PlayerNavController(initialScreen: NavScreen = NavScreen.Home) {
      */
     fun openNowPlaying() {
         navigateTo(NavScreen.NowPlaying)
+    }
+
+    /**
+     * Fecha o NowPlaying se ele estiver no topo da pilha.
+     */
+    fun closeNowPlaying() {
+        if (backStack.lastOrNull() is NavScreen.NowPlaying) {
+            if (backStack.size > 1) {
+                backStack.removeAt(backStack.size - 1)
+            } else {
+                backStack[0] = NavScreen.Home
+            }
+        }
+    }
+
+    /**
+     * Fecha o NowPlaying (removendo-o do topo) e navega para um destino (ex: Álbum ou Artista).
+     */
+    fun navigateFromNowPlaying(destination: NavScreen) {
+        if (backStack.lastOrNull() is NavScreen.NowPlaying && backStack.size > 1) {
+            backStack.removeAt(backStack.size - 1)
+        }
+        navigateTo(destination)
     }
 
     /**

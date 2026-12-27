@@ -1,6 +1,7 @@
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
+    id("io.github.takahirom.roborazzi")
 }
 
 android {
@@ -60,7 +61,13 @@ android {
     }
 
     testOptions {
-        unitTests.isReturnDefaultValues = true
+        unitTests {
+            isIncludeAndroidResources = true
+            isReturnDefaultValues = true
+            all {
+                it.systemProperties["robolectric.pixelCopyRenderMode"] = "hardware"
+            }
+        }
     }
 
     compileOptions {
@@ -96,9 +103,17 @@ dependencies {
     // Oboe (C++ audio library via prefab)
     implementation("com.google.oboe:oboe:1.9.3")
 
-    // Testes Unitários
+    // Testes Unitários & Screenshot (Roborazzi + Robolectric)
+    testImplementation(composeBom)
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.mockito:mockito-core:5.11.0")
+    testImplementation("androidx.test.ext:junit:1.2.1")
+    testImplementation("androidx.compose.ui:ui-test-junit4")
+    debugImplementation("androidx.compose.ui:ui-test-manifest")
+    testImplementation("org.robolectric:robolectric:4.13")
+    testImplementation("io.github.takahirom.roborazzi:roborazzi:1.28.0")
+    testImplementation("io.github.takahirom.roborazzi:roborazzi-compose:1.28.0")
+    testImplementation("io.github.takahirom.roborazzi:roborazzi-junit-rule:1.28.0")
 }
 
 afterEvaluate {

@@ -3,9 +3,13 @@ package com.lucas.player.ui.components
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.ImageDecoder
+import android.graphics.RenderEffect as AndroidRenderEffect
+import android.graphics.RuntimeShader
 import android.graphics.drawable.AnimatedImageDrawable
 import android.graphics.drawable.Drawable
 import android.os.Build
+import android.view.RoundedCorner
+import android.view.View
 import android.widget.ImageView
 import androidx.compose.ui.viewinterop.AndroidView
 import java.io.File
@@ -48,17 +52,22 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.BlurEffect
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.ImageShader
+import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.graphics.ShaderBrush
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.TileMode
+import androidx.compose.ui.graphics.asComposeRenderEffect
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipRect
@@ -70,9 +79,11 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.pluralStringResource
@@ -81,6 +92,8 @@ import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.lucas.player.R
@@ -589,19 +602,575 @@ fun rememberPlaylistCover(coverPath: String?, fallbackTrack: Track?, size: Int =
  * 4 abas minimalistas com apenas ícones: Início, Buscar, Biblioteca, Ajustes/Áudio.
  * Blur gradiente progressivo (API 31+): suave/ralo no topo até intenso/forçado embaixo.
  */
+val NAV_BAR_HEIGHT = 56.dp
+val MINI_PLAYER_HEIGHT = 64.dp
+val MINI_PLAYER_HORIZONTAL_MARGIN = 14.dp
+val MINI_PLAYER_BOTTOM_GAP = 8.dp
+
+/**
+ * Lê o raio físico real dos cantos inferiores da tela via WindowInsets (API 31+, px -> dp),
+ * com atualização reativa após layout/insets e fallback de 38.dp para telas curvas
+ * (como o Moto Edge 60 Fusion, onde o framework pode reportar ~27.dp conservador).
+ */
+@Composable
+fun rememberDeviceCornerRadius(fallback: Dp = 38.dp): Dp {
+    val view = LocalView.current
+    val density = LocalDensity.current
+
+    fun readRadius(): Dp {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return fallback
+        val insets = view.rootWindowInsets ?: return fallback
+        val leftPx = insets.getRoundedCorner(RoundedCorner.POSITION_BOTTOM_LEFT)?.radius ?: 0
+        val rightPx = insets.getRoundedCorner(RoundedCorner.POSITION_BOTTOM_RIGHT)?.radius ?: 0
+        val rawPx = maxOf(leftPx, rightPx)
+        if (rawPx <= 0) return fallback
+        val rawDp = with(density) { rawPx.toDp() }
+        return if (rawDp >= 20.dp) maxOf(rawDp, 38.dp) else rawDp
+    }
+
+    var cornerRadiusDp by remember(view, density, fallback) { mutableStateOf(readRadius()) }
+
+    DisposableEffect(view, density, fallback) {
+        val listener = View.OnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
+            val updated = readRadius()
+            if (updated != cornerRadiusDp) {
+                cornerRadiusDp = updated
+            }
+        }
+        view.addOnLayoutChangeListener(listener)
+        val immediate = readRadius()
+        if (immediate != cornerRadiusDp) {
+            cornerRadiusDp = immediate
+        }
+        onDispose {
+            view.removeOnLayoutChangeListener(listener)
+        }
+    }
+
+    return cornerRadiusDp
+}
+
+/**
+ * Constrói um Path com cantos de curva contínua (squircle estilo iOS / G2) dentro do retângulo dado.
+ * Passa exatamente pelo ápice concêntrico de 45° do raio `r` enquanto suaviza a transição reta -> curva
+ * segundo `cornerSmoothing` (padrão 0.6f).
+ */
+fun buildContinuousRoundedRectPath(
+    left: Float,
+    top: Float,
+    right: Float,
+    bottom: Float,
+    topLeft: Float,
+    topRight: Float,
+    bottomRight: Float,
+    bottomLeft: Float,
+    cornerSmoothing: Float = 0.6f
+): Path {
+    val w = (right - left).coerceAtLeast(0f)
+    val h = (bottom - top).coerceAtLeast(0f)
+    if (w <= 0f || h <= 0f) return Path()
+
+    val s = cornerSmoothing.coerceIn(0f, 1f)
+    val maxCorner = minOf(w, h)
+    var tl = topLeft.coerceIn(0f, maxCorner)
+    var tr = topRight.coerceIn(0f, maxCorner)
+    var br = bottomRight.coerceIn(0f, maxCorner)
+    var bl = bottomLeft.coerceIn(0f, maxCorner)
+
+    // Garante que pares adjacentes nunca excedam a aresta compartilhada
+    if (tl + tr > w && (tl + tr) > 0f) {
+        val f = w / (tl + tr)
+        tl *= f; tr *= f
+    }
+    if (bl + br > w && (bl + br) > 0f) {
+        val f = w / (bl + br)
+        bl *= f; br *= f
+    }
+    if (tl + bl > h && (tl + bl) > 0f) {
+        val f = h / (tl + bl)
+        tl *= f; bl *= f
+    }
+    if (tr + br > h && (tr + br) > 0f) {
+        val f = h / (tr + br)
+        tr *= f; br *= f
+    }
+
+    val extFactor = 1f + 0.45f * s
+    var tlExtX = tl * extFactor
+    var trExtX = tr * extFactor
+    var blExtX = bl * extFactor
+    var brExtX = br * extFactor
+    var tlExtY = tl * extFactor
+    var blExtY = bl * extFactor
+    var trExtY = tr * extFactor
+    var brExtY = br * extFactor
+
+    if (tlExtX + trExtX > w && (tlExtX + trExtX) > 0f) {
+        val f = w / (tlExtX + trExtX)
+        tlExtX *= f; trExtX *= f
+    }
+    if (blExtX + brExtX > w && (blExtX + brExtX) > 0f) {
+        val f = w / (blExtX + brExtX)
+        blExtX *= f; brExtX *= f
+    }
+    if (tlExtY + blExtY > h && (tlExtY + blExtY) > 0f) {
+        val f = h / (tlExtY + blExtY)
+        tlExtY *= f; blExtY *= f
+    }
+    if (trExtY + brExtY > h && (trExtY + brExtY) > 0f) {
+        val f = h / (trExtY + brExtY)
+        trExtY *= f; brExtY *= f
+    }
+
+    // Constantes do arco de 45° para manter distância concêntrica exata no ápice diagonal
+    val apexFactor = 0.29289322f   // 1 - cos(45°)
+    val handleFactor = 0.26521649f // (4/3) * tan(pi/16)
+    val straightPull = 0.42f
+
+    return Path().apply {
+        moveTo(left + tlExtX, top)
+
+        // Aresta superior -> Canto superior direito
+        lineTo(right - trExtX, top)
+        if (tr > 0.01f) {
+            val d = apexFactor * tr
+            val t = handleFactor * tr
+            val c1x = right - (trExtX - straightPull * (trExtX - d))
+            val c4y = top + (trExtY - straightPull * (trExtY - d))
+            cubicTo(c1x, top, right - d - t, top + d - t, right - d, top + d)
+            cubicTo(right - d + t, top + d + t, right, c4y, right, top + trExtY)
+        }
+
+        // Aresta direita -> Canto inferior direito
+        lineTo(right, bottom - brExtY)
+        if (br > 0.01f) {
+            val d = apexFactor * br
+            val t = handleFactor * br
+            val c1y = bottom - (brExtY - straightPull * (brExtY - d))
+            val c4x = right - (brExtX - straightPull * (brExtX - d))
+            cubicTo(right, c1y, right - d + t, bottom - d - t, right - d, bottom - d)
+            cubicTo(right - d - t, bottom - d + t, c4x, bottom, right - brExtX, bottom)
+        }
+
+        // Aresta inferior -> Canto inferior esquerdo
+        lineTo(left + blExtX, bottom)
+        if (bl > 0.01f) {
+            val d = apexFactor * bl
+            val t = handleFactor * bl
+            val c1x = left + (blExtX - straightPull * (blExtX - d))
+            val c4y = bottom - (blExtY - straightPull * (blExtY - d))
+            cubicTo(c1x, bottom, left + d + t, bottom - d + t, left + d, bottom - d)
+            cubicTo(left + d - t, bottom - d - t, left, c4y, left, bottom - blExtY)
+        }
+
+        // Aresta esquerda -> Canto superior esquerdo
+        lineTo(left, top + tlExtY)
+        if (tl > 0.01f) {
+            val d = apexFactor * tl
+            val t = handleFactor * tl
+            val c1y = top + (tlExtY - straightPull * (tlExtY - d))
+            val c4x = left + (tlExtX - straightPull * (tlExtX - d))
+            cubicTo(left, c1y, left + d - t, top + d + t, left + d, top + d)
+            cubicTo(left + d + t, top + d - t, c4x, top, left + tlExtX, top)
+        }
+
+        close()
+    }
+}
+
+/**
+ * Shape com cantos de curva contínua (squircle estilo iOS com cornerSmoothing = 0.6f),
+ * acompanhando a transição orgânica de reta para curva do vidro físico do aparelho.
+ */
+class ContinuousRoundedCornerShape(
+    private val topStart: Dp = 0.dp,
+    private val topEnd: Dp = 0.dp,
+    private val bottomEnd: Dp = 0.dp,
+    private val bottomStart: Dp = 0.dp,
+    private val cornerSmoothing: Float = 0.6f
+) : Shape {
+    constructor(size: Dp, cornerSmoothing: Float = 0.6f) : this(
+        topStart = size,
+        topEnd = size,
+        bottomEnd = size,
+        bottomStart = size,
+        cornerSmoothing = cornerSmoothing
+    )
+
+    override fun createOutline(size: Size, layoutDirection: LayoutDirection, density: Density): Outline {
+        if (size.width <= 0f || size.height <= 0f) {
+            return Outline.Rectangle(androidx.compose.ui.geometry.Rect.Zero)
+        }
+        val isRtl = layoutDirection == LayoutDirection.Rtl
+        val tl = with(density) { (if (isRtl) topEnd else topStart).toPx() }
+        val tr = with(density) { (if (isRtl) topStart else topEnd).toPx() }
+        val br = with(density) { (if (isRtl) bottomStart else bottomEnd).toPx() }
+        val bl = with(density) { (if (isRtl) bottomEnd else bottomStart).toPx() }
+        return Outline.Generic(
+            buildContinuousRoundedRectPath(
+                left = 0f,
+                top = 0f,
+                right = size.width,
+                bottom = size.height,
+                topLeft = tl,
+                topRight = tr,
+                bottomRight = br,
+                bottomLeft = bl,
+                cornerSmoothing = cornerSmoothing
+            )
+        )
+    }
+
+    override fun equals(other: Any?): Boolean {
+        if (this === other) return true
+        if (other !is ContinuousRoundedCornerShape) return false
+        return topStart == other.topStart &&
+            topEnd == other.topEnd &&
+            bottomEnd == other.bottomEnd &&
+            bottomStart == other.bottomStart &&
+            cornerSmoothing == other.cornerSmoothing
+    }
+
+    override fun hashCode(): Int {
+        var result = topStart.hashCode()
+        result = 31 * result + topEnd.hashCode()
+        result = 31 * result + bottomEnd.hashCode()
+        result = 31 * result + bottomStart.hashCode()
+        result = 31 * result + cornerSmoothing.hashCode()
+        return result
+    }
+}
+
+private const val ORGANIC_FROSTED_GLASS_AGSL = """
+uniform shader uContent;
+uniform float2 uSize;
+uniform float4 uRadii;
+uniform float  uPress;
+uniform float  uIsDarkCanvas;
+
+float sdRoundBox(float2 p, float2 b, float4 r) {
+    float2 s = (p.x > 0.0) ? float2(r.y, r.z) : float2(r.x, r.w);
+    float rad = (p.y > 0.0) ? s.y : s.x;
+    rad = min(rad, min(b.x, b.y));
+    float2 q = abs(p) - b + float2(rad);
+    return min(max(q.x, q.y), 0.0) + length(max(q, 0.0)) - rad;
+}
+
+half4 main(float2 fragCoord) {
+    float2 safeSize = max(uSize, float2(2.0));
+    float2 halfSize = safeSize * 0.5;
+    float2 p = fragCoord - halfSize;
+    float dist = sdRoundBox(p, halfSize, uRadii);
+
+    // Gradiente do SDF (normal externa) para refração óptica suave nas margens — sem linha pintada
+    float eps = 1.0;
+    float gx = sdRoundBox(p + float2(eps, 0.0), halfSize, uRadii) - sdRoundBox(p - float2(eps, 0.0), halfSize, uRadii);
+    float gy = sdRoundBox(p + float2(0.0, eps), halfSize, uRadii) - sdRoundBox(p - float2(0.0, eps), halfSize, uRadii);
+    float2 normal = float2(gx, gy) / max(length(float2(gx, gy)), 0.0001);
+
+    // Refração óptica espessa + micro-dispersão cromática orgânica apenas na zona curva externa
+    float refractZone = smoothstep(-24.0, 0.0, dist);
+    float rPow = refractZone * refractZone;
+    float bend = rPow * 8.0;
+    float disp = rPow * 1.6;
+    float2 maxCoord = max(safeSize - float2(1.0), float2(1.0));
+    float2 sampleBase = clamp(fragCoord - normal * bend, float2(1.0), maxCoord);
+    float2 posR = clamp(sampleBase - normal * disp, float2(1.0), maxCoord);
+    float2 posB = clamp(sampleBase + normal * disp, float2(1.0), maxCoord);
+
+    half4 cG = uContent.eval(sampleBase);
+    half4 cR = uContent.eval(posR);
+    half4 cB = uContent.eval(posB);
+
+    float3 bg = float3(float(cR.r), float(cG.g), float(cB.b));
+    float alphaG = float(cG.a);
+    if (alphaG > 0.01) {
+        bg = float3(
+            float(cR.r) / max(float(cR.a), 0.01),
+            float(cG.g) / alphaG,
+            float(cB.b) / max(float(cB.a), 0.01)
+        );
+    } else {
+        bg = float3(0.05, 0.05, 0.055);
+    }
+
+    // Vibrancy neutra no backdrop desfocado (saturação 1.22x)
+    float luma = dot(bg, float3(0.2126, 0.7152, 0.0722));
+    float3 vivid = clamp(mix(float3(luma), bg, 1.22), float3(0.0), float3(1.0));
+
+    // Transferência óptica fiel à textura fosca fumê da referência (sem borda e sem tint artificial)
+    float3 glass;
+    if (uIsDarkCanvas > 0.5) {
+        // Mini Player sobre #000000: mantém corpo fosco real mesmo sobre preto puro
+        glass = vivid * 0.78 + float3(0.145, 0.148, 0.156);
+    } else {
+        // Blocos 3+2 do Player sobre fundo colorido: deixa cor vazar com profundidade fumê orgânica
+        glass = (vivid / (1.0 + 0.16 * luma)) * 0.76 + float3(0.095, 0.098, 0.104);
+    }
+
+    // Brilho volumétrico sedoso diagonal (iluminação ambiente difusa vinda do topo-centro-esquerda)
+    float2 uv = fragCoord / safeSize;
+    float2 dSheen = uv - float2(0.36, 0.10);
+    float sheen = exp(-dot(dSheen, dSheen) * 2.8);
+    float diag = smoothstep(0.0, 1.0, 1.0 - uv.y * 0.75 - uv.x * 0.25);
+    glass += float3(0.095, 0.100, 0.108) * sheen + float3(0.032, 0.034, 0.038) * diag;
+    glass -= float3(0.025) * (1.0 - diag);
+
+    // Difusão subsuperficial larga e macia de vidro curvo — zero linha de contorno/borda
+    float softDepth = smoothstep(-28.0, -1.5, dist) * (1.0 - smoothstep(-2.0, 0.0, dist));
+    float litDir = dot(normal, normalize(float2(-0.30, -0.95)));
+    glass += float3(litDir * softDepth * 0.028);
+
+    // Micro-grão fosco/jateado acetinado (elimina banding preservando textura sedosa da referência)
+    float grain = fract(52.9829189 * fract(dot(fragCoord, float2(0.06711056, 0.00583715)))) - 0.5;
+    glass += float3(grain * 0.008);
+
+    // Feedback sutil de pressão
+    glass += float3(0.055 * uPress);
+
+    return half4(half3(clamp(glass, float3(0.0), float3(1.0))), half(1.0));
+}
+"""
+
+private var cachedFrostedGrainBitmap: Bitmap? = null
+
+@Composable
+private fun rememberFrostedGrainBrush(): ShaderBrush {
+    return remember {
+        val bmp = cachedFrostedGrainBitmap ?: run {
+            val size = 96
+            val pixels = IntArray(size * size)
+            var state = 0x9E3779B9.toInt()
+            for (i in pixels.indices) {
+                state = state xor (state shl 13)
+                state = state xor (state ushr 17)
+                state = state xor (state shl 5)
+                val v = state and 0xFF
+                val isLight = (v and 1) == 0
+                val alpha = 2 + (v ushr 6) // alpha 2..5 — acabamento acetinado ultra fino sem areia
+                val rgb = if (isLight) 0xFFFFFF else 0x000000
+                pixels[i] = (alpha shl 24) or rgb
+            }
+            Bitmap.createBitmap(pixels, size, size, Bitmap.Config.ARGB_8888).also {
+                cachedFrostedGrainBitmap = it
+            }
+        }
+        ShaderBrush(ImageShader(bmp.asImageBitmap(), TileMode.Repeated, TileMode.Repeated))
+    }
+}
+
+/**
+ * Superfície unificada de vidro fosco fumê orgânico inspirada na textura óptica da referência:
+ * blur de hardware oversampled (32.dp) + refração/dispersão AGSL (API 33+) + brilho volumétrico
+ * diagonal + micro-grão jateado fino. Zero borda desenhada, zero tint artificial e zero bloco interno.
+ */
+@Composable
+fun AuroOrganicGlassSurface(
+    backdropLayer: GraphicsLayer?,
+    backdropOrigin: Offset,
+    isBackdropReady: () -> Boolean,
+    topStartRadius: Dp,
+    topEndRadius: Dp,
+    bottomEndRadius: Dp,
+    bottomStartRadius: Dp,
+    isDarkCanvas: Boolean,
+    pressAmount: Float = 0f,
+    modifier: Modifier = Modifier
+) {
+    val density = LocalDensity.current
+    var surfaceOrigin by remember { mutableStateOf(Offset.Zero) }
+    var surfaceSize by remember { mutableStateOf(Size.Zero) }
+    val blurPx = remember(density) { with(density) { 32.dp.toPx() } }
+    val tlPx = remember(density, topStartRadius) { with(density) { topStartRadius.toPx() } }
+    val trPx = remember(density, topEndRadius) { with(density) { topEndRadius.toPx() } }
+    val brPx = remember(density, bottomEndRadius) { with(density) { bottomEndRadius.toPx() } }
+    val blPx = remember(density, bottomStartRadius) { with(density) { bottomStartRadius.toPx() } }
+    val grainBrush = rememberFrostedGrainBrush()
+
+    val agslEffect = remember(surfaceSize, tlPx, trPx, brPx, blPx, pressAmount, isDarkCanvas) {
+        if (
+            backdropLayer != null &&
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            surfaceSize.width > 2f &&
+            surfaceSize.height > 2f
+        ) {
+            try {
+                val shader = RuntimeShader(ORGANIC_FROSTED_GLASS_AGSL).apply {
+                    setFloatUniform("uSize", surfaceSize.width, surfaceSize.height)
+                    setFloatUniform("uRadii", tlPx, trPx, brPx, blPx)
+                    setFloatUniform("uPress", pressAmount.coerceIn(0f, 1f))
+                    setFloatUniform("uIsDarkCanvas", if (isDarkCanvas) 1f else 0f)
+                }
+                AndroidRenderEffect.createRuntimeShaderEffect(shader, "uContent")
+                    .asComposeRenderEffect()
+            } catch (_: Throwable) {
+                null
+            }
+        } else {
+            null
+        }
+    }
+
+    Box(
+        modifier = modifier
+            .clipToBounds()
+            .onGloballyPositioned { coords ->
+                surfaceOrigin = coords.positionInRoot()
+                surfaceSize = Size(
+                    coords.size.width.toFloat(),
+                    coords.size.height.toFloat()
+                )
+            }
+    ) {
+        // Camada óptica: blur de hardware oversampled (32.dp) envolvido pelo shader AGSL (API 33+)
+        val hasHardwareBlur = backdropLayer != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+        if (hasHardwareBlur && backdropLayer != null) {
+            val outerOpticsModifier = if (agslEffect != null) {
+                Modifier
+                    .matchParentSize()
+                    .graphicsLayer { renderEffect = agslEffect }
+            } else {
+                Modifier.matchParentSize()
+            }
+
+            Box(modifier = outerOpticsModifier) {
+                Box(
+                    modifier = Modifier
+                        .matchParentSize()
+                        .layout { measurable, constraints ->
+                            val padPx = blurPx.toInt()
+                            val w = constraints.maxWidth.coerceAtLeast(1)
+                            val h = constraints.maxHeight.coerceAtLeast(1)
+                            val placeable = measurable.measure(
+                                androidx.compose.ui.unit.Constraints.fixed(w + padPx * 2, h + padPx * 2)
+                            )
+                            layout(w, h) {
+                                placeable.place(-padPx, -padPx)
+                            }
+                        }
+                        .graphicsLayer {
+                            renderEffect = BlurEffect(
+                                radiusX = blurPx,
+                                radiusY = blurPx,
+                                edgeTreatment = TileMode.Clamp
+                            )
+                        }
+                        .drawBehind {
+                            if (!isBackdropReady()) return@drawBehind
+                            if (backdropLayer.size.width <= 0 || backdropLayer.size.height <= 0) return@drawBehind
+                            val padPx = blurPx.toInt().toFloat()
+                            val dx = (surfaceOrigin.x - padPx) - backdropOrigin.x
+                            val dy = (surfaceOrigin.y - padPx) - backdropOrigin.y
+                            try {
+                                clipRect(0f, 0f, size.width, size.height) {
+                                    translate(left = -dx, top = -dy) {
+                                        drawLayer(backdropLayer)
+                                    }
+                                }
+                            } catch (_: Throwable) {}
+                        }
+                )
+            }
+        }
+
+        // Fallback óptico rico para API 31–32 / <31 (zero borda desenhada)
+        if (agslEffect == null) {
+            Box(
+                modifier = Modifier
+                    .matchParentSize()
+                    .drawBehind {
+                        // Base fosca fumê neutra (mantém presença física real sobre preto puro)
+                        val baseColor = when {
+                            !hasHardwareBlur && isDarkCanvas -> Color(0xFF222428).copy(alpha = 0.78f)
+                            !hasHardwareBlur -> Color(0xFF1A1B20).copy(alpha = 0.56f)
+                            isDarkCanvas -> Color(0xFF222428).copy(alpha = 0.44f)
+                            else -> Color(0xFF1A1B20).copy(alpha = 0.30f)
+                        }
+                        drawRect(color = baseColor)
+
+                        // Brilho volumétrico sedoso vindo do topo-centro-esquerda
+                        val sheenAlpha = if (isDarkCanvas) 0.11f else 0.13f
+                        drawRect(
+                            brush = Brush.radialGradient(
+                                colors = listOf(
+                                    Color.White.copy(alpha = sheenAlpha),
+                                    Color.White.copy(alpha = sheenAlpha * 0.35f),
+                                    Color.Transparent
+                                ),
+                                center = Offset(size.width * 0.36f, size.height * 0.10f),
+                                radius = maxOf(size.width, size.height) * 0.95f
+                            )
+                        )
+
+                        // Profundidade fumê sutil no lado oposto (diagonal)
+                        drawRect(
+                            brush = Brush.linearGradient(
+                                colors = listOf(
+                                    Color.White.copy(alpha = 0.035f),
+                                    Color.Transparent,
+                                    Color.Black.copy(alpha = 0.16f)
+                                ),
+                                start = Offset.Zero,
+                                end = Offset(size.width, size.height)
+                            )
+                        )
+
+                        // Micro-grão fosco/jateado fino
+                        drawRect(brush = grainBrush)
+
+                        if (pressAmount > 0.001f) {
+                            drawRect(color = Color.White.copy(alpha = 0.06f * pressAmount.coerceIn(0f, 1f)))
+                        }
+                    }
+            )
+        }
+    }
+}
+
+/**
+ * Wrapper fino de compatibilidade para o Mini Player sobre fundo escuro OLED (#000000).
+ */
+@Composable
+fun NeutralFrostedGlassSurface(
+    backdropLayer: GraphicsLayer?,
+    backdropOrigin: Offset,
+    isBackdropReady: () -> Boolean,
+    cornerRadiusDp: Dp,
+    modifier: Modifier = Modifier
+) {
+    AuroOrganicGlassSurface(
+        backdropLayer = backdropLayer,
+        backdropOrigin = backdropOrigin,
+        isBackdropReady = isBackdropReady,
+        topStartRadius = cornerRadiusDp,
+        topEndRadius = cornerRadiusDp,
+        bottomEndRadius = cornerRadiusDp,
+        bottomStartRadius = cornerRadiusDp,
+        isDarkCanvas = true,
+        pressAmount = 0f,
+        modifier = modifier
+    )
+}
+
+/**
+ * Barra de navegação inferior colada na base da tela (edge-to-edge com navigationBarsPadding()),
+ * com exatamente os 3 destinos: Início, Buscar e Biblioteca. Sem linha divisória rígida no topo.
+ */
 @Composable
 fun EditorialFloatingNavbar(
     currentScreen: NavScreen,
     onHomeClick: () -> Unit,
     onSearchClick: () -> Unit,
     onLibraryClick: () -> Unit,
-    onTuneClick: () -> Unit,
+    onTuneClick: () -> Unit = {},
     modifier: Modifier = Modifier,
     backdropLayer: GraphicsLayer? = null,
     backdropOrigin: Offset = Offset.Zero,
-    isBackdropReady: () -> Boolean = { true }
+    isBackdropReady: () -> Boolean = { true },
+    transitionProgressProvider: () -> Float = { 0f },
+    isClosing: Boolean = false
 ) {
-    val density = androidx.compose.ui.platform.LocalDensity.current
+    val density = LocalDensity.current
     var navPosition by remember { mutableStateOf(Offset.Zero) }
     val blurLightPx = remember(density) { with(density) { 6.dp.toPx() } }
     val blurMidPx = remember(density) { with(density) { 16.dp.toPx() } }
@@ -610,22 +1179,28 @@ fun EditorialFloatingNavbar(
     Box(
         modifier = modifier
             .fillMaxWidth()
+            .graphicsLayer {
+                val p = transitionProgressProvider().coerceIn(0f, 1f)
+                val end = if (isClosing) 0.30f else 0.25f
+                val t = (p / end).coerceIn(0f, 1f)
+                translationY = size.height * t
+                alpha = 1f - t
+            }
             .onGloballyPositioned { navPosition = it.positionInRoot() }
-            // Bloqueia cliques e arrastos nos espaços vazios para não atravessarem para a lista atrás
             .pointerInput(Unit) {
                 awaitPointerEventScope {
                     while (true) {
                         val event = awaitPointerEvent(androidx.compose.ui.input.pointer.PointerEventPass.Main)
-                        event.changes.forEach { it.consume() }
+                        if (transitionProgressProvider() <= 0.02f) {
+                            event.changes.forEach { it.consume() }
+                        }
                     }
                 }
             }
             .clipToBounds()
     ) {
-        // Blur gradiente progressivo real (API 31+): no topo mais ralo, até o final embaixo mais forçado
         val hasRealBlur = backdropLayer != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
         if (hasRealBlur && backdropLayer != null) {
-            // Camada 1 (Topo): blur leve / ralo entrando suavemente
             ProgressiveBlurTier(
                 backdropLayer = backdropLayer,
                 backdropOrigin = backdropOrigin,
@@ -642,7 +1217,6 @@ fun EditorialFloatingNavbar(
                     )
                 }
             )
-            // Camada 2 (Meio): blur intermediário ganhando corpo
             ProgressiveBlurTier(
                 backdropLayer = backdropLayer,
                 backdropOrigin = backdropOrigin,
@@ -659,7 +1233,6 @@ fun EditorialFloatingNavbar(
                     )
                 }
             )
-            // Camada 3 (Base até embaixo): blur intenso / forçado
             ProgressiveBlurTier(
                 backdropLayer = backdropLayer,
                 backdropOrigin = backdropOrigin,
@@ -678,20 +1251,20 @@ fun EditorialFloatingNavbar(
             )
         }
 
-        // Gradiente escuro translúcido progressivo sobre o blur (mais ralo no topo, mais denso embaixo)
+        // Gradiente escuro translúcido suave (sem linha divisória rígida no topo)
         val tintGradient = remember(hasRealBlur) {
             if (hasRealBlur) {
                 Brush.verticalGradient(
-                    0.00f to Color(0x140A0A0C),
-                    0.38f to Color(0x660B0B0D),
-                    0.75f to Color(0xBD08080A),
-                    1.00f to Color(0xE0050507)
+                    0.00f to Color(0x00000000),
+                    0.35f to Color(0x66050507),
+                    0.75f to Color(0xCC030305),
+                    1.00f to Color(0xEB000000)
                 )
             } else {
                 Brush.verticalGradient(
-                    0.00f to Color(0x380A0A0C),
-                    0.42f to Color(0xA80D0D10),
-                    1.00f to Color(0xF508080A)
+                    0.00f to Color(0x24000000),
+                    0.42f to Color(0xB8050507),
+                    1.00f to Color(0xF5000000)
                 )
             }
         }
@@ -705,45 +1278,41 @@ fun EditorialFloatingNavbar(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(56.dp)
-                    .padding(horizontal = 12.dp),
-                horizontalArrangement = Arrangement.SpaceAround,
+                    .height(NAV_BAR_HEIGHT)
+                    .padding(horizontal = 16.dp),
+                horizontalArrangement = Arrangement.SpaceEvenly,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                EditorialNavIcon(
+                EditorialNavItem(
                     activeIcon = Icons.Rounded.Home,
                     inactiveIcon = Icons.Outlined.Home,
-                    contentDescription = stringResource(R.string.tab_home),
+                    label = stringResource(R.string.tab_home),
                     isActive = currentScreen is NavScreen.Home,
-                    onClick = onHomeClick
+                    onClick = onHomeClick,
+                    modifier = Modifier.weight(1f)
                 )
-                EditorialNavIcon(
+                EditorialNavItem(
                     activeIcon = Icons.Rounded.Search,
                     inactiveIcon = Icons.Outlined.Search,
-                    contentDescription = stringResource(R.string.tab_search),
+                    label = stringResource(R.string.tab_search),
                     isActive = currentScreen is NavScreen.Search,
-                    onClick = onSearchClick
+                    onClick = onSearchClick,
+                    modifier = Modifier.weight(1f)
                 )
-                EditorialNavIcon(
-                    activeIcon = Icons.Rounded.Favorite,
-                    inactiveIcon = Icons.Outlined.FavoriteBorder,
-                    contentDescription = stringResource(R.string.tab_library),
+                EditorialNavItem(
+                    activeIcon = Icons.Rounded.LibraryMusic,
+                    inactiveIcon = Icons.Outlined.LibraryMusic,
+                    label = stringResource(R.string.tab_library),
                     isActive = currentScreen is NavScreen.LibraryRoot ||
                         currentScreen is NavScreen.CategoryList ||
                         currentScreen is NavScreen.Drilldown ||
                         currentScreen is NavScreen.MostPlayed ||
                         currentScreen is NavScreen.ArtistProfile ||
                         currentScreen is NavScreen.ArtistTracks ||
-                        currentScreen is NavScreen.ArtistDiscography,
-                    onClick = onLibraryClick
-                )
-                EditorialNavIcon(
-                    activeIcon = Icons.Rounded.Tune,
-                    inactiveIcon = Icons.Outlined.Tune,
-                    contentDescription = stringResource(R.string.tab_tune),
-                    isActive = currentScreen is NavScreen.Equalizer ||
-                        currentScreen is NavScreen.Settings,
-                    onClick = onTuneClick
+                        currentScreen is NavScreen.ArtistDiscography ||
+                        currentScreen is NavScreen.AlbumCollectionDetail,
+                    onClick = onLibraryClick,
+                    modifier = Modifier.weight(1f)
                 )
             }
         }
@@ -809,33 +1378,33 @@ private fun BoxScope.ProgressiveBlurTier(
 }
 
 @Composable
-private fun EditorialNavIcon(
+private fun EditorialNavItem(
     activeIcon: ImageVector,
     inactiveIcon: ImageVector,
-    contentDescription: String,
+    label: String,
     isActive: Boolean,
-    onClick: () -> Unit
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
 ) {
     val view = LocalView.current
     val interactionSource = remember { MutableInteractionSource() }
     val isPressed by interactionSource.collectIsPressedAsState()
     val scale by animateFloatAsState(
-        targetValue = if (isPressed) 0.88f else if (isActive) 1.05f else 1f,
+        targetValue = if (isPressed) 0.90f else 1f,
         animationSpec = AuroMotion.press(),
         label = "nav_icon_scale"
     )
 
     val tint by animateColorAsState(
-        targetValue = if (isActive) Color.White else Color.White.copy(alpha = 0.45f),
+        targetValue = if (isActive) Color.White else Color.White.copy(alpha = 0.50f),
         animationSpec = AuroMotion.effectsFast(),
         label = "nav_icon_tint"
     )
 
-    Box(
-        modifier = Modifier
-            .size(48.dp)
+    Column(
+        modifier = modifier
+            .fillMaxHeight()
             .scale(scale)
-            .clip(CircleShape)
             .clickable(
                 interactionSource = interactionSource,
                 indication = null,
@@ -844,13 +1413,25 @@ private fun EditorialNavIcon(
                     onClick()
                 }
             ),
-        contentAlignment = Alignment.Center
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center
     ) {
         Icon(
             imageVector = if (isActive) activeIcon else inactiveIcon,
-            contentDescription = contentDescription,
+            contentDescription = label,
             tint = tint,
-            modifier = Modifier.size(24.dp)
+            modifier = Modifier.size(22.dp)
+        )
+        Spacer(modifier = Modifier.height(3.dp))
+        Text(
+            text = label,
+            style = AuroType.MicroLabel.copy(
+                fontSize = 10.5.sp,
+                fontWeight = if (isActive) FontWeight.SemiBold else FontWeight.Medium
+            ),
+            color = tint,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
         )
     }
 }
@@ -913,9 +1494,105 @@ fun TranslucentPlayButton(
 }
 
 /**
- * EDITORIAL MINI PLAYER (Editorial Dark OLED)
- * Pílula minimalista (altura 52dp, CircleShape, margem lateral 20dp).
- * Capa 36dp (raio 8dp), título 13.5sp, artista 12sp, TranslucentPlayButton (34dp) e SkipNext (20dp).
+ * Conteúdo textual e controles limpos do Mini Player flutuante (sem capa embutida quando a capa
+ * é compartilhada pela animação contínua 0f..1f, ou com espaço reservado à esquerda).
+ */
+@Composable
+fun MiniPlayerContentRow(
+    track: Track,
+    isPlaying: Boolean,
+    onPlayPause: () -> Unit,
+    onNext: () -> Unit,
+    leadingArtworkSlotWidth: Dp = MINI_PLAYER_HEIGHT,
+    modifier: Modifier = Modifier
+) {
+    val view = LocalView.current
+    Row(
+        modifier = modifier.fillMaxSize(),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        if (leadingArtworkSlotWidth > 0.dp) {
+            Spacer(modifier = Modifier.width(leadingArtworkSlotWidth))
+        }
+
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .padding(start = 12.dp, end = 4.dp),
+            verticalArrangement = Arrangement.Center
+        ) {
+            Text(
+                text = track.title,
+                style = AuroType.TrackTitle.copy(
+                    fontSize = 14.5.sp,
+                    lineHeight = 19.sp,
+                    fontWeight = FontWeight.SemiBold
+                ),
+                color = Color.White,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Spacer(modifier = Modifier.height(2.dp))
+            Text(
+                text = formatArtistsDisplay(track.artist, stringResource(R.string.unknown_artist)),
+                style = AuroType.Subtitle.copy(
+                    fontSize = 12.5.sp,
+                    lineHeight = 16.sp
+                ),
+                color = Color.White.copy(alpha = 0.68f),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+
+        // Apenas 2 ícones limpos sem círculo ao redor: Play/Pause e Próxima faixa (alvo >= 44.dp)
+        Box(
+            modifier = Modifier
+                .size(44.dp)
+                .clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null
+                ) {
+                    AuroHaptics.click(view)
+                    onPlayPause()
+                },
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                imageVector = if (isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                contentDescription = stringResource(if (isPlaying) R.string.cd_pause else R.string.cd_play),
+                tint = Color.White,
+                modifier = Modifier.size(26.dp)
+            )
+        }
+
+        Box(
+            modifier = Modifier
+                .size(44.dp)
+                .clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null
+                ) {
+                    AuroHaptics.click(view)
+                    onNext()
+                },
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.SkipNext,
+                contentDescription = stringResource(R.string.cd_next),
+                tint = Color.White,
+                modifier = Modifier.size(24.dp)
+            )
+        }
+
+        Spacer(modifier = Modifier.width(6.dp))
+    }
+}
+
+/**
+ * MINI PLAYER FLUTUANTE (Vidro neutro fosco + capa 1:1 flush + geometria concêntrica).
+ * Uso standalone quando não controlado pelo overlay de transição contínua.
  */
 @Composable
 fun EditorialMiniPlayer(
@@ -928,14 +1605,19 @@ fun EditorialMiniPlayer(
     onPlayPause: () -> Unit,
     onNext: () -> Unit,
     onPrevious: () -> Unit,
+    backdropLayer: GraphicsLayer? = null,
+    backdropOrigin: Offset = Offset.Zero,
+    isBackdropReady: () -> Boolean = { true },
     modifier: Modifier = Modifier
 ) {
     if (track == null) return
 
     val view = LocalView.current
-    val progressFraction = if (durationMs > 0) {
-        (progressMs.toFloat() / durationMs.toFloat()).coerceIn(0f, 1f)
-    } else 0f
+    val screenCornerRadius = rememberDeviceCornerRadius()
+    val miniCardRadius = (screenCornerRadius - MINI_PLAYER_HORIZONTAL_MARGIN).coerceAtLeast(16.dp)
+    val cardShape = remember(miniCardRadius) {
+        ContinuousRoundedCornerShape(size = miniCardRadius, cornerSmoothing = 0.6f)
+    }
 
     var totalDragX by remember { mutableFloatStateOf(0f) }
     var totalDragY by remember { mutableFloatStateOf(0f) }
@@ -943,138 +1625,73 @@ fun EditorialMiniPlayer(
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .height(52.dp)
-            .padding(horizontal = AuroSpace.ScreenMargin)
-            .clip(CircleShape)
-            .background(AuroColor.SurfaceCard)
-            .border(0.5.dp, Color.White.copy(alpha = 0.08f), CircleShape)
-            .clickable(onClick = onOpenNowPlaying)
-    ) {
-        // Linha de progresso discreta de 2dp na base
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(2.dp)
-                .align(Alignment.BottomCenter)
-                .padding(horizontal = 28.dp)
-                .padding(bottom = 1.dp)
-                .background(Color.White.copy(alpha = 0.08f), CircleShape)
-        ) {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth(progressFraction)
-                    .fillMaxHeight()
-                    .background(Color.White, CircleShape)
-            )
-        }
-
-        Row(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(horizontal = 10.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            // Capa 36dp com raio 8dp
-            Box(
-                modifier = Modifier
-                    .size(36.dp)
-                    .clip(RoundedCornerShape(AuroRadius.thumbnail)),
-                contentAlignment = Alignment.Center
-            ) {
-                if (coverBitmap != null) {
-                    Image(
-                        bitmap = coverBitmap.asImageBitmap(),
-                        contentDescription = stringResource(R.string.cd_album_cover),
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier.fillMaxSize()
-                    )
-                } else {
-                    AuroCoverPlaceholder(
-                        modifier = Modifier.fillMaxSize(),
-                        glass = false,
-                        shape = RoundedCornerShape(AuroRadius.thumbnail)
-                    )
-                }
-            }
-
-            Spacer(modifier = Modifier.width(10.dp))
-
-            // Metadados com suporte a gestos
-            Column(
-                modifier = Modifier
-                    .weight(1f)
-                    .pointerInput(Unit) {
-                        detectDragGestures(
-                            onDragStart = {
-                                totalDragX = 0f
-                                totalDragY = 0f
-                            },
-                            onDragEnd = {
-                                if (abs(totalDragY) > abs(totalDragX) && totalDragY < -20f) {
-                                    AuroHaptics.click(view)
-                                    onOpenNowPlaying()
-                                } else if (abs(totalDragX) > 30f) {
-                                    if (totalDragX < 0) {
-                                        AuroHaptics.click(view)
-                                        onNext()
-                                    } else {
-                                        AuroHaptics.click(view)
-                                        onPrevious()
-                                    }
-                                }
-                            }
-                        ) { change, dragAmount ->
-                            change.consume()
-                            totalDragX += dragAmount.x
-                            totalDragY += dragAmount.y
+            .padding(horizontal = MINI_PLAYER_HORIZONTAL_MARGIN)
+            .height(MINI_PLAYER_HEIGHT)
+            .clip(cardShape)
+            .pointerInput(track.id) {
+                detectDragGestures(
+                    onDragStart = {
+                        totalDragX = 0f
+                        totalDragY = 0f
+                    },
+                    onDragEnd = {
+                        if (abs(totalDragY) > abs(totalDragX) && totalDragY < -20f) {
+                            AuroHaptics.click(view)
+                            onOpenNowPlaying()
+                        } else if (abs(totalDragX) > 30f) {
+                            AuroHaptics.click(view)
+                            if (totalDragX < 0) onNext() else onPrevious()
                         }
                     }
-                    .padding(end = 4.dp),
-                verticalArrangement = Arrangement.Center
-            ) {
-                Text(
-                    text = track.title,
-                    style = AuroType.TrackTitle,
-                    color = AuroColor.TextPrimary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                Spacer(modifier = Modifier.height(1.dp))
-                Text(
-                    text = formatArtistsDisplay(track.artist, stringResource(R.string.unknown_artist)),
-                    style = AuroType.Subtitle,
-                    color = AuroColor.TextSecondary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
+                ) { change, dragAmount ->
+                    change.consume()
+                    totalDragX += dragAmount.x
+                    totalDragY += dragAmount.y
+                }
             }
-
-            // Botão Play Translúcido (34dp)
-            TranslucentPlayButton(
-                isPlaying = isPlaying,
-                size = 34.dp,
-                minTouchTarget = 44.dp,
-                onClick = onPlayPause
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
+                onClick = onOpenNowPlaying
             )
+    ) {
+        NeutralFrostedGlassSurface(
+            backdropLayer = backdropLayer,
+            backdropOrigin = backdropOrigin,
+            isBackdropReady = isBackdropReady,
+            cornerRadiusDp = miniCardRadius,
+            modifier = Modifier.matchParentSize()
+        )
 
-            Spacer(modifier = Modifier.width(2.dp))
-
-            // SkipNext (alvo de toque 44dp, ícone 20dp)
-            IconButton(
-                onClick = {
-                    AuroHaptics.click(view)
-                    onNext()
-                },
-                modifier = Modifier.size(44.dp)
-            ) {
-                Icon(
-                    imageVector = Icons.Rounded.SkipNext,
-                    contentDescription = stringResource(R.string.cd_next),
-                    tint = Color.White,
-                    modifier = Modifier.size(20.dp)
+        // Capa 1:1 colada (flush) ocupando 100% da altura sem padding nas bordas esquerda/topo/base
+        Box(
+            modifier = Modifier
+                .align(Alignment.CenterStart)
+                .size(MINI_PLAYER_HEIGHT)
+        ) {
+            if (coverBitmap != null) {
+                Image(
+                    bitmap = coverBitmap.asImageBitmap(),
+                    contentDescription = stringResource(R.string.cd_album_cover),
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize()
+                )
+            } else {
+                AuroCoverPlaceholder(
+                    modifier = Modifier.fillMaxSize(),
+                    glass = false,
+                    shape = RectangleShape
                 )
             }
         }
+
+        MiniPlayerContentRow(
+            track = track,
+            isPlaying = isPlaying,
+            onPlayPause = onPlayPause,
+            onNext = onNext,
+            leadingArtworkSlotWidth = MINI_PLAYER_HEIGHT
+        )
     }
 }
 

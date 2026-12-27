@@ -1,13 +1,21 @@
 package com.lucas.player.ui.screens
 
 import android.graphics.Bitmap
+import android.graphics.RuntimeShader
+import android.os.Build
 import androidx.activity.BackEventCompat
 import androidx.activity.compose.PredictiveBackHandler
+import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode as ComposeRepeatMode
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.snap
-import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -16,35 +24,64 @@ import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.PlaylistAdd
 import androidx.compose.material.icons.automirrored.outlined.QueueMusic
 import androidx.compose.material.icons.automirrored.rounded.QueueMusic
 import androidx.compose.material.icons.outlined.DeleteOutline
-import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.BlurredEdgeTreatment
+import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.BlurEffect
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.ColorMatrix
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.Outline
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.graphics.ShaderBrush
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.TileMode
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.graphics.drawscope.scale
+import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.layer.GraphicsLayer
+import androidx.compose.ui.graphics.layer.drawLayer
+import androidx.compose.ui.graphics.rememberGraphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.util.VelocityTracker
+import androidx.compose.ui.input.pointer.util.addPointerInputChange
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
@@ -54,7 +91,11 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.lerp
 import androidx.compose.ui.unit.sp
@@ -66,7 +107,6 @@ import com.lucas.player.queue.QueueSection
 import com.lucas.player.queue.RepeatMode
 import com.lucas.player.queue.ShuffleMode
 import com.lucas.player.ui.components.*
-import androidx.compose.foundation.gestures.scrollBy
 import com.lucas.player.ui.theme.*
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
@@ -74,8 +114,12 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import java.util.Locale
+import kotlin.math.PI
 import kotlin.math.abs
+import kotlin.math.cos
+import kotlin.math.min
 import kotlin.math.roundToInt
+import kotlin.math.sin
 
 internal fun formatTrackTechnicalFooter(track: Track): String {
     val parts = mutableListOf<String>()
@@ -105,6 +149,70 @@ enum class PlayerSheetTab {
     LYRICS,
     QUEUE
 }
+
+private fun lerpFloat(start: Float, stop: Float, fraction: Float): Float =
+    start + (stop - start) * fraction
+
+private fun intervalProgress(p: Float, start: Float, end: Float): Float {
+    if (end <= start) return if (p >= end) 1f else 0f
+    return ((p - start) / (end - start)).coerceIn(0f, 1f)
+}
+
+/**
+ * Forma de recorte dinâmico em curva contínua (squircle G2, cornerSmoothing = 0.6f) avaliada
+ * apenas na fase de graphicsLayer (zero recomposição por frame) para interpolar os cantos
+ * do Mini Player (screenCornerRadius - horizontalMargin) até screenCornerRadius.
+ */
+private class MorphingRectShape(
+    private val left: Float,
+    private val top: Float,
+    private val right: Float,
+    private val bottom: Float,
+    private val radius: Float,
+    private val cornerSmoothing: Float = 0.6f
+) : Shape {
+    override fun createOutline(size: Size, layoutDirection: LayoutDirection, density: Density): Outline {
+        return Outline.Generic(
+            buildContinuousRoundedRectPath(
+                left = left,
+                top = top,
+                right = right,
+                bottom = bottom,
+                topLeft = radius,
+                topRight = radius,
+                bottomRight = radius,
+                bottomLeft = radius,
+                cornerSmoothing = cornerSmoothing
+            )
+        )
+    }
+
+    override fun equals(other: Any?): Boolean {
+        if (this === other) return true
+        if (other !is MorphingRectShape) return false
+        return left == other.left &&
+            top == other.top &&
+            right == other.right &&
+            bottom == other.bottom &&
+            radius == other.radius &&
+            cornerSmoothing == other.cornerSmoothing
+    }
+
+    override fun hashCode(): Int {
+        var result = left.hashCode()
+        result = 31 * result + top.hashCode()
+        result = 31 * result + right.hashCode()
+        result = 31 * result + bottom.hashCode()
+        result = 31 * result + radius.hashCode()
+        result = 31 * result + cornerSmoothing.hashCode()
+        return result
+    }
+}
+
+private data class BackdropArtKey(
+    val trackId: Long,
+    val bitmap: Bitmap?
+)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -150,21 +258,35 @@ fun AuroNowPlayingScreen(
     onCollapse: () -> Unit,
     onOpenEqualizer: () -> Unit = {},
     onOpenTrackInfo: () -> Unit,
+    onOpenAudioInfo: () -> Unit = {},
     onAddToPlaylist: () -> Unit = {},
+    onAddToQueue: () -> Unit = {},
+    onGoToAlbum: () -> Unit = {},
+    onGoToArtist: () -> Unit = {},
     onOpenSleepTimer: () -> Unit = {},
+    transitionProgressProvider: () -> Float = { 1f },
+    isClosingTransition: Boolean = false,
+    appBackdropLayer: GraphicsLayer? = null,
+    appBackdropOrigin: Offset = Offset.Zero,
+    isAppBackdropReady: () -> Boolean = { false },
+    onExpandFromMini: () -> Unit = {},
+    onInteractiveDragDelta: ((Float) -> Unit)? = null,
+    onInteractiveDragEnd: ((Float) -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     if (track == null) {
-        AuroEmptyState(
-            icon = Icons.Rounded.MusicOff,
-            title = stringResource(R.string.no_file_loaded),
-            message = stringResource(R.string.empty_queue_message),
-            actionLabel = stringResource(R.string.empty_queue_action),
-            onAction = onCollapse,
-            modifier = modifier
-                .fillMaxSize()
-                .background(AuroColor.Black)
-        )
+        if (transitionProgressProvider() > 0.5f) {
+            AuroEmptyState(
+                icon = Icons.Rounded.MusicOff,
+                title = stringResource(R.string.no_file_loaded),
+                message = stringResource(R.string.empty_queue_message),
+                actionLabel = stringResource(R.string.empty_queue_action),
+                onAction = onCollapse,
+                modifier = modifier
+                    .fillMaxSize()
+                    .background(AuroColor.Black)
+            )
+        }
         return
     }
 
@@ -181,13 +303,24 @@ fun AuroNowPlayingScreen(
     var activeSheetTab by remember { mutableStateOf(PlayerSheetTab.LYRICS) }
     val snackbarState = rememberAuroSnackbarState()
     var showOptionsMenu by remember { mutableStateOf(false) }
-    var isFlipped by remember(track.id) { mutableStateOf(false) }
-    var showNotesDialog by remember(track.id) { mutableStateOf(false) }
-    val flipRotation by animateFloatAsState(
-        targetValue = if (isFlipped) 180f else 0f,
-        animationSpec = if (reduceMotion) snap() else spring(dampingRatio = 0.82f, stiffness = 320f),
-        label = "playerCoverFlipRotation"
-    )
+
+    // Estados discretos derivados para montar/desmontar shader e habilitar gestos sem recompor por frame
+    val isPlayerShaderActive by remember {
+        derivedStateOf { transitionProgressProvider() > 0.002f }
+    }
+    val isMiniLayerVisible by remember {
+        derivedStateOf { transitionProgressProvider() < 0.98f }
+    }
+    val isExpandedInteractive by remember {
+        derivedStateOf { transitionProgressProvider() >= 0.50f }
+    }
+
+    // Garante que a sheet interna de Letras/Fila recolha quando o Player fecha
+    LaunchedEffect(isPlayerShaderActive) {
+        if (!isPlayerShaderActive && expandProgress.value > 0f) {
+            expandProgress.snapTo(0f)
+        }
+    }
 
     var lyricsData by remember(track.id) { mutableStateOf<LyricsManager.Lyrics?>(null) }
     LaunchedEffect(track.id) {
@@ -195,7 +328,7 @@ fun AuroNowPlayingScreen(
     }
 
     val backProgress = remember { Animatable(0f) }
-    PredictiveBackHandler(enabled = true) { progressFlow: Flow<BackEventCompat> ->
+    PredictiveBackHandler(enabled = isExpandedInteractive) { progressFlow: Flow<BackEventCompat> ->
         try {
             progressFlow.collect { event ->
                 if (!reduceMotion) backProgress.snapTo(event.progress)
@@ -214,541 +347,764 @@ fun AuroNowPlayingScreen(
         }
     }
 
-    val coverScale by animateFloatAsState(
-        targetValue = if (isPlaying) 1.0f else 0.96f,
-        animationSpec = AuroMotion.spec(reduceMotion, AuroMotion.spatialDefault()),
-        label = "coverScale"
-    )
+    val backdropLayer = rememberGraphicsLayer()
+    val isBackdropReadyFlag = remember { booleanArrayOf(false) }
+    var rootOrigin by remember { mutableStateOf(Offset.Zero) }
 
-    AnimatedDualColorBackground(
-        color1 = color1,
-        color2 = color2,
-        isPlaying = isPlaying,
+    val horizontalPadding = 14.dp
+    val screenCornerRadius = rememberDeviceCornerRadius()
+    val deckOuterRadius = (screenCornerRadius - horizontalPadding).coerceAtLeast(8.dp)
+    val miniCornerRadius = (screenCornerRadius - MINI_PLAYER_HORIZONTAL_MARGIN).coerceAtLeast(16.dp)
+
+    BoxWithConstraints(
         modifier = modifier
             .fillMaxSize()
-            .graphicsLayer {
-                val p = backProgress.value
-                scaleX = 1f - 0.08f * p
-                scaleY = 1f - 0.08f * p
-                alpha = 1f - 0.3f * p
-                shape = RoundedCornerShape((28f * p).dp)
-                clip = p > 0.001f
-            }
+            .onGloballyPositioned { rootOrigin = it.positionInRoot() }
     ) {
-        BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
-            val screenHeight = maxHeight
-            val navBarInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-            val statusBarInset = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+        val screenWidth = maxWidth
+        val screenHeight = maxHeight
+        val statusBarInset = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+        val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
 
-            val progress = expandProgress.value.coerceIn(0f, 1f)
-            val playerAlpha = (1f - progress * 2.2f).coerceIn(0f, 1f)
-            val compactAlpha = ((progress - 0.30f) * 1.43f).coerceIn(0f, 1f)
+        val isCompactHeight = screenHeight < 780.dp
+        val deckGap = 10.dp
+        val tileSize = ((screenWidth - horizontalPadding * 2 - deckGap * 2) / 3f)
+            .coerceIn(84.dp, if (isCompactHeight) 96.dp else 128.dp)
+        // Altura >= innerRadius * 2 (ex: 54dp–64dp) para o arco concêntrico externo não achatar
+        val bottomButtonHeight = maxOf(54.dp, deckOuterRadius * 2).coerceAtMost(64.dp)
+        // Alinha margem inferior à margem lateral em relação à borda física da tela,
+        // descontando apenas o mínimo necessário para a gesture bar sem deslocar o centro da curva
+        val bottomSafePadding = when {
+            navBarBottom <= 0.dp -> horizontalPadding
+            navBarBottom <= 28.dp -> maxOf(horizontalPadding, navBarBottom - 6.dp)
+            else -> navBarBottom + 8.dp
+        }
+        val gapSeekToDeck = if (isCompactHeight) 18.dp else 30.dp
+        val gapTitleToSeek = if (isCompactHeight) 22.dp else 44.dp
+        val bottomSectionHeight = bottomSafePadding +
+            bottomButtonHeight + deckGap + tileSize +
+            gapSeekToDeck + 42.dp +
+            gapTitleToSeek + 48.dp
+        val desiredCoverTop = statusBarInset + 50.dp
+        val maxCoverTopForSpace = (screenHeight - bottomSectionHeight - screenWidth + 32.dp)
+            .coerceAtLeast(statusBarInset)
+        val coverTopOffset = desiredCoverTop.coerceAtMost(maxCoverTopForSpace)
 
-            // Geometria interpolada da Aba Expansível de Letras:
-            // Recolhida (0f): pílula flutuante (padding lateral 12dp, altura 60dp, raio 28dp) igual à referência
-            // Expandida (1f): largura total 100% da tela (0dp lateral/inferior), deixando só o topo da faixa
-            val collapsedPillHeight = 60.dp
-            val collapsedBottomGap = navBarInset + 10.dp
-            val collapsedTop = screenHeight - collapsedPillHeight - collapsedBottomGap
-            val expandedTop = statusBarInset + 114.dp
-            val currentTop = lerp(collapsedTop, expandedTop, progress)
-            val sheetHorizontalPadding = lerp(12.dp, 0.dp, progress)
-            val sheetBottomPadding = lerp(collapsedBottomGap, 0.dp, progress)
-            val sheetTopRadius = 28.dp
-            val sheetBottomRadius = lerp(28.dp, 0.dp, progress)
+        // Geometria exata do Mini Player flutuante acima da Bottom Bar
+        val miniBottomSpacing = NAV_BAR_HEIGHT + navBarBottom + MINI_PLAYER_BOTTOM_GAP
+        val screenWidthPx = with(density) { screenWidth.toPx() }
+        val screenHeightPx = with(density) { screenHeight.toPx() }
+        val miniLeftPx = with(density) { MINI_PLAYER_HORIZONTAL_MARGIN.toPx() }
+        val miniHeightPx = with(density) { MINI_PLAYER_HEIGHT.toPx() }
+        val miniWidthPx = (screenWidthPx - miniLeftPx * 2f).coerceAtLeast(1f)
+        val miniBottomSpacingPx = with(density) { miniBottomSpacing.toPx() }
+        val miniTopPx = (screenHeightPx - miniBottomSpacingPx - miniHeightPx).coerceAtLeast(0f)
+        val miniRadiusPx = with(density) { miniCornerRadius.toPx() }
+        val screenRadiusPx = with(density) { screenCornerRadius.toPx() }
+        val coverTopPx = with(density) { coverTopOffset.toPx() }
+        val coverSizePx = screenWidthPx.coerceAtLeast(1f)
+        val dragDistancePx = (miniTopPx - coverTopPx).coerceAtLeast(with(density) { 260.dp.toPx() })
+        val controlSlidePx = with(density) { 24.dp.toPx() }
 
-            // ─────────── CAMADA 1: PLAYER (Capa 100% largura + Metadados + Transporte + Scrubber) ───────────
-            if (playerAlpha > 0f) {
-                Column(
+        val progress = expandProgress.value.coerceIn(0f, 1f)
+        val playerAlpha = (1f - progress * 2.2f).coerceIn(0f, 1f)
+        val compactAlpha = ((progress - 0.25f) * 1.35f).coerceIn(0f, 1f)
+
+        // Container raiz do Player: interpola recorte contínuo de (screenCornerRadius - margin) até screenCornerRadius;
+        // em repouso expandido (p >= 0.999f) desativa clip para o vidro físico arredondado recortar sem vazamento.
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .graphicsLayer {
+                    val p = transitionProgressProvider().coerceIn(0f, 1f)
+                    val bp = backProgress.value
+                    scaleX = 1f - 0.08f * bp
+                    scaleY = 1f - 0.08f * bp
+                    alpha = 1f - 0.3f * bp
+
+                    if (p < 0.999f) {
+                        val containerExpandT = 1f - (1f - p) * (1f - p) * 0.72f - (1f - p) * 0.28f
+                        val left = lerpFloat(miniLeftPx, 0f, containerExpandT)
+                        val top = lerpFloat(miniTopPx, 0f, containerExpandT)
+                        val right = lerpFloat(miniLeftPx + miniWidthPx, size.width, containerExpandT)
+                        val bottom = lerpFloat(miniTopPx + miniHeightPx, size.height, containerExpandT)
+                        val r = lerpFloat(miniRadiusPx, screenRadiusPx, p)
+                        shape = MorphingRectShape(
+                            left = left,
+                            top = top,
+                            right = right,
+                            bottom = bottom,
+                            radius = r,
+                            cornerSmoothing = 0.6f
+                        )
+                        clip = true
+                    } else if (bp > 0.001f) {
+                        shape = ContinuousRoundedCornerShape(
+                            size = maxOf(screenCornerRadius, (28f * bp).dp),
+                            cornerSmoothing = 0.6f
+                        )
+                        clip = true
+                    } else {
+                        clip = false
+                    }
+                }
+        ) {
+            // Bloqueio de cliques no fundo APENAS quando expandido (minimizado deixa Home e BottomBar livres)
+            if (isExpandedInteractive) {
+                Box(
                     modifier = Modifier
                         .fillMaxSize()
-                        .padding(bottom = collapsedPillHeight + collapsedBottomGap + 12.dp)
+                        .pointerInput(Unit) {
+                            awaitPointerEventScope {
+                                while (true) {
+                                    awaitPointerEvent()
+                                }
+                            }
+                        }
+                )
+            }
+
+            // Base escura neutra para evitar flash branco durante a expansão 0f -> 1f (invisível em p == 0f)
+            if (isPlayerShaderActive) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .graphicsLayer {
+                            val p = transitionProgressProvider().coerceIn(0f, 1f)
+                            alpha = intervalProgress(p, 0.00f, 0.28f)
+                        }
+                        .background(Color(0xFF06090F))
+                )
+            }
+
+            // Superfície de vidro neutro fosco do Mini Player (apenas backdrop blur + vibrancy 1.20x + #000 @ 0.32)
+            if (isMiniLayerVisible) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .padding(
+                            start = MINI_PLAYER_HORIZONTAL_MARGIN,
+                            end = MINI_PLAYER_HORIZONTAL_MARGIN,
+                            bottom = miniBottomSpacing
+                        )
+                        .fillMaxWidth()
+                        .height(MINI_PLAYER_HEIGHT)
+                        .graphicsLayer {
+                            val p = transitionProgressProvider().coerceIn(0f, 1f)
+                            alpha = 1f - intervalProgress(p, 0.00f, 0.55f)
+                        }
+                ) {
+                    NeutralFrostedGlassSurface(
+                        backdropLayer = appBackdropLayer,
+                        backdropOrigin = appBackdropOrigin,
+                        isBackdropReady = isAppBackdropReady,
+                        cornerRadiusDp = miniCornerRadius,
+                        modifier = Modifier.matchParentSize()
+                    )
+                }
+            }
+
+            // ─────────── FUNDO ANIMADO DERIVADO DA CAPA (Pausado/desmontado quando progress == 0f!) ───────────
+            if (isPlayerShaderActive) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .graphicsLayer {
+                            val p = transitionProgressProvider().coerceIn(0f, 1f)
+                            alpha = intervalProgress(p, 0.00f, 0.85f)
+                        }
+                        .drawWithContent {
+                            if (!backdropLayer.isReleased && size.width > 0f && size.height > 0f) {
+                                val recorded = try {
+                                    backdropLayer.record {
+                                        this@drawWithContent.drawContent()
+                                    }
+                                    isBackdropReadyFlag[0] = true
+                                    drawLayer(backdropLayer)
+                                    true
+                                } catch (_: Throwable) {
+                                    false
+                                }
+                                if (!recorded) drawContent()
+                            } else {
+                                drawContent()
+                            }
+                        }
+                ) {
+                    NowPlayingAnimatedBackdrop(
+                        trackId = track.id,
+                        coverBitmap = coverBitmap,
+                        color1 = color1,
+                        color2 = color2,
+                        isPlaying = isPlaying,
+                        reduceMotion = reduceMotion,
+                        modifier = Modifier.fillMaxSize()
+                    )
+                }
+            }
+
+            val isBackdropReady: () -> Boolean = {
+                isPlayerShaderActive &&
+                    isBackdropReadyFlag[0] &&
+                    !backdropLayer.isReleased &&
+                    backdropLayer.size.width > 0 &&
+                    backdropLayer.size.height > 0
+            }
+
+            // ─────────── CONTEÚDO DO MINI PLAYER (Fade-out rápido 0.00 -> 0.25) ───────────
+            if (isMiniLayerVisible) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .padding(
+                            start = MINI_PLAYER_HORIZONTAL_MARGIN,
+                            end = MINI_PLAYER_HORIZONTAL_MARGIN,
+                            bottom = miniBottomSpacing
+                        )
+                        .fillMaxWidth()
+                        .height(MINI_PLAYER_HEIGHT)
+                        .graphicsLayer {
+                            val p = transitionProgressProvider().coerceIn(0f, 1f)
+                            alpha = 1f - intervalProgress(p, 0.00f, 0.25f)
+                        }
+                        .then(
+                            if (!isExpandedInteractive) {
+                                Modifier
+                                    .pointerInput(track.id, dragDistancePx) {
+                                        val velocityTracker = VelocityTracker()
+                                        var dx = 0f
+                                        var dy = 0f
+                                        var dragAxis = 0 // 0=undecided, 1=vertical, 2=horizontal
+                                        detectDragGestures(
+                                            onDragStart = {
+                                                dx = 0f
+                                                dy = 0f
+                                                dragAxis = 0
+                                                velocityTracker.resetTracking()
+                                            },
+                                            onDragEnd = {
+                                                if (dragAxis == 1) {
+                                                    val vy = velocityTracker.calculateVelocity().y
+                                                    if (onInteractiveDragEnd != null) {
+                                                        onInteractiveDragEnd(-vy / dragDistancePx)
+                                                    } else if (dy < -24f) {
+                                                        AuroHaptics.click(view)
+                                                        onExpandFromMini()
+                                                    }
+                                                } else if (dragAxis == 2 && abs(dx) > 45f) {
+                                                    AuroHaptics.click(view)
+                                                    if (dx < 0) onNext() else onPrevious()
+                                                }
+                                            },
+                                            onDragCancel = {
+                                                if (dragAxis == 1) {
+                                                    onInteractiveDragEnd?.invoke(0f)
+                                                }
+                                            }
+                                        ) { change, drag ->
+                                            dx += drag.x
+                                            dy += drag.y
+                                            velocityTracker.addPointerInputChange(change)
+                                            if (dragAxis == 0 && (abs(dx) > 8f || abs(dy) > 8f)) {
+                                                dragAxis = if (abs(dy) >= abs(dx)) 1 else 2
+                                            }
+                                            if (dragAxis == 1) {
+                                                change.consume()
+                                                onInteractiveDragDelta?.invoke(-drag.y / dragDistancePx)
+                                            } else if (dragAxis == 2) {
+                                                change.consume()
+                                            }
+                                        }
+                                    }
+                                    .clickable(
+                                        interactionSource = remember { MutableInteractionSource() },
+                                        indication = null
+                                    ) {
+                                        AuroHaptics.click(view)
+                                        onExpandFromMini()
+                                    }
+                            } else {
+                                Modifier
+                            }
+                        )
+                ) {
+                    MiniPlayerContentRow(
+                        track = track,
+                        isPlaying = isPlaying,
+                        onPlayPause = onPlayPause,
+                        onNext = onNext,
+                        leadingArtworkSlotWidth = MINI_PLAYER_HEIGHT
+                    )
+                }
+            }
+
+            // ─────────── CAMADA 1: PLAYER PRINCIPAL (CAPA COMPARTILHADA + CONTROLES STAGGERED) ───────────
+            if (playerAlpha > 0f) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
                         .graphicsLayer {
                             alpha = playerAlpha
                             scaleX = 1f - 0.04f * progress
                             scaleY = 1f - 0.04f * progress
                         }
                 ) {
-                    // Top bar do chevron
-                    Row(
+                    // 1. Capa compartilhada única: sai do quadrado flush do Mini Player (64dp) -> 1:1 full-bleed no Player
+                    NowPlayingArtworkHero(
+                        track = track,
+                        coverBitmap = coverBitmap,
+                        customAlbumMediaPath = customAlbumMediaPath,
+                        isAlbumGif = isAlbumGif,
+                        albumMediaVersion = albumMediaVersion,
+                        customAlbumMedia = customAlbumMedia,
+                        topBleed = coverTopOffset,
+                        bottomBleed = 136.dp,
+                        blurMaskAlphaProvider = {
+                            val p = transitionProgressProvider().coerceIn(0f, 1f)
+                            if (isClosingTransition) {
+                                intervalProgress(p, 0.65f, 1.00f)
+                            } else {
+                                intervalProgress(p, 0.50f, 1.00f)
+                            }
+                        },
+                        gesturesEnabled = isExpandedInteractive,
+                        dragDistancePx = dragDistancePx,
+                        onInteractiveDragDelta = onInteractiveDragDelta,
+                        onInteractiveDragEnd = onInteractiveDragEnd,
+                        onSwipeNext = onNext,
+                        onSwipePrevious = onPrevious,
+                        onSwipeCollapse = onCollapse,
+                        onSwipeExpandSheet = {
+                            coroutineScope.launch {
+                                expandProgress.animateTo(1f, AuroMotion.spatialDefault())
+                            }
+                        },
                         modifier = Modifier
+                            .align(Alignment.TopStart)
                             .fillMaxWidth()
-                            .statusBarsPadding()
-                            .height(44.dp)
-                            .padding(horizontal = 12.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
+                            .graphicsLayer {
+                                val p = transitionProgressProvider().coerceIn(0f, 1f)
+                                val posT = 1f - (1f - p) * (1f - p) * 0.72f - (1f - p) * 0.28f
+                                transformOrigin = TransformOrigin(0f, 0f)
+                                val curSize = lerpFloat(miniHeightPx, coverSizePx, p)
+                                val s = (curSize / coverSizePx).coerceAtLeast(0.01f)
+                                val baseLeft = lerpFloat(miniLeftPx, 0f, p)
+                                val centeredLeft = (screenWidthPx - curSize) * 0.5f
+                                val centerArc = sin(p * PI.toFloat())
+                                translationX = lerpFloat(baseLeft, centeredLeft, centerArc)
+                                translationY = lerpFloat(miniTopPx, coverTopPx, posT)
+                                scaleX = s
+                                scaleY = s
+                            }
+                    )
+
+                    if (isPlayerShaderActive) {
+                        // Grupo 1: Topo limpo (apenas chevron discreto à esquerda)
                         Box(
                             modifier = Modifier
+                                .align(Alignment.TopStart)
+                                .statusBarsPadding()
+                                .padding(start = 12.dp, top = 12.dp)
                                 .size(44.dp)
-                                .clickable(
-                                    interactionSource = remember { MutableInteractionSource() },
-                                    indication = null
-                                ) {
-                                    AuroHaptics.click(view)
-                                    onCollapse()
-                                },
+                                .graphicsLayer {
+                                    val p = transitionProgressProvider().coerceIn(0f, 1f)
+                                    val t = if (isClosingTransition) {
+                                        intervalProgress(p, 0.65f, 0.90f)
+                                    } else {
+                                        intervalProgress(p, 0.40f, 0.85f)
+                                    }
+                                    alpha = t
+                                    translationY = controlSlidePx * (1f - t)
+                                }
+                                .then(
+                                    if (isExpandedInteractive) {
+                                        Modifier.clickable(
+                                            interactionSource = remember { MutableInteractionSource() },
+                                            indication = null
+                                        ) {
+                                            AuroHaptics.click(view)
+                                            onCollapse()
+                                        }
+                                    } else {
+                                        Modifier
+                                    }
+                                ),
                             contentAlignment = Alignment.Center
                         ) {
                             Icon(
                                 imageVector = Icons.Rounded.KeyboardArrowDown,
                                 contentDescription = stringResource(R.string.cd_collapse),
-                                tint = Color.White.copy(alpha = 0.90f),
-                                modifier = Modifier.size(28.dp)
+                                tint = Color.White.copy(alpha = 0.88f),
+                                modifier = Modifier.size(24.dp)
                             )
                         }
-                    }
 
-                    Spacer(modifier = Modifier.height(6.dp))
-
-                    // Capa quadrada centralizada com verso em flip 3D
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = AuroSpace.ScreenMargin)
-                            .aspectRatio(1f)
-                            .align(Alignment.CenterHorizontally)
-                            .graphicsLayer {
-                                scaleX = coverScale
-                                scaleY = coverScale
-                                rotationY = flipRotation
-                                cameraDistance = 12f * density.density
-                            }
-                            .clip(RectangleShape)
-                            .pointerInput(Unit) {
-                                var dx = 0f
-                                var dy = 0f
-                                detectDragGestures(
-                                    onDragStart = { dx = 0f; dy = 0f },
-                                    onDragEnd = {
-                                        if (dy < -45f && abs(dy) > abs(dx)) {
-                                            AuroHaptics.click(view)
-                                            coroutineScope.launch {
-                                                expandProgress.animateTo(1f, AuroMotion.spatialDefault())
-                                            }
-                                        } else if (dy > 55f && abs(dy) > abs(dx)) {
-                                            AuroHaptics.click(view)
-                                            onCollapse()
-                                        } else if (abs(dx) > 45f) {
-                                            AuroHaptics.click(view)
-                                            if (dx < 0) onNext() else onPrevious()
-                                        }
-                                    }
-                                ) { change, drag ->
-                                    change.consume()
-                                    dx += drag.x
-                                    dy += drag.y
-                                }
-                            }
-                    ) {
-                        if (flipRotation > 90f) {
-                            val savedNotes = albumNotes.trim()
-                            val technicalFooter = remember(
-                                track.id,
-                                track.formatTag,
-                                track.bitrateKbps,
-                                track.sampleRateHz,
-                                track.year,
-                                track.replayGainTrackGain
-                            ) {
-                                formatTrackTechnicalFooter(track)
-                            }
-                            val canEditNotes = track.album.isNotBlank() && onSaveAlbumNotes != null
-
-                            Column(
+                        // Metade inferior: Título/Ações (Grupo 2) + Seekbar (Grupo 3) + Deck de Vidro 3+2 (Grupo 4)
+                        Column(
+                            modifier = Modifier
+                                .align(Alignment.BottomCenter)
+                                .fillMaxWidth()
+                                .padding(bottom = bottomSafePadding),
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
+                            // Grupo 2: Linha de Título e Ações em 3 colunas (⋮ | Título & Artista | ♡)
+                            val isFavorite = track.rating > 0
+                            Row(
                                 modifier = Modifier
-                                    .fillMaxSize()
-                                    .graphicsLayer { rotationY = 180f }
-                                    .background(Color(0xFF141416))
-                                    .border(0.75.dp, Color(0xFF242428), RectangleShape)
-                                    .padding(20.dp)
-                            ) {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Text(
-                                        text = stringResource(R.string.album_notes_title),
-                                        style = AuroType.MicroLabel.copy(
-                                            color = AuroColor.TextSecondary,
-                                            fontWeight = FontWeight.SemiBold,
-                                            letterSpacing = 0.6.sp
-                                        )
-                                    )
-                                    Row(
-                                        horizontalArrangement = Arrangement.spacedBy(2.dp),
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        if (canEditNotes) {
-                                            IconButton(
-                                                onClick = {
-                                                    AuroHaptics.click(view)
-                                                    showNotesDialog = true
-                                                },
-                                                modifier = Modifier.size(34.dp)
-                                            ) {
-                                                Icon(
-                                                    imageVector = Icons.Outlined.Edit,
-                                                    contentDescription = stringResource(R.string.album_notes_action),
-                                                    tint = AuroColor.TextSecondary,
-                                                    modifier = Modifier.size(18.dp)
-                                                )
-                                            }
-                                        }
-                                        IconButton(
-                                            onClick = {
-                                                AuroHaptics.click(view)
-                                                isFlipped = false
-                                            },
-                                            modifier = Modifier.size(34.dp)
-                                        ) {
-                                            Icon(
-                                                imageVector = Icons.Rounded.FlipCameraAndroid,
-                                                contentDescription = stringResource(R.string.cd_show_album_front),
-                                                tint = AuroColor.TextSecondary,
-                                                modifier = Modifier.size(18.dp)
-                                            )
-                                        }
-                                    }
-                                }
-
-                                Box(
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .fillMaxWidth()
-                                        .then(
-                                            if (canEditNotes) {
-                                                Modifier.clickable {
-                                                    AuroHaptics.click(view)
-                                                    showNotesDialog = true
-                                                }
-                                            } else {
-                                                Modifier
-                                            }
-                                        )
-                                        .padding(vertical = 8.dp)
-                                        .verticalScroll(rememberScrollState())
-                                ) {
-                                    Text(
-                                        text = if (savedNotes.isNotEmpty()) {
-                                            savedNotes
+                                    .fillMaxWidth()
+                                    .graphicsLayer {
+                                        val p = transitionProgressProvider().coerceIn(0f, 1f)
+                                        val t = if (isClosingTransition) {
+                                            intervalProgress(p, 0.67f, 0.94f)
                                         } else {
-                                            stringResource(R.string.album_notes_placeholder)
-                                        },
-                                        style = AuroType.Body.copy(
-                                            fontSize = 14.sp,
-                                            lineHeight = 20.sp,
-                                            color = if (savedNotes.isNotEmpty()) AuroColor.TextPrimary else AuroColor.TextTertiary
-                                        )
-                                    )
-                                }
-
-                                if (technicalFooter.isNotEmpty()) {
-                                    Text(
-                                        text = technicalFooter,
-                                        style = AuroType.MicroLabel.copy(
-                                            color = AuroColor.TextTertiary,
-                                            fontFamily = FontFamily.Monospace,
-                                            fontFeatureSettings = "tnum"
-                                        ),
-                                        maxLines = 2,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                }
-                            }
-                        } else {
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxSize()
-                                    .pointerInput(track.id) {
-                                        detectTapGestures(
-                                            onTap = {
-                                                AuroHaptics.click(view)
-                                                isFlipped = true
-                                            }
+                                            intervalProgress(p, 0.44f, 0.90f)
+                                        }
+                                        alpha = t
+                                        translationY = controlSlidePx * (1f - t)
+                                    }
+                                    .drawBehind {
+                                        // Almofada difusa suave para contraste do texto branco sobre capas claras
+                                        drawRect(
+                                            brush = Brush.verticalGradient(
+                                                0.00f to Color.Transparent,
+                                                0.50f to Color.Black.copy(alpha = 0.18f),
+                                                1.00f to Color.Transparent
+                                            )
                                         )
                                     }
+                                    .padding(horizontal = 20.dp),
+                                verticalAlignment = Alignment.CenterVertically
                             ) {
-                                AlbumArtworkImage(
-                                    albumName = track.album,
-                                    customMediaPath = customAlbumMediaPath,
-                                    isGif = isAlbumGif,
-                                    fallbackTrack = track,
-                                    shape = RectangleShape,
-                                    mediaStamp = albumMediaVersion.toLong(),
-                                    targetSizeDp = 600,
-                                    preloadedFallbackBitmap = coverBitmap,
-                                    customMedia = customAlbumMedia,
-                                    modifier = Modifier.fillMaxSize()
-                                )
-
                                 Box(
                                     modifier = Modifier
-                                        .align(Alignment.BottomEnd)
-                                        .padding(10.dp)
-                                        .size(32.dp)
-                                        .clip(CircleShape)
-                                        .background(Color(0x99121215))
-                                        .border(0.5.dp, Color.White.copy(alpha = 0.16f), CircleShape)
-                                        .clickable {
+                                        .size(44.dp)
+                                        .clickable(
+                                            enabled = isExpandedInteractive,
+                                            interactionSource = remember { MutableInteractionSource() },
+                                            indication = null
+                                        ) {
                                             AuroHaptics.click(view)
-                                            isFlipped = true
+                                            showOptionsMenu = true
                                         },
                                     contentAlignment = Alignment.Center
                                 ) {
                                     Icon(
-                                        imageVector = Icons.Rounded.FlipCameraAndroid,
-                                        contentDescription = stringResource(R.string.cd_show_album_back),
-                                        tint = Color.White.copy(alpha = 0.85f),
-                                        modifier = Modifier.size(16.dp)
+                                        imageVector = Icons.Rounded.MoreVert,
+                                        contentDescription = stringResource(R.string.cd_more_options),
+                                        tint = Color.White.copy(alpha = 0.88f),
+                                        modifier = Modifier.size(20.dp)
                                     )
+                                }
+
+                                Column(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .padding(horizontal = 6.dp),
+                                    horizontalAlignment = Alignment.CenterHorizontally
+                                ) {
+                                    Text(
+                                        text = track.title,
+                                        style = AuroType.NowPlayingTitle.copy(
+                                            fontSize = 17.sp,
+                                            lineHeight = 22.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                            letterSpacing = (-0.15).sp
+                                        ),
+                                        color = Color.White,
+                                        textAlign = TextAlign.Center,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.clickable(
+                                            enabled = isExpandedInteractive,
+                                            interactionSource = remember { MutableInteractionSource() },
+                                            indication = null
+                                        ) {
+                                            AuroHaptics.click(view)
+                                            onGoToAlbum()
+                                        }
+                                    )
+                                    Spacer(modifier = Modifier.height(3.dp))
+                                    Text(
+                                        text = formatArtistsDisplay(track.artist, stringResource(R.string.unknown_artist)),
+                                        style = AuroType.Subtitle.copy(
+                                            fontSize = 13.5.sp,
+                                            lineHeight = 18.sp
+                                        ),
+                                        color = Color.White.copy(alpha = 0.68f),
+                                        textAlign = TextAlign.Center,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.clickable(
+                                            enabled = isExpandedInteractive,
+                                            interactionSource = remember { MutableInteractionSource() },
+                                            indication = null
+                                        ) {
+                                            AuroHaptics.click(view)
+                                            onGoToArtist()
+                                        }
+                                    )
+                                }
+
+                                Box(
+                                    modifier = Modifier
+                                        .size(44.dp)
+                                        .clickable(
+                                            enabled = isExpandedInteractive,
+                                            interactionSource = remember { MutableInteractionSource() },
+                                            indication = null
+                                        ) {
+                                            AuroHaptics.click(view)
+                                            onRatingChanged(if (isFavorite) 0 else 5)
+                                        },
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(
+                                        imageVector = if (isFavorite) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
+                                        contentDescription = stringResource(if (isFavorite) R.string.cd_unfavorite else R.string.cd_favorite),
+                                        tint = if (isFavorite) Color.White else Color.White.copy(alpha = 0.88f),
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                }
+                            }
+
+                            Spacer(modifier = Modifier.height(gapTitleToSeek))
+
+                            // Grupo 3: Barra de progresso minimalista + tempos tabulares (tnum)
+                            NowPlayingSeekBar(
+                                progressMs = progressMs,
+                                durationMs = durationMs,
+                                onSeek = onSeek,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 30.dp)
+                                    .graphicsLayer {
+                                        val p = transitionProgressProvider().coerceIn(0f, 1f)
+                                        val t = if (isClosingTransition) {
+                                            intervalProgress(p, 0.69f, 0.97f)
+                                        } else {
+                                            intervalProgress(p, 0.49f, 0.95f)
+                                        }
+                                        alpha = t
+                                        translationY = controlSlidePx * (1f - t)
+                                    }
+                            )
+
+                            Spacer(modifier = Modifier.height(gapSeekToDeck))
+
+                            // Grupo 4: Deck Inferior de Vidro Orgânico (Grade 3 + 2, zero borda desenhada)
+                            val innerCornerRadius = 14.dp
+                            val topTileShape = remember {
+                                ContinuousRoundedCornerShape(size = innerCornerRadius, cornerSmoothing = 0.6f)
+                            }
+                            val lyricsTileShape = remember(deckOuterRadius) {
+                                ContinuousRoundedCornerShape(
+                                    topStart = innerCornerRadius,
+                                    topEnd = innerCornerRadius,
+                                    bottomEnd = innerCornerRadius,
+                                    bottomStart = deckOuterRadius,
+                                    cornerSmoothing = 0.6f
+                                )
+                            }
+                            val queueTileShape = remember(deckOuterRadius) {
+                                ContinuousRoundedCornerShape(
+                                    topStart = innerCornerRadius,
+                                    topEnd = innerCornerRadius,
+                                    bottomEnd = deckOuterRadius,
+                                    bottomStart = innerCornerRadius,
+                                    cornerSmoothing = 0.6f
+                                )
+                            }
+
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = horizontalPadding)
+                                    .graphicsLayer {
+                                        val p = transitionProgressProvider().coerceIn(0f, 1f)
+                                        val t = if (isClosingTransition) {
+                                            intervalProgress(p, 0.72f, 1.00f)
+                                        } else {
+                                            intervalProgress(p, 0.54f, 1.00f)
+                                        }
+                                        alpha = t
+                                        translationY = controlSlidePx * (1f - t)
+                                    },
+                                verticalArrangement = Arrangement.spacedBy(deckGap)
+                            ) {
+                                // Linha superior: 3 blocos quadrados 1:1 iguais (Anterior, Play/Pause, Próxima)
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(deckGap)
+                                ) {
+                                    NowPlayingGlassBlock(
+                                        shape = topTileShape,
+                                        topStartRadius = innerCornerRadius,
+                                        topEndRadius = innerCornerRadius,
+                                        bottomEndRadius = innerCornerRadius,
+                                        bottomStartRadius = innerCornerRadius,
+                                        backdropLayer = backdropLayer,
+                                        backdropOrigin = rootOrigin,
+                                        isBackdropReady = isBackdropReady,
+                                        onTap = onPrevious,
+                                        onHoldStart = onBeginRewind,
+                                        onHoldEnd = onEndRewind,
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .height(tileSize)
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.FastRewind,
+                                            contentDescription = stringResource(R.string.cd_previous),
+                                            tint = Color.White,
+                                            modifier = Modifier.size(24.dp)
+                                        )
+                                    }
+
+                                    NowPlayingGlassBlock(
+                                        shape = topTileShape,
+                                        topStartRadius = innerCornerRadius,
+                                        topEndRadius = innerCornerRadius,
+                                        bottomEndRadius = innerCornerRadius,
+                                        bottomStartRadius = innerCornerRadius,
+                                        backdropLayer = backdropLayer,
+                                        backdropOrigin = rootOrigin,
+                                        isBackdropReady = isBackdropReady,
+                                        onTap = onPlayPause,
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .height(tileSize)
+                                    ) {
+                                        Icon(
+                                            imageVector = if (isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                                            contentDescription = stringResource(if (isPlaying) R.string.cd_pause else R.string.cd_play),
+                                            tint = Color.White,
+                                            modifier = Modifier.size(26.dp)
+                                        )
+                                    }
+
+                                    NowPlayingGlassBlock(
+                                        shape = topTileShape,
+                                        topStartRadius = innerCornerRadius,
+                                        topEndRadius = innerCornerRadius,
+                                        bottomEndRadius = innerCornerRadius,
+                                        bottomStartRadius = innerCornerRadius,
+                                        backdropLayer = backdropLayer,
+                                        backdropOrigin = rootOrigin,
+                                        isBackdropReady = isBackdropReady,
+                                        onTap = onNext,
+                                        onHoldStart = onBeginFastForward,
+                                        onHoldEnd = onEndFastForward,
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .height(tileSize)
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.FastForward,
+                                            contentDescription = stringResource(R.string.cd_next),
+                                            tint = Color.White,
+                                            modifier = Modifier.size(24.dp)
+                                        )
+                                    }
+                                }
+
+                                // Linha inferior: 2 botões squircle concêntricos (Letras | Fila), nunca pílula
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(deckGap)
+                                ) {
+                                    NowPlayingGlassBlock(
+                                        shape = lyricsTileShape,
+                                        topStartRadius = innerCornerRadius,
+                                        topEndRadius = innerCornerRadius,
+                                        bottomEndRadius = innerCornerRadius,
+                                        bottomStartRadius = deckOuterRadius,
+                                        backdropLayer = backdropLayer,
+                                        backdropOrigin = rootOrigin,
+                                        isBackdropReady = isBackdropReady,
+                                        onTap = {
+                                            activeSheetTab = PlayerSheetTab.LYRICS
+                                            coroutineScope.launch {
+                                                expandProgress.animateTo(1f, AuroMotion.spatialDefault())
+                                            }
+                                        },
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .height(bottomButtonHeight)
+                                    ) {
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.Center
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Rounded.Lyrics,
+                                                contentDescription = null,
+                                                tint = Color.White.copy(alpha = 0.90f),
+                                                modifier = Modifier.size(16.dp)
+                                            )
+                                            Spacer(modifier = Modifier.width(7.dp))
+                                            Text(
+                                                text = stringResource(R.string.lyrics_tab_label),
+                                                style = TextStyle(
+                                                    fontFamily = AuroFontFamily,
+                                                    fontSize = 13.5.sp,
+                                                    fontWeight = FontWeight.Medium
+                                                ),
+                                                color = Color.White.copy(alpha = 0.94f)
+                                            )
+                                        }
+                                    }
+
+                                    NowPlayingGlassBlock(
+                                        shape = queueTileShape,
+                                        topStartRadius = innerCornerRadius,
+                                        topEndRadius = innerCornerRadius,
+                                        bottomEndRadius = deckOuterRadius,
+                                        bottomStartRadius = innerCornerRadius,
+                                        backdropLayer = backdropLayer,
+                                        backdropOrigin = rootOrigin,
+                                        isBackdropReady = isBackdropReady,
+                                        onTap = {
+                                            activeSheetTab = PlayerSheetTab.QUEUE
+                                            coroutineScope.launch {
+                                                expandProgress.animateTo(1f, AuroMotion.spatialDefault())
+                                            }
+                                        },
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .height(bottomButtonHeight)
+                                    ) {
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.Center
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.AutoMirrored.Rounded.QueueMusic,
+                                                contentDescription = null,
+                                                tint = Color.White.copy(alpha = 0.90f),
+                                                modifier = Modifier.size(17.dp)
+                                            )
+                                            Spacer(modifier = Modifier.width(7.dp))
+                                            Text(
+                                                text = stringResource(R.string.queue_tab_label),
+                                                style = TextStyle(
+                                                    fontFamily = AuroFontFamily,
+                                                    fontSize = 13.5.sp,
+                                                    fontWeight = FontWeight.Medium
+                                                ),
+                                                color = Color.White.copy(alpha = 0.94f)
+                                            )
+                                        }
+                                    }
                                 }
                             }
                         }
                     }
-
-                    Spacer(modifier = Modifier.heightIn(min = 12.dp).weight(0.7f))
-
-                    // Título / Artista + ♡ e •••
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = AuroSpace.ScreenMargin),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = track.title,
-                                style = AuroType.NowPlayingTitle,
-                                color = Color.White,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                            Spacer(modifier = Modifier.height(2.dp))
-                            Text(
-                                text = formatArtistsDisplay(track.artist, stringResource(R.string.unknown_artist)),
-                                style = AuroType.Subtitle.copy(fontSize = 16.sp),
-                                color = Color.White.copy(alpha = 0.55f),
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-
-                        Row(
-                            modifier = Modifier.offset(x = 9.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(4.dp)
-                        ) {
-                            val isFavorite = track.rating > 0
-                            Box(
-                                modifier = Modifier
-                                    .size(48.dp)
-                                    .clickable(
-                                        interactionSource = remember { MutableInteractionSource() },
-                                        indication = null
-                                    ) {
-                                        AuroHaptics.click(view)
-                                        onRatingChanged(if (isFavorite) 0 else 5)
-                                    },
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Icon(
-                                    imageVector = if (isFavorite) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
-                                    contentDescription = stringResource(if (isFavorite) R.string.cd_unfavorite else R.string.cd_favorite),
-                                    tint = if (isFavorite) Color.White else Color.White.copy(alpha = 0.72f),
-                                    modifier = Modifier.size(22.dp)
-                                )
-                            }
-
-                            Box(
-                                modifier = Modifier
-                                    .size(48.dp)
-                                    .clickable(
-                                        interactionSource = remember { MutableInteractionSource() },
-                                        indication = null
-                                    ) {
-                                        AuroHaptics.click(view)
-                                        showOptionsMenu = true
-                                    },
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.MoreHoriz,
-                                    contentDescription = stringResource(R.string.cd_more_options),
-                                    tint = Color.White.copy(alpha = 0.65f),
-                                    modifier = Modifier.size(22.dp)
-                                )
-                            }
-                        }
-                    }
-
-                    Spacer(modifier = Modifier.heightIn(min = 12.dp).weight(1f))
-
-                    // Controles de Transporte: Shuffle · Prev · Play · Next · Repeat
-                    val playCornerRadius by animateDpAsState(
-                        targetValue = if (isPlaying) 20.dp else 32.dp,
-                        animationSpec = AuroMotion.spec(reduceMotion, AuroMotion.spatialFast()),
-                        label = "playMorphRadius"
-                    )
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = AuroSpace.ScreenMargin),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        val isShuffleActive = shuffleMode != ShuffleMode.OFF
-                        IconButton(
-                            onClick = { AuroHaptics.click(view); onToggleShuffle() },
-                            modifier = Modifier.size(48.dp)
-                        ) {
-                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                Icon(
-                                    imageVector = Icons.Rounded.Shuffle,
-                                    contentDescription = stringResource(R.string.cd_shuffle),
-                                    tint = if (isShuffleActive) Color.White else Color.White.copy(alpha = 0.45f),
-                                    modifier = Modifier.size(20.dp)
-                                )
-                                Spacer(modifier = Modifier.height(3.dp))
-                                Box(
-                                    modifier = Modifier
-                                        .size(4.dp)
-                                        .graphicsLayer { alpha = if (isShuffleActive) 1f else 0f }
-                                        .clip(CircleShape)
-                                        .background(Color.White)
-                                )
-                            }
-                        }
-
-                        Box(
-                            modifier = Modifier
-                                .size(48.dp)
-                                .pointerInput(Unit) {
-                                    detectTapGestures(
-                                        onPress = {
-                                            var isHold = false
-                                            val job = coroutineScope.launch {
-                                                delay(350L)
-                                                isHold = true
-                                                AuroHaptics.sliderTick(view)
-                                                onBeginRewind()
-                                            }
-                                            try {
-                                                val released = tryAwaitRelease()
-                                                job.cancel()
-                                                if (!isHold && released) {
-                                                    AuroHaptics.click(view)
-                                                    onPrevious()
-                                                }
-                                            } finally {
-                                                job.cancel()
-                                                if (isHold) onEndRewind()
-                                            }
-                                        }
-                                    )
-                                },
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.SkipPrevious,
-                                contentDescription = stringResource(R.string.cd_previous),
-                                tint = Color.White,
-                                modifier = Modifier.size(34.dp)
-                            )
-                        }
-
-                        TranslucentPlayButton(
-                            isPlaying = isPlaying,
-                            size = 64.dp,
-                            cornerRadius = playCornerRadius,
-                            containerColor = Color.White,
-                            iconTint = Color(0xFF050505),
-                            onClick = onPlayPause
-                        )
-
-                        Box(
-                            modifier = Modifier
-                                .size(48.dp)
-                                .pointerInput(Unit) {
-                                    detectTapGestures(
-                                        onPress = {
-                                            var isHold = false
-                                            val job = coroutineScope.launch {
-                                                delay(350L)
-                                                isHold = true
-                                                AuroHaptics.sliderTick(view)
-                                                onBeginFastForward()
-                                            }
-                                            try {
-                                                val released = tryAwaitRelease()
-                                                job.cancel()
-                                                if (!isHold && released) {
-                                                    AuroHaptics.click(view)
-                                                    onNext()
-                                                }
-                                            } finally {
-                                                job.cancel()
-                                                if (isHold) onEndFastForward()
-                                            }
-                                        }
-                                    )
-                                },
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.SkipNext,
-                                contentDescription = stringResource(R.string.cd_next),
-                                tint = Color.White,
-                                modifier = Modifier.size(34.dp)
-                            )
-                        }
-
-                        val isRepeatActive = repeatMode != RepeatMode.OFF
-                        IconButton(
-                            onClick = { AuroHaptics.click(view); onToggleRepeat() },
-                            modifier = Modifier.size(48.dp)
-                        ) {
-                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                Icon(
-                                    imageVector = if (repeatMode == RepeatMode.ONE) Icons.Rounded.RepeatOne else Icons.Rounded.Repeat,
-                                    contentDescription = stringResource(R.string.cd_repeat),
-                                    tint = if (isRepeatActive) Color.White else Color.White.copy(alpha = 0.45f),
-                                    modifier = Modifier.size(20.dp)
-                                )
-                                Spacer(modifier = Modifier.height(3.dp))
-                                Box(
-                                    modifier = Modifier
-                                        .size(4.dp)
-                                        .graphicsLayer { alpha = if (isRepeatActive) 1f else 0f }
-                                        .clip(CircleShape)
-                                        .background(Color.White)
-                                )
-                            }
-                        }
-                    }
-
-                    Spacer(modifier = Modifier.heightIn(min = 12.dp).weight(0.8f))
-
-                    // Scrubber fino branco
-                    EditorialScrubber(
-                        progressMs = progressMs,
-                        durationMs = durationMs,
-                        isPlaying = isPlaying,
-                        onSeek = { ms ->
-                            onSeek(if (durationMs > 0) ms.toFloat() / durationMs.toFloat() else 0f)
-                        },
-                        showTimestampsOnlyWhenDragging = true,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = AuroSpace.ScreenMargin)
-                    )
                 }
             }
 
-            // ─────────── CAMADA 2: TOPO COMPACTO DA FAIXA (Arrastar para baixo volta ao player) ───────────
-            if (compactAlpha > 0f) {
+            // ─────────── CAMADA 2: TOPO COMPACTO + SHEET EXPANSÍVEL DE LETRAS E FILA ───────────
+            val expandedTop = statusBarInset + 114.dp
+            if (isExpandedInteractive && compactAlpha > 0f) {
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -759,7 +1115,7 @@ fun AuroNowPlayingScreen(
                             translationY = (-12.dp * (1f - progress)).toPx()
                         }
                         .pointerInput(screenHeight) {
-                            val totalDist = (collapsedTop - expandedTop).toPx().coerceAtLeast(1f)
+                            val totalDist = (screenHeight - expandedTop).toPx().coerceAtLeast(1f)
                             detectDragGestures(
                                 onDragEnd = {
                                     val target = if (expandProgress.value < 0.78f) 0f else 1f
@@ -793,7 +1149,7 @@ fun AuroNowPlayingScreen(
                             Text(
                                 text = formatArtistsDisplay(track.artist, stringResource(R.string.unknown_artist)),
                                 style = AuroType.Subtitle.copy(fontSize = 13.sp),
-                                color = Color.White.copy(alpha = 0.58f),
+                                color = Color.White.copy(alpha = 0.65f),
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
@@ -814,247 +1170,165 @@ fun AuroNowPlayingScreen(
 
                     Spacer(modifier = Modifier.height(8.dp))
 
-                    EditorialScrubber(
+                    NowPlayingSeekBar(
                         progressMs = progressMs,
                         durationMs = durationMs,
-                        isPlaying = isPlaying,
-                        onSeek = { ms ->
-                            onSeek(if (durationMs > 0) ms.toFloat() / durationMs.toFloat() else 0f)
-                        },
-                        showTimestampsOnlyWhenDragging = true,
+                        onSeek = onSeek,
+                        showTimestamps = false,
                         modifier = Modifier.fillMaxWidth()
                     )
                 }
             }
 
-            // ─────────── CAMADA 3: ABA EXPANSÍVEL DE LETRAS (Pílula -> Largura Total) ───────────
-            val sheetShape = RoundedCornerShape(
-                topStart = sheetTopRadius,
-                topEnd = sheetTopRadius,
-                bottomStart = sheetBottomRadius,
-                bottomEnd = sheetBottomRadius
-            )
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = sheetHorizontalPadding)
-                    .offset(y = currentTop)
-                    .height((screenHeight - currentTop - sheetBottomPadding).coerceAtLeast(collapsedPillHeight))
-                    .clip(sheetShape)
-                    .background(Color(0xFF0E0E10).copy(alpha = 0.65f + 0.15f * progress))
-                    .background(color1.copy(alpha = 0.22f))
-                    .border(
-                        width = 0.75.dp,
-                        brush = Brush.verticalGradient(
-                            listOf(
-                                Color.White.copy(alpha = 0.18f),
-                                Color.White.copy(alpha = 0.04f)
-                            )
-                        ),
-                        shape = sheetShape
-                    )
-            ) {
+            if (progress > 0.01f) {
+                val sheetTop = lerp(screenHeight, expandedTop, progress)
+                val sheetShape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
                 Box(
                     modifier = Modifier
-                        .align(Alignment.TopCenter)
-                        .padding(top = 6.dp)
-                        .size(width = 34.dp, height = 3.dp)
-                        .clip(CircleShape)
-                        .background(Color.White.copy(alpha = 0.28f))
-                )
-                Column(
-                    modifier = Modifier.fillMaxSize(),
-                    horizontalAlignment = Alignment.CenterHorizontally
-                ) {
-                    // Cabeçalho da aba dividida (60dp, 2 metades: Letras | Fila)
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(collapsedPillHeight),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        // Metade Esquerda: Letras
-                        val isLyricsActive = activeSheetTab == PlayerSheetTab.LYRICS
-                        val lyricsTextColor = if (progress >= 0.5f) {
-                            if (isLyricsActive) Color.White else Color.White.copy(alpha = 0.45f)
-                        } else {
-                            Color.White.copy(alpha = 0.75f)
-                        }
-                        Box(
-                            modifier = Modifier
-                                .weight(1f)
-                                .fillMaxHeight()
-                                .clickable(
-                                    interactionSource = remember { MutableInteractionSource() },
-                                    indication = null
-                                ) {
-                                    AuroHaptics.click(view)
-                                    if (progress < 0.5f) {
-                                        activeSheetTab = PlayerSheetTab.LYRICS
-                                        coroutineScope.launch {
-                                            expandProgress.animateTo(1f, AuroMotion.spatialDefault())
-                                        }
-                                    } else {
-                                        if (activeSheetTab == PlayerSheetTab.LYRICS) {
-                                            coroutineScope.launch {
-                                                expandProgress.animateTo(0f, AuroMotion.spatialDefault())
-                                            }
-                                        } else {
-                                            activeSheetTab = PlayerSheetTab.LYRICS
-                                        }
-                                    }
-                                }
-                                .pointerInput(screenHeight) {
-                                    val totalDist = (collapsedTop - expandedTop).toPx().coerceAtLeast(1f)
-                                    detectDragGestures(
-                                        onDragEnd = {
-                                            val target = if (expandProgress.value > 0.22f) 1f else 0f
-                                            coroutineScope.launch {
-                                                expandProgress.animateTo(target, AuroMotion.spatialDefault())
-                                            }
-                                        }
-                                    ) { change, drag ->
-                                        change.consume()
-                                        if (progress < 0.3f && activeSheetTab != PlayerSheetTab.LYRICS) {
-                                            activeSheetTab = PlayerSheetTab.LYRICS
-                                        }
-                                        val delta = -drag.y / totalDist
-                                        coroutineScope.launch {
-                                            expandProgress.snapTo((expandProgress.value + delta).coerceIn(0f, 1f))
-                                        }
-                                    }
-                                },
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.Center
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.MicNone,
-                                    contentDescription = null,
-                                    tint = lyricsTextColor,
-                                    modifier = Modifier.size(16.dp)
+                        .fillMaxWidth()
+                        .offset(y = sheetTop)
+                        .height((screenHeight - sheetTop).coerceAtLeast(0.dp))
+                        .clip(sheetShape)
+                        .background(Color(0xFF0E0E10).copy(alpha = 0.78f))
+                        .background(color1.copy(alpha = 0.22f))
+                        .border(
+                            width = 0.75.dp,
+                            brush = Brush.verticalGradient(
+                                listOf(
+                                    Color.White.copy(alpha = 0.20f),
+                                    Color.White.copy(alpha = 0.04f)
                                 )
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text(
-                                    text = stringResource(R.string.lyrics_tab_label),
-                                    style = TextStyle(
-                                        fontFamily = AuroFontFamily,
-                                        fontSize = 15.sp,
-                                        fontWeight = FontWeight.SemiBold
-                                    ),
-                                    color = lyricsTextColor
-                                )
-                                Spacer(modifier = Modifier.width(5.dp))
-                                Icon(
-                                    imageVector = if (progress >= 0.5f && isLyricsActive) Icons.Rounded.KeyboardArrowDown else Icons.Rounded.KeyboardArrowUp,
-                                    contentDescription = null,
-                                    tint = lyricsTextColor.copy(alpha = 0.85f),
-                                    modifier = Modifier.size(16.dp)
-                                )
-                            }
-                        }
-
-                        // Divisor Vertical Central (0.5dp, 24dp)
-                        Box(
-                            modifier = Modifier
-                                .width(0.5.dp)
-                                .height(24.dp)
-                                .background(Color.White.copy(alpha = 0.12f))
+                            ),
+                            shape = sheetShape
                         )
-
-                        // Metade Direita: Fila
-                        val isQueueActive = activeSheetTab == PlayerSheetTab.QUEUE
-                        val queueTextColor = if (progress >= 0.5f) {
-                            if (isQueueActive) Color.White else Color.White.copy(alpha = 0.45f)
-                        } else {
-                            Color.White.copy(alpha = 0.75f)
-                        }
-                        Box(
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.TopCenter)
+                            .padding(top = 8.dp)
+                            .size(width = 36.dp, height = 3.5.dp)
+                            .clip(CircleShape)
+                            .background(Color.White.copy(alpha = 0.28f))
+                    )
+                    Column(
+                        modifier = Modifier.fillMaxSize(),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        Row(
                             modifier = Modifier
-                                .weight(1f)
-                                .fillMaxHeight()
-                                .clickable(
-                                    interactionSource = remember { MutableInteractionSource() },
-                                    indication = null
-                                ) {
-                                    AuroHaptics.click(view)
-                                    if (progress < 0.5f) {
-                                        activeSheetTab = PlayerSheetTab.QUEUE
-                                        coroutineScope.launch {
-                                            expandProgress.animateTo(1f, AuroMotion.spatialDefault())
-                                        }
-                                    } else {
-                                        if (activeSheetTab == PlayerSheetTab.QUEUE) {
-                                            coroutineScope.launch {
-                                                expandProgress.animateTo(0f, AuroMotion.spatialDefault())
-                                            }
-                                        } else {
-                                            activeSheetTab = PlayerSheetTab.QUEUE
-                                        }
-                                    }
-                                }
+                                .fillMaxWidth()
+                                .height(60.dp)
                                 .pointerInput(screenHeight) {
-                                    val totalDist = (collapsedTop - expandedTop).toPx().coerceAtLeast(1f)
+                                    val totalDist = (screenHeight - expandedTop).toPx().coerceAtLeast(1f)
                                     detectDragGestures(
                                         onDragEnd = {
-                                            val target = if (expandProgress.value > 0.22f) 1f else 0f
+                                            val target = if (expandProgress.value > 0.75f) 1f else 0f
                                             coroutineScope.launch {
                                                 expandProgress.animateTo(target, AuroMotion.spatialDefault())
                                             }
                                         }
                                     ) { change, drag ->
                                         change.consume()
-                                        if (progress < 0.3f && activeSheetTab != PlayerSheetTab.QUEUE) {
-                                            activeSheetTab = PlayerSheetTab.QUEUE
-                                        }
                                         val delta = -drag.y / totalDist
                                         coroutineScope.launch {
                                             expandProgress.snapTo((expandProgress.value + delta).coerceIn(0f, 1f))
                                         }
                                     }
                                 },
-                            contentAlignment = Alignment.Center
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.Center
+                            val isLyricsActive = activeSheetTab == PlayerSheetTab.LYRICS
+                            val lyricsColor = if (isLyricsActive) Color.White else Color.White.copy(alpha = 0.45f)
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .fillMaxHeight()
+                                    .clickable(
+                                        interactionSource = remember { MutableInteractionSource() },
+                                        indication = null
+                                    ) {
+                                        AuroHaptics.click(view)
+                                        if (isLyricsActive) {
+                                            coroutineScope.launch { expandProgress.animateTo(0f, AuroMotion.spatialDefault()) }
+                                        } else {
+                                            activeSheetTab = PlayerSheetTab.LYRICS
+                                        }
+                                    },
+                                contentAlignment = Alignment.Center
                             ) {
-                                Icon(
-                                    imageVector = Icons.AutoMirrored.Rounded.QueueMusic,
-                                    contentDescription = null,
-                                    tint = queueTextColor,
-                                    modifier = Modifier.size(16.dp)
-                                )
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text(
-                                    text = stringResource(R.string.queue_tab_label),
-                                    style = TextStyle(
-                                        fontFamily = AuroFontFamily,
-                                        fontSize = 15.sp,
-                                        fontWeight = FontWeight.SemiBold
-                                    ),
-                                    color = queueTextColor
-                                )
-                                Spacer(modifier = Modifier.width(5.dp))
-                                Icon(
-                                    imageVector = if (progress >= 0.5f && isQueueActive) Icons.Rounded.KeyboardArrowDown else Icons.Rounded.KeyboardArrowUp,
-                                    contentDescription = null,
-                                    tint = queueTextColor.copy(alpha = 0.85f),
-                                    modifier = Modifier.size(16.dp)
-                                )
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Lyrics,
+                                        contentDescription = null,
+                                        tint = lyricsColor,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text(
+                                        text = stringResource(R.string.lyrics_tab_label),
+                                        style = TextStyle(
+                                            fontFamily = AuroFontFamily,
+                                            fontSize = 15.sp,
+                                            fontWeight = FontWeight.SemiBold
+                                        ),
+                                        color = lyricsColor
+                                    )
+                                }
+                            }
+
+                            Box(
+                                modifier = Modifier
+                                    .width(0.5.dp)
+                                    .height(24.dp)
+                                    .background(Color.White.copy(alpha = 0.14f))
+                            )
+
+                            val isQueueActive = activeSheetTab == PlayerSheetTab.QUEUE
+                            val queueColor = if (isQueueActive) Color.White else Color.White.copy(alpha = 0.45f)
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .fillMaxHeight()
+                                    .clickable(
+                                        interactionSource = remember { MutableInteractionSource() },
+                                        indication = null
+                                    ) {
+                                        AuroHaptics.click(view)
+                                        if (isQueueActive) {
+                                            coroutineScope.launch { expandProgress.animateTo(0f, AuroMotion.spatialDefault()) }
+                                        } else {
+                                            activeSheetTab = PlayerSheetTab.QUEUE
+                                        }
+                                    },
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Icon(
+                                        imageVector = Icons.AutoMirrored.Rounded.QueueMusic,
+                                        contentDescription = null,
+                                        tint = queueColor,
+                                        modifier = Modifier.size(17.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text(
+                                        text = stringResource(R.string.queue_tab_label),
+                                        style = TextStyle(
+                                            fontFamily = AuroFontFamily,
+                                            fontSize = 15.sp,
+                                            fontWeight = FontWeight.SemiBold
+                                        ),
+                                        color = queueColor
+                                    )
+                                }
                             }
                         }
-                    }
 
-                    if (progress > 0.08f) {
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .weight(1f)
                                 .navigationBarsPadding()
-                                .graphicsLayer { alpha = ((progress - 0.1f) * 1.2f).coerceIn(0f, 1f) }
+                                .graphicsLayer { alpha = ((progress - 0.12f) * 1.25f).coerceIn(0f, 1f) }
                         ) {
                             if (activeSheetTab == PlayerSheetTab.LYRICS) {
                                 LyricsContentView(
@@ -1100,18 +1374,20 @@ fun AuroNowPlayingScreen(
                 }
             }
 
-            // Snackbar do Player
-            AuroSnackbarHost(
-                state = snackbarState,
-                modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .navigationBarsPadding()
-                    .padding(bottom = 72.dp, start = 16.dp, end = 16.dp)
-            )
+            // Snackbar do Player (apenas quando expandido)
+            if (isExpandedInteractive) {
+                AuroSnackbarHost(
+                    state = snackbarState,
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .navigationBarsPadding()
+                        .padding(bottom = 72.dp, start = 16.dp, end = 16.dp)
+                )
+            }
         }
     }
 
-    // ─────────── Bottom Sheet: Menu ••• ───────────
+    // ─────────── Bottom Sheet: Menu ⋮ ───────────
     if (showOptionsMenu) {
         ModalBottomSheet(
             onDismissRequest = { showOptionsMenu = false },
@@ -1136,38 +1412,898 @@ fun AuroNowPlayingScreen(
                     .padding(bottom = 28.dp),
                 verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
-                QuickMenuItem(Icons.AutoMirrored.Outlined.QueueMusic, stringResource(R.string.menu_queue)) {
+                QuickMenuItem(Icons.Rounded.Info, stringResource(R.string.context_track_info)) {
                     showOptionsMenu = false
-                    activeSheetTab = PlayerSheetTab.QUEUE
-                    coroutineScope.launch {
-                        expandProgress.animateTo(1f, AuroMotion.spatialDefault())
-                    }
+                    onOpenTrackInfo()
                 }
-                QuickMenuItem(Icons.Rounded.GraphicEq, stringResource(R.string.tab_equalizer)) {
-                    showOptionsMenu = false; onOpenEqualizer()
+                QuickMenuItem(Icons.Rounded.GraphicEq, stringResource(R.string.player_menu_audio_file_info)) {
+                    showOptionsMenu = false
+                    onOpenAudioInfo()
                 }
                 QuickMenuItem(Icons.AutoMirrored.Outlined.PlaylistAdd, stringResource(R.string.selection_add_playlist)) {
-                    showOptionsMenu = false; onAddToPlaylist()
+                    showOptionsMenu = false
+                    onAddToPlaylist()
                 }
-                QuickMenuItem(Icons.Rounded.Timer, stringResource(R.string.menu_sleep_timer)) {
-                    showOptionsMenu = false; onOpenSleepTimer()
+                QuickMenuItem(Icons.AutoMirrored.Outlined.QueueMusic, stringResource(R.string.selection_add_queue)) {
+                    showOptionsMenu = false
+                    onAddToQueue()
                 }
-                QuickMenuItem(Icons.Rounded.Info, stringResource(R.string.context_track_info)) {
-                    showOptionsMenu = false; onOpenTrackInfo()
+                if (track.album.isNotBlank()) {
+                    QuickMenuItem(Icons.Rounded.Album, stringResource(R.string.player_menu_go_to_album)) {
+                        showOptionsMenu = false
+                        onGoToAlbum()
+                    }
+                }
+                if (track.artist.isNotBlank()) {
+                    QuickMenuItem(Icons.Rounded.Person, stringResource(R.string.player_menu_go_to_artist)) {
+                        showOptionsMenu = false
+                        onGoToArtist()
+                    }
                 }
             }
         }
     }
+}
 
-    if (showNotesDialog && track.album.isNotBlank() && onSaveAlbumNotes != null) {
-        AuroAlbumNotesDialog(
-            initialNotes = albumNotes,
-            onSave = { trimmedNotes ->
-                showNotesDialog = false
-                onSaveAlbumNotes.invoke(track.album, trimmedNotes)
-            },
-            onDismiss = { showNotesDialog = false }
+// ─────────────────────── Fundo Animado Derivado da Capa ───────────────────────
+
+@Composable
+private fun NowPlayingAnimatedBackdrop(
+    trackId: Long,
+    coverBitmap: Bitmap?,
+    color1: Color,
+    color2: Color,
+    isPlaying: Boolean,
+    reduceMotion: Boolean,
+    modifier: Modifier = Modifier
+) {
+    val shouldAnimate = isPlaying && !reduceMotion
+    val infiniteTransition = rememberInfiniteTransition(label = "npBackdropMotion")
+    val slowPhase by infiniteTransition.animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 36_000, easing = LinearEasing),
+            repeatMode = ComposeRepeatMode.Restart
+        ),
+        label = "npSlowPhase"
+    )
+    val counterPhase by infiniteTransition.animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 52_000, easing = LinearEasing),
+            repeatMode = ComposeRepeatMode.Restart
+        ),
+        label = "npCounterPhase"
+    )
+
+    val t1 = if (shouldAnimate) slowPhase else 0f
+    val t2 = if (shouldAnimate) counterPhase else 0f
+    val saturationFilter = remember {
+        ColorFilter.colorMatrix(ColorMatrix().apply { setToSaturation(1.48f) })
+    }
+
+    Box(
+        modifier = modifier.background(Color(0xFF06090F))
+    ) {
+        Crossfade(
+            targetState = BackdropArtKey(trackId, coverBitmap),
+            animationSpec = tween(durationMillis = if (reduceMotion) 0 else 700),
+            label = "npBackdropCrossfade",
+            modifier = Modifier.fillMaxSize()
+        ) { key ->
+            val bmp = key.bitmap
+            Box(modifier = Modifier.fillMaxSize()) {
+                // Base atmosférica com as cores extraídas da capa
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .drawBehind {
+                            val w = size.width
+                            val h = size.height
+                            val rad = (t1 * 2f * PI).toFloat()
+                            drawRect(
+                                Brush.verticalGradient(
+                                    0.0f to color1.copy(alpha = 0.85f),
+                                    0.55f to color2.copy(alpha = 0.92f),
+                                    1.0f to Color(0xFF05080E)
+                                )
+                            )
+                            drawRect(
+                                Brush.radialGradient(
+                                    colors = listOf(color1.copy(alpha = 0.65f), Color.Transparent),
+                                    center = Offset(w * (0.3f + 0.25f * cos(rad)), h * (0.28f + 0.14f * sin(rad))),
+                                    radius = maxOf(w, h) * 0.9f
+                                )
+                            )
+                        }
+                )
+
+                // Camadas da capa em escalas diferentes rotacionando/orbitando com blur intenso e boost de saturação
+                if (bmp != null) {
+                    val imageBitmap = remember(bmp) {
+                        val prepared = if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
+                            Bitmap.createScaledBitmap(bmp, 48, 48, true)
+                        } else {
+                            bmp
+                        }
+                        prepared.asImageBitmap()
+                    }
+                    val blurModifier = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                        Modifier.blur(56.dp, edgeTreatment = BlurredEdgeTreatment.Unbounded)
+                    } else {
+                        Modifier
+                    }
+
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .then(blurModifier)
+                    ) {
+                        // Camada 1: escala 1.85x, rotação horária lenta
+                        Image(
+                            bitmap = imageBitmap,
+                            contentDescription = null,
+                            contentScale = ContentScale.Crop,
+                            colorFilter = saturationFilter,
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .graphicsLayer {
+                                    val rad = (t1 * 2f * PI).toFloat()
+                                    scaleX = 1.85f + 0.08f * sin(rad)
+                                    scaleY = 1.85f + 0.08f * cos(rad)
+                                    rotationZ = t1 * 360f
+                                    translationX = size.width * 0.08f * cos(rad)
+                                    translationY = size.height * 0.06f * sin(rad)
+                                    alpha = 0.86f
+                                }
+                        )
+
+                        // Camada 2: escala 2.25x, contra-rotação e órbita deslocada
+                        Image(
+                            bitmap = imageBitmap,
+                            contentDescription = null,
+                            contentScale = ContentScale.Crop,
+                            colorFilter = saturationFilter,
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .graphicsLayer {
+                                    val rad = (t2 * 2f * PI).toFloat()
+                                    scaleX = 2.25f + 0.10f * cos(rad)
+                                    scaleY = 2.25f + 0.10f * sin(rad)
+                                    rotationZ = -t2 * 360f + 42f
+                                    translationX = -size.width * 0.12f * sin(rad)
+                                    translationY = size.height * 0.10f * cos(rad)
+                                    alpha = 0.62f
+                                }
+                        )
+
+                        // Camada 3: escala 2.65x, distorção suave de profundidade na base
+                        Image(
+                            bitmap = imageBitmap,
+                            contentDescription = null,
+                            contentScale = ContentScale.Crop,
+                            colorFilter = saturationFilter,
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .graphicsLayer {
+                                    val rad = ((t1 + t2) * PI).toFloat()
+                                    scaleX = 2.65f
+                                    scaleY = 2.45f + 0.12f * sin(rad)
+                                    rotationZ = (t1 * 180f) + 125f
+                                    translationX = size.width * 0.10f * sin(rad * 0.7f)
+                                    translationY = size.height * 0.16f
+                                    alpha = 0.46f
+                                }
+                        )
+                    }
+                }
+
+                // Distorção orgânica suave via AGSL em API 33+
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                    val shader = remember { RuntimeShader(NOW_PLAYING_AMBIENT_VEIL_AGSL) }
+                    val brush = remember(shader) { ShaderBrush(shader) }
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .drawBehind {
+                                shader.setFloatUniform("uSize", size.width, size.height)
+                                shader.setFloatUniform("uTime", (t1 * 2f * PI).toFloat())
+                                shader.setFloatUniform("uColor1", color1.red, color1.green, color1.blue)
+                                shader.setFloatUniform("uColor2", color2.red, color2.green, color2.blue)
+                                drawRect(brush)
+                            }
+                    )
+                }
+
+                // Scrim escuro graduado orgânico preservando cor viva no vidro e contraste no texto branco
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(
+                            Brush.verticalGradient(
+                                0.00f to Color.Black.copy(alpha = 0.10f),
+                                0.48f to Color.Black.copy(alpha = 0.18f),
+                                0.72f to Color.Black.copy(alpha = 0.34f),
+                                1.00f to Color.Black.copy(alpha = 0.46f)
+                            )
+                        )
+                )
+            }
+        }
+    }
+}
+
+private const val NOW_PLAYING_AMBIENT_VEIL_AGSL = """
+uniform float2 uSize;
+uniform float  uTime;
+uniform float3 uColor1;
+uniform float3 uColor2;
+
+half4 main(float2 fragCoord) {
+    float2 uv = fragCoord / max(uSize, float2(1.0));
+    float wave1 = sin(uv.x * 3.2 + uTime) * cos(uv.y * 2.6 - uTime * 0.7);
+    float wave2 = cos(uv.x * 2.1 - uTime * 0.8 + uv.y * 3.4);
+    float blend = clamp(0.5 + 0.5 * (wave1 * 0.6 + wave2 * 0.4), 0.0, 1.0);
+    float3 tint = mix(uColor1, uColor2, blend);
+    float alpha = 0.16 * (0.45 + 0.55 * uv.y);
+    return half4(half3(tint), half(alpha));
+}
+"""
+
+// ─────────────────────── Capa 1:1 com Progressive Blur + Degradê Não Linear ───────────────────────
+
+@Composable
+private fun NowPlayingArtworkHero(
+    track: Track,
+    coverBitmap: Bitmap?,
+    customAlbumMediaPath: String?,
+    isAlbumGif: Boolean,
+    albumMediaVersion: Int,
+    customAlbumMedia: com.lucas.player.data.MusicDatabase.CustomMedia?,
+    topBleed: Dp,
+    bottomBleed: Dp = 136.dp,
+    blurMaskAlphaProvider: () -> Float,
+    gesturesEnabled: Boolean,
+    dragDistancePx: Float,
+    onInteractiveDragDelta: ((Float) -> Unit)?,
+    onInteractiveDragEnd: ((Float) -> Unit)?,
+    onSwipeNext: () -> Unit,
+    onSwipePrevious: () -> Unit,
+    onSwipeCollapse: () -> Unit,
+    onSwipeExpandSheet: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val view = LocalView.current
+    val density = LocalDensity.current
+    val coverLayer = rememberGraphicsLayer()
+    val extendedCoverLayer = rememberGraphicsLayer()
+    val isCoverRecorded = remember { booleanArrayOf(false) }
+    val isExtendedRecorded = remember { booleanArrayOf(false) }
+    val topBleedPx = with(density) { topBleed.toPx().coerceAtLeast(0f) }
+    val topOverlapPx = with(density) { 28.dp.toPx() }
+    val bottomBleedPx = with(density) { bottomBleed.toPx().coerceAtLeast(0f) }
+
+    val gestureMod = if (gesturesEnabled) {
+        Modifier.pointerInput(track.id, dragDistancePx) {
+            val velocityTracker = VelocityTracker()
+            var dx = 0f
+            var dy = 0f
+            var dragMode = 0 // 0=undecided, 1=down-collapse, 2=up-sheet, 3=horizontal
+            detectDragGestures(
+                onDragStart = {
+                    dx = 0f
+                    dy = 0f
+                    dragMode = 0
+                    velocityTracker.resetTracking()
+                },
+                onDragEnd = {
+                    when (dragMode) {
+                        1 -> {
+                            val vy = velocityTracker.calculateVelocity().y
+                            if (onInteractiveDragEnd != null) {
+                                onInteractiveDragEnd(-vy / dragDistancePx)
+                            } else if (dy > 55f) {
+                                AuroHaptics.click(view)
+                                onSwipeCollapse()
+                            }
+                        }
+                        2 -> {
+                            if (dy < -45f) {
+                                AuroHaptics.click(view)
+                                onSwipeExpandSheet()
+                            }
+                        }
+                        3 -> {
+                            if (abs(dx) > 45f) {
+                                AuroHaptics.click(view)
+                                if (dx < 0) onSwipeNext() else onSwipePrevious()
+                            }
+                        }
+                    }
+                },
+                onDragCancel = {
+                    if (dragMode == 1) {
+                        onInteractiveDragEnd?.invoke(0f)
+                    }
+                }
+            ) { change, drag ->
+                dx += drag.x
+                dy += drag.y
+                velocityTracker.addPointerInputChange(change)
+                if (dragMode == 0 && (abs(dx) > 10f || abs(dy) > 10f)) {
+                    dragMode = when {
+                        abs(dy) >= abs(dx) && dy > 0f -> 1
+                        abs(dy) >= abs(dx) && dy < 0f -> 2
+                        else -> 3
+                    }
+                }
+                when (dragMode) {
+                    1 -> {
+                        change.consume()
+                        onInteractiveDragDelta?.invoke(-drag.y / dragDistancePx)
+                    }
+                    2, 3 -> {
+                        change.consume()
+                    }
+                }
+            }
+        }
+    } else {
+        Modifier
+    }
+
+    // Capa quadrada 1:1 compartilhada (100% opaca e sem bleed no Mini Player; melt orgânico topo/base quando expandida)
+    Box(
+        modifier = modifier
+            .aspectRatio(1f)
+            .then(gestureMod)
+    ) {
+        // A. Extensão atmosférica superior (espelhada C0 com blur 32dp, sem linha de corte sob a status bar)
+        if (topBleedPx > 0.5f && coverBitmap != null) {
+            val topBlurMod = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                Modifier.blur(32.dp, edgeTreatment = BlurredEdgeTreatment.Unbounded)
+            } else {
+                Modifier
+            }
+            val topImageBitmap = remember(coverBitmap) {
+                val prepared = if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
+                    Bitmap.createScaledBitmap(coverBitmap, 48, 48, true)
+                } else {
+                    coverBitmap
+                }
+                prepared.asImageBitmap()
+            }
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .layout { measurable, constraints ->
+                        val w = constraints.maxWidth.coerceAtLeast(1)
+                        val bleedH = topBleedPx.roundToInt()
+                        val totalH = (topBleedPx + topOverlapPx).roundToInt().coerceAtLeast(1)
+                        val placeable = measurable.measure(Constraints.fixed(w, totalH))
+                        layout(w, 0) {
+                            placeable.place(0, -bleedH)
+                        }
+                    }
+                    .graphicsLayer {
+                        alpha = blurMaskAlphaProvider().coerceIn(0f, 1f)
+                        compositingStrategy = CompositingStrategy.Offscreen
+                    }
+                    .drawWithContent {
+                        if (blurMaskAlphaProvider() <= 0.001f) return@drawWithContent
+                        drawContent()
+                        drawRect(
+                            brush = Brush.verticalGradient(
+                                0.00f to Color.Black.copy(alpha = 0.55f),
+                                0.55f to Color.Black.copy(alpha = 0.92f),
+                                0.85f to Color.Black.copy(alpha = 0.96f),
+                                1.00f to Color.Transparent
+                            ),
+                            blendMode = BlendMode.DstIn
+                        )
+                    }
+            ) {
+                Image(
+                    bitmap = topImageBitmap,
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    alignment = Alignment.TopCenter,
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .graphicsLayer {
+                            scaleY = -1f
+                        }
+                        .then(topBlurMod)
+                )
+            }
+        }
+
+        // B. Camada base da capa 1:1 gravada em coverLayer e mascarada com pluma estreita no topo e curva S na base
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .graphicsLayer {
+                    compositingStrategy = CompositingStrategy.Offscreen
+                }
+                .drawWithContent {
+                    val maskAlpha = blurMaskAlphaProvider().coerceIn(0f, 1f)
+                    if (maskAlpha > 0.001f && !coverLayer.isReleased && size.width > 0f && size.height > 0f) {
+                        val recorded = try {
+                            coverLayer.record {
+                                this@drawWithContent.drawContent()
+                            }
+                            isCoverRecorded[0] = true
+                            drawLayer(coverLayer)
+                            true
+                        } catch (_: Throwable) {
+                            false
+                        }
+                        if (!recorded) drawContent()
+                    } else {
+                        drawContent()
+                    }
+                    // Máscara alfa não linear: topo mantém arte/título 100% nítidos; base faz curva S suave
+                    if (maskAlpha > 0.001f) {
+                        fun m(targetAlpha: Float): Color =
+                            Color.Black.copy(alpha = lerpFloat(1f, targetAlpha, maskAlpha))
+
+                        drawRect(
+                            brush = Brush.verticalGradient(
+                                0.00f to m(0.00f),
+                                0.02f to m(0.55f),
+                                0.055f to Color.Black,
+                                0.66f to Color.Black,
+                                0.73f to m(0.86f),
+                                0.80f to m(0.48f),
+                                0.86f to m(0.14f),
+                                0.91f to m(0.00f),
+                                1.00f to m(0.00f)
+                            ),
+                            blendMode = BlendMode.DstIn
+                        )
+                    }
+                }
+        ) {
+            AlbumArtworkImage(
+                albumName = track.album,
+                customMediaPath = customAlbumMediaPath,
+                isGif = isAlbumGif,
+                fallbackTrack = track,
+                shape = RectangleShape,
+                mediaStamp = albumMediaVersion.toLong(),
+                targetSizeDp = 600,
+                preloadedFallbackBitmap = coverBitmap,
+                customMedia = customAlbumMedia,
+                modifier = Modifier.fillMaxSize()
+            )
+        }
+
+        // C. Melt progressivo inferior estendido (+136dp abaixo da capa 1:1, zero degrau horizontal acima do título)
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .layout { measurable, constraints ->
+                    val w = constraints.maxWidth.coerceAtLeast(1)
+                    val totalH = (w + bottomBleedPx).roundToInt().coerceAtLeast(w)
+                    val placeable = measurable.measure(Constraints.fixed(w, totalH))
+                    layout(w, 0) {
+                        placeable.place(0, 0)
+                    }
+                }
+                .graphicsLayer {
+                    alpha = blurMaskAlphaProvider().coerceIn(0f, 1f)
+                }
+        ) {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                val isExtendedReady: () -> Boolean = {
+                    blurMaskAlphaProvider() > 0.001f &&
+                        isExtendedRecorded[0] &&
+                        !extendedCoverLayer.isReleased &&
+                        extendedCoverLayer.size.width > 0 &&
+                        extendedCoverLayer.size.height > 0
+                }
+
+                // Grava capa estendida [0..S] + faixa inferior espelhada [S..S+bottomBleed] para blurs sem halo escuro
+                Box(
+                    modifier = Modifier
+                        .matchParentSize()
+                        .drawWithContent {
+                            val maskAlpha = blurMaskAlphaProvider().coerceIn(0f, 1f)
+                            if (
+                                maskAlpha > 0.001f &&
+                                isCoverRecorded[0] &&
+                                !coverLayer.isReleased &&
+                                coverLayer.size.width > 0 &&
+                                coverLayer.size.height > 0 &&
+                                !extendedCoverLayer.isReleased &&
+                                size.width > 0f &&
+                                size.height > 0f
+                            ) {
+                                val coverH = size.width.coerceAtMost(size.height)
+                                try {
+                                    extendedCoverLayer.record {
+                                        drawLayer(coverLayer)
+                                        if (size.height > coverH) {
+                                            clipRect(0f, coverH, size.width, size.height) {
+                                                scale(
+                                                    scaleX = 1f,
+                                                    scaleY = -1f,
+                                                    pivot = Offset(size.width * 0.5f, coverH)
+                                                ) {
+                                                    drawLayer(coverLayer)
+                                                }
+                                            }
+                                        }
+                                    }
+                                    isExtendedRecorded[0] = true
+                                } catch (_: Throwable) {}
+                            }
+                        }
+                )
+
+                // Tier 1 (6.dp): início orgânico acompanhando a curva S da capa nítida
+                CoverProgressiveBlurTier(
+                    coverLayer = extendedCoverLayer,
+                    isReady = isExtendedReady,
+                    alphaProvider = blurMaskAlphaProvider,
+                    blurRadiusPx = with(density) { 6.dp.toPx() },
+                    maskBrush = Brush.verticalGradient(
+                        0.48f to Color.Transparent,
+                        0.56f to Color.Black.copy(alpha = 0.55f),
+                        0.65f to Color.Black.copy(alpha = 0.45f),
+                        0.73f to Color.Transparent
+                    )
+                )
+                // Tier 2 (14.dp): transição intermediária
+                CoverProgressiveBlurTier(
+                    coverLayer = extendedCoverLayer,
+                    isReady = isExtendedReady,
+                    alphaProvider = blurMaskAlphaProvider,
+                    blurRadiusPx = with(density) { 14.dp.toPx() },
+                    maskBrush = Brush.verticalGradient(
+                        0.53f to Color.Transparent,
+                        0.62f to Color.Black.copy(alpha = 0.68f),
+                        0.71f to Color.Black.copy(alpha = 0.48f),
+                        0.80f to Color.Transparent
+                    )
+                )
+                // Tier 3 (26.dp): blur suave atravessando a antiga linha inferior da capa
+                CoverProgressiveBlurTier(
+                    coverLayer = extendedCoverLayer,
+                    isReady = isExtendedReady,
+                    alphaProvider = blurMaskAlphaProvider,
+                    blurRadiusPx = with(density) { 26.dp.toPx() },
+                    maskBrush = Brush.verticalGradient(
+                        0.58f to Color.Transparent,
+                        0.68f to Color.Black.copy(alpha = 0.72f),
+                        0.78f to Color.Black.copy(alpha = 0.44f),
+                        0.88f to Color.Transparent
+                    )
+                )
+                // Tier 4 (42.dp): névoa densa sobre a região do título
+                CoverProgressiveBlurTier(
+                    coverLayer = extendedCoverLayer,
+                    isReady = isExtendedReady,
+                    alphaProvider = blurMaskAlphaProvider,
+                    blurRadiusPx = with(density) { 42.dp.toPx() },
+                    maskBrush = Brush.verticalGradient(
+                        0.63f to Color.Transparent,
+                        0.74f to Color.Black.copy(alpha = 0.65f),
+                        0.85f to Color.Black.copy(alpha = 0.32f),
+                        0.95f to Color.Transparent
+                    )
+                )
+                // Tier 5 (60.dp): dissolução atmosférica completa atrás de título e artista
+                CoverProgressiveBlurTier(
+                    coverLayer = extendedCoverLayer,
+                    isReady = isExtendedReady,
+                    alphaProvider = blurMaskAlphaProvider,
+                    blurRadiusPx = with(density) { 60.dp.toPx() },
+                    maskBrush = Brush.verticalGradient(
+                        0.68f to Color.Transparent,
+                        0.80f to Color.Black.copy(alpha = 0.48f),
+                        0.91f to Color.Black.copy(alpha = 0.16f),
+                        1.00f to Color.Transparent
+                    )
+                )
+            } else if (coverBitmap != null) {
+                // Fallback suave API < 31 usando bitmap em baixa resolução
+                val softBitmap = remember(coverBitmap) {
+                    Bitmap.createScaledBitmap(coverBitmap, 32, 32, true).asImageBitmap()
+                }
+                Box(
+                    modifier = Modifier
+                        .matchParentSize()
+                        .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+                        .drawWithContent {
+                            if (blurMaskAlphaProvider() <= 0.001f) return@drawWithContent
+                            drawContent()
+                            drawRect(
+                                brush = Brush.verticalGradient(
+                                    0.48f to Color.Transparent,
+                                    0.68f to Color.Black.copy(alpha = 0.65f),
+                                    0.84f to Color.Black.copy(alpha = 0.30f),
+                                    1.00f to Color.Transparent
+                                ),
+                                blendMode = BlendMode.DstIn
+                            )
+                        }
+                ) {
+                    Image(
+                        bitmap = softBitmap,
+                        contentDescription = null,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize()
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun BoxScope.CoverProgressiveBlurTier(
+    coverLayer: GraphicsLayer,
+    isReady: () -> Boolean,
+    alphaProvider: () -> Float,
+    blurRadiusPx: Float,
+    maskBrush: Brush
+) {
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return
+    Box(
+        modifier = Modifier
+            .matchParentSize()
+            .clipToBounds()
+            .graphicsLayer {
+                alpha = alphaProvider().coerceIn(0f, 1f)
+                compositingStrategy = CompositingStrategy.Offscreen
+            }
+            .drawWithContent {
+                if (alphaProvider() <= 0.001f) return@drawWithContent
+                drawContent()
+                drawRect(brush = maskBrush, blendMode = BlendMode.DstIn)
+            }
+    ) {
+        Box(
+            modifier = Modifier
+                .matchParentSize()
+                .graphicsLayer {
+                    renderEffect = BlurEffect(
+                        radiusX = blurRadiusPx,
+                        radiusY = blurRadiusPx,
+                        edgeTreatment = TileMode.Clamp
+                    )
+                }
+                .drawBehind {
+                    if (!isReady()) return@drawBehind
+                    try {
+                        drawLayer(coverLayer)
+                    } catch (_: Throwable) {}
+                }
         )
+    }
+}
+
+// ─────────────────────── Barra de Progresso Minimalista + Tempos tnum ───────────────────────
+
+@Composable
+private fun NowPlayingSeekBar(
+    progressMs: Long,
+    durationMs: Long,
+    onSeek: (Float) -> Unit,
+    showTimestamps: Boolean = true,
+    modifier: Modifier = Modifier
+) {
+    val view = LocalView.current
+    val reduceMotion = rememberReduceMotion()
+    var isDragging by remember { mutableStateOf(false) }
+    var draggingFraction by remember { mutableFloatStateOf(-1f) }
+
+    val safeDuration = durationMs.coerceAtLeast(0L)
+    val currentFraction = if (safeDuration > 0L) {
+        (progressMs.toFloat() / safeDuration.toFloat()).coerceIn(0f, 1f)
+    } else 0f
+    val displayFraction = (if (draggingFraction >= 0f) draggingFraction else currentFraction).coerceIn(0f, 1f)
+    val displayMs = if (draggingFraction >= 0f && safeDuration > 0L) {
+        (draggingFraction * safeDuration).toLong()
+    } else {
+        progressMs.coerceIn(0L, safeDuration.coerceAtLeast(progressMs))
+    }
+
+    val thumbScale by animateFloatAsState(
+        targetValue = if (isDragging) 1.32f else 1f,
+        animationSpec = AuroMotion.spec(reduceMotion, AuroMotion.spatialFast()),
+        label = "npSeekThumbScale"
+    )
+
+    Column(modifier = modifier) {
+        Canvas(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(24.dp)
+                .pointerInput(safeDuration) {
+                    detectDragGestures(
+                        onDragStart = { offset ->
+                            isDragging = true
+                            draggingFraction = (offset.x / size.width.coerceAtLeast(1)).coerceIn(0f, 1f)
+                            AuroHaptics.sliderTick(view)
+                        },
+                        onDragEnd = {
+                            if (draggingFraction >= 0f) onSeek(draggingFraction)
+                            draggingFraction = -1f
+                            isDragging = false
+                            AuroHaptics.click(view)
+                        },
+                        onDragCancel = {
+                            draggingFraction = -1f
+                            isDragging = false
+                        }
+                    ) { change, _ ->
+                        change.consume()
+                        draggingFraction = (change.position.x / size.width.coerceAtLeast(1)).coerceIn(0f, 1f)
+                    }
+                }
+                .pointerInput(safeDuration) {
+                    detectTapGestures { offset ->
+                        val frac = (offset.x / size.width.coerceAtLeast(1)).coerceIn(0f, 1f)
+                        onSeek(frac)
+                        AuroHaptics.sliderTick(view)
+                    }
+                }
+        ) {
+            val baseThumbR = 4.6.dp.toPx()
+            val padX = baseThumbR * 1.1f
+            val usableW = (size.width - padX * 2f).coerceAtLeast(1f)
+            val activeX = padX + usableW * displayFraction
+            val cy = size.height / 2f
+            val strokeW = 2.2.dp.toPx()
+
+            // Trilho inativo
+            drawLine(
+                color = Color.White.copy(alpha = 0.24f),
+                start = Offset(padX, cy),
+                end = Offset(size.width - padX, cy),
+                strokeWidth = strokeW,
+                cap = StrokeCap.Round
+            )
+            // Trilho ativo branco
+            if (activeX > padX) {
+                drawLine(
+                    color = Color.White,
+                    start = Offset(padX, cy),
+                    end = Offset(activeX, cy),
+                    strokeWidth = strokeW,
+                    cap = StrokeCap.Round
+                )
+            }
+            // Indicador circular discreto
+            drawCircle(
+                color = Color.White,
+                radius = baseThumbR * thumbScale,
+                center = Offset(activeX, cy)
+            )
+        }
+
+        if (showTimestamps) {
+            Spacer(modifier = Modifier.height(4.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                val timeStyle = AuroType.MicroLabel.copy(
+                    fontSize = 11.5.sp,
+                    color = Color.White.copy(alpha = 0.62f),
+                    fontFeatureSettings = "tnum"
+                )
+                Text(text = formatTimeMs(displayMs), style = timeStyle)
+                Text(text = formatTimeMs(safeDuration), style = timeStyle)
+            }
+        }
+    }
+}
+
+// ─────────────────────── Bloco de Vidro Translúcido (Deck 3 + 2) ───────────────────────
+
+@Composable
+private fun NowPlayingGlassBlock(
+    shape: Shape,
+    topStartRadius: Dp,
+    topEndRadius: Dp,
+    bottomEndRadius: Dp,
+    bottomStartRadius: Dp,
+    backdropLayer: GraphicsLayer,
+    backdropOrigin: Offset,
+    isBackdropReady: () -> Boolean,
+    onTap: () -> Unit,
+    onHoldStart: (() -> Unit)? = null,
+    onHoldEnd: (() -> Unit)? = null,
+    modifier: Modifier = Modifier,
+    content: @Composable BoxScope.() -> Unit
+) {
+    val view = LocalView.current
+    val coroutineScope = rememberCoroutineScope()
+    val reduceMotion = rememberReduceMotion()
+    var isHoldingOrPressed by remember { mutableStateOf(false) }
+
+    val interactionSource = remember { MutableInteractionSource() }
+    val pressedByClick by interactionSource.collectIsPressedAsState()
+    val isPressed = isHoldingOrPressed || pressedByClick
+    val pressScale by animateFloatAsState(
+        targetValue = if (isPressed) 0.96f else 1f,
+        animationSpec = AuroMotion.spec(reduceMotion, AuroMotion.spatialFast()),
+        label = "glassBlockScale"
+    )
+    val pressProgress by animateFloatAsState(
+        targetValue = if (isPressed) 1f else 0f,
+        animationSpec = AuroMotion.spec(reduceMotion, AuroMotion.spatialFast()),
+        label = "glassBlockPress"
+    )
+
+    val gestureModifier = if (onHoldStart != null && onHoldEnd != null) {
+        Modifier.pointerInput(Unit) {
+            detectTapGestures(
+                onPress = {
+                    isHoldingOrPressed = true
+                    var isHold = false
+                    val job = coroutineScope.launch {
+                        delay(350L)
+                        isHold = true
+                        AuroHaptics.sliderTick(view)
+                        onHoldStart()
+                    }
+                    try {
+                        val released = tryAwaitRelease()
+                        job.cancel()
+                        if (!isHold && released) {
+                            AuroHaptics.click(view)
+                            onTap()
+                        }
+                    } finally {
+                        job.cancel()
+                        isHoldingOrPressed = false
+                        if (isHold) onHoldEnd()
+                    }
+                }
+            )
+        }
+    } else {
+        Modifier.clickable(
+            interactionSource = interactionSource,
+            indication = null
+        ) {
+            AuroHaptics.click(view)
+            onTap()
+        }
+    }
+
+    Box(
+        modifier = modifier
+            .graphicsLayer {
+                scaleX = pressScale
+                scaleY = pressScale
+            }
+            .clip(shape)
+            .then(gestureModifier),
+        contentAlignment = Alignment.Center
+    ) {
+        // Textura óptica orgânica fiel à referência (blur 32dp + refração/dispersão AGSL + grão fosco, SEM borda)
+        AuroOrganicGlassSurface(
+            backdropLayer = backdropLayer,
+            backdropOrigin = backdropOrigin,
+            isBackdropReady = isBackdropReady,
+            topStartRadius = topStartRadius,
+            topEndRadius = topEndRadius,
+            bottomEndRadius = bottomEndRadius,
+            bottomStartRadius = bottomStartRadius,
+            isDarkCanvas = false,
+            pressAmount = pressProgress,
+            modifier = Modifier.matchParentSize()
+        )
+
+        content()
     }
 }
 

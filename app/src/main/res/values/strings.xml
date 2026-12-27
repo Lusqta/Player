@@ -483,4 +483,7 @@
     <string name="settings_backup_export_success">Backup exportado (%1$d playlists, %2$d mídias)</string>
     <string name="settings_backup_restore_success">Backup restaurado (%1$d playlists, %2$d mídias)</string>
     <string name="settings_backup_error">Falha no backup: %s</string>
+    <string name="player_menu_audio_file_info">Informações do arquivo de áudio</string>
+    <string name="player_menu_go_to_album">Ir ao álbum</string>
+    <string name="player_menu_go_to_artist">Ir ao artista</string>
 </resources>
