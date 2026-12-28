@@ -61,6 +61,20 @@ data class AuroDsOrganicGlassSpec(
     val creaseStrength: Float,
     val adaptiveDarken: Float
 ) {
+    fun toClipboardSummary(): String = buildString {
+        append("preBlur=${"%.1f".format(java.util.Locale.US, preBlur.value)}dp, ")
+        append("coreBlur=${"%.1f".format(java.util.Locale.US, coreBlur.value)}dp, ")
+        append("band=${"%.1f".format(java.util.Locale.US, band.value)}dp, ")
+        append("bend=${"%.1f".format(java.util.Locale.US, bend.value)}dp, ")
+        append("caustic=${"%.2f".format(java.util.Locale.US, causticStrength)}, ")
+        append("ambientRim=${"%.2f".format(java.util.Locale.US, ambientRim)}, ")
+        append("rimWidth=${"%.1f".format(java.util.Locale.US, rimWidth.value)}dp, ")
+        append("smoke=${"%.2f".format(java.util.Locale.US, smokeAlpha)}, ")
+        append("crease=${"%.2f".format(java.util.Locale.US, creaseStrength)}, ")
+        append("sat=${"%.2f".format(java.util.Locale.US, saturation)}, ")
+        append("darken=${"%.2f".format(java.util.Locale.US, adaptiveDarken)}")
+    }
+
     companion object {
         /** Exact optical match to the 10s organic crystal reference video. */
         val Crystal = AuroDsOrganicGlassSpec(
@@ -322,7 +336,10 @@ private fun OrganicGlassApi33(
     val preBlurPx = with(density) { spec.preBlur.toPx() }.coerceAtLeast(0.5f)
     val coreBlurPx = with(density) { spec.coreBlur.toPx() }.coerceAtLeast(0f)
     val bendPx = with(density) { spec.bend.toPx() }
-    val pad = (bendPx * 1.35f + coreBlurPx * 1.25f + preBlurPx * 2.0f).roundToInt().coerceAtLeast(2)
+    val maxPadPx = with(density) { 96.dp.toPx().roundToInt() }
+    val pad = (bendPx * 1.35f + coreBlurPx * 1.25f + preBlurPx * 2.0f)
+        .roundToInt()
+        .coerceIn(2, maxPadPx)
 
     val effect = remember(measuredSize, spec, cornerRadius, density) {
         if (measuredSize == IntSize.Zero) {

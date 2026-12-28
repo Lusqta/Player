@@ -5,12 +5,6 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.annotation.DrawableRes
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -41,15 +35,18 @@ import androidx.compose.material.icons.rounded.Layers
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.State
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -62,11 +59,15 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.delay
+import java.util.Locale
 import com.lucas.auro.designsystem.components.AuroDsAlbumGridTile
 import com.lucas.auro.designsystem.components.AuroDsTrackRow
 import com.lucas.auro.designsystem.glass.AuroDsOrganicGlassBox
@@ -179,6 +180,7 @@ internal fun CatalogRoot(
     var isPlaying by remember { mutableStateOf(true) }
     var isFavorite by remember { mutableStateOf(false) }
     var progress by remember { mutableFloatStateOf(0.045f) }
+    var tunedGlassSpec by remember { mutableStateOf(AuroDsOrganicGlassSpec.Crystal) }
 
     val currentAlbum = SAMPLE_ALBUMS[selectedAlbum]
 
@@ -225,6 +227,7 @@ internal fun CatalogRoot(
                             albums = SAMPLE_ALBUMS,
                             selectedIndex = selectedAlbum,
                             isPlaying = isPlaying,
+                            glassSpec = tunedGlassSpec,
                             onSelectAlbum = { selectedAlbum = it },
                             onTogglePlay = { isPlaying = !isPlaying },
                             onNext = { selectedAlbum = (selectedAlbum + 1) % SAMPLE_ALBUMS.size },
@@ -239,6 +242,8 @@ internal fun CatalogRoot(
                             albums = SAMPLE_ALBUMS,
                             selectedIndex = selectedAlbum,
                             isPlaying = isPlaying,
+                            glassSpec = tunedGlassSpec,
+                            onGlassSpecChange = { tunedGlassSpec = it },
                             animateLab = animateBackdrop,
                             onTogglePlay = { isPlaying = !isPlaying },
                             onNext = { selectedAlbum = (selectedAlbum + 1) % SAMPLE_ALBUMS.size },
@@ -290,6 +295,7 @@ private fun Etapa2HomeBalancedScreen(
     albums: List<SampleAlbum>,
     selectedIndex: Int,
     isPlaying: Boolean,
+    glassSpec: AuroDsOrganicGlassSpec,
     onSelectAlbum: (Int) -> Unit,
     onTogglePlay: () -> Unit,
     onNext: () -> Unit,
@@ -465,7 +471,7 @@ private fun Etapa2HomeBalancedScreen(
             artist = active.artist,
             isPlaying = isPlaying,
             backdropState = backdropState,
-            glassSpec = AuroDsOrganicGlassSpec.Crystal,
+            glassSpec = glassSpec,
             horizontalMargin = spacing.itemGap,
             onClick = onOpenPlayer,
             onPlayPause = onTogglePlay,
@@ -480,122 +486,137 @@ private fun Etapa2HomeBalancedScreen(
 }
 
 /**
- * Side-by-side 10-second live optical lab matching `pin_ref.mp4`:
- * - Mode 0 ("Vídeo Ref (P&B)"): sweeping pure-white/silver organic arcs over #000000 black.
- * - Mode 1 ("Capas Coloridas"): drifting high-contrast album covers passing behind both glass pills.
+ * Interactive organic crystal glass tuner:
+ * - Fixed live preview stage on top (P&B loop / colorful covers, +○□ capsule / Mini Player, pause/resume).
+ * - Scrollable real-time sliders below with Resetar and Copiar (clipboard export).
  */
 @Composable
 private fun Etapa3GlassVideoLabScreen(
     albums: List<SampleAlbum>,
     selectedIndex: Int,
     isPlaying: Boolean,
+    glassSpec: AuroDsOrganicGlassSpec,
+    onGlassSpecChange: (AuroDsOrganicGlassSpec) -> Unit,
     animateLab: Boolean,
     onTogglePlay: () -> Unit,
     onNext: () -> Unit,
     onOpenPlayer: () -> Unit
 ) {
     val active = albums[selectedIndex]
-    var mode by remember { mutableIntStateOf(0) }
-    val phaseState: State<Float> = if (animateLab) {
-        val transition = rememberInfiniteTransition(label = "glass_lab_loop")
-        transition.animateFloat(
-            initialValue = 0f,
-            targetValue = 1f,
-            animationSpec = infiniteRepeatable(
-                animation = tween(durationMillis = 10_000, easing = LinearEasing),
-                repeatMode = RepeatMode.Restart
-            ),
-            label = "glass_lab_phase"
-        )
-    } else {
-        remember { mutableFloatStateOf(0.12f) }
+    val clipboardManager = LocalClipboardManager.current
+    var mode by remember { mutableIntStateOf(0) } // 0 = P&B, 1 = Capas
+    var previewTarget by remember { mutableIntStateOf(0) } // 0 = +○□, 1 = Mini
+    var isLoopRunning by remember { mutableStateOf(animateLab) }
+    var copiedFeedback by remember { mutableStateOf(false) }
+
+    // Freeze-frame capable 10s loop phase read strictly in Draw phase
+    val phaseState = remember { mutableFloatStateOf(0.12f) }
+    LaunchedEffect(isLoopRunning) {
+        if (!isLoopRunning) return@LaunchedEffect
+        var lastNanos = 0L
+        while (true) {
+            withFrameNanos { frameNanos ->
+                if (lastNanos != 0L) {
+                    val dtSec = (frameNanos - lastNanos) / 1_000_000_000f
+                    phaseState.floatValue = (phaseState.floatValue + dtSec / 10f) % 1f
+                }
+                lastNanos = frameNanos
+            }
+        }
+    }
+
+    LaunchedEffect(copiedFeedback) {
+        if (copiedFeedback) {
+            delay(2500)
+            copiedFeedback = false
+        }
     }
 
     val backdropState = rememberAuroBackdropState(
         backgroundColor = Color.Black
     ) {
-        phaseState.value
+        phaseState.floatValue
     }
 
-    Box(modifier = Modifier.fillMaxSize().background(Color.Black)) {
-        // Sibling 1: Full-bleed live animated backdrop recorded for real crystal optics
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(AuroDs.colors.background)
+    ) {
+        // Top fixed live preview stage
         Box(
             modifier = Modifier
-                .fillMaxSize()
+                .fillMaxWidth()
+                .height(340.dp)
                 .background(Color.Black)
-                .auroBackdropSource(backdropState, Color.Black)
         ) {
-            if (mode == 0) {
-                Canvas(modifier = Modifier.fillMaxSize()) {
-                    val t = phaseState.value * 2.0 * PI
-                    val w = size.width
-                    val h = size.height
+            // Sibling 1: Live animated backdrop recorded into backdropState
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(Color.Black)
+                    .auroBackdropSource(backdropState, Color.Black)
+            ) {
+                if (mode == 0) {
+                    Canvas(modifier = Modifier.fillMaxSize()) {
+                        val t = phaseState.floatValue * 2.0 * PI
+                        val w = size.width
+                        val h = size.height
 
-                    // Pure black base
-                    drawRect(Color.Black)
+                        drawRect(Color.Black)
 
-                    // Sweeping curved silver-white light arc #1 (right/top sweep matching frames 00:01–00:02 & 00:06)
-                    val cx1 = w * (0.78f + 0.56f * cos(t).toFloat())
-                    val cy1 = h * (0.28f + 0.34f * sin(t).toFloat())
-                    val r1 = size.minDimension * 0.62f
-                    drawCircle(
-                        brush = Brush.radialGradient(
-                            0.00f to Color(0xFFDCDCDC),
-                            0.55f to Color(0xFF9C9C9C),
-                            0.84f to Color(0xFF525252),
-                            0.94f to Color(0xFF1A1A1A),
-                            1.00f to Color.Transparent,
-                            center = Offset(cx1, cy1),
-                            radius = r1
-                        ),
-                        radius = r1,
-                        center = Offset(cx1, cy1)
-                    )
+                        val cx1 = w * (0.76f + 0.52f * cos(t).toFloat())
+                        val cy1 = h * (0.34f + 0.36f * sin(t).toFloat())
+                        val r1 = size.minDimension * 0.62f
+                        drawCircle(
+                            brush = Brush.radialGradient(
+                                0.00f to Color(0xFFDCDCDC),
+                                0.55f to Color(0xFF9C9C9C),
+                                0.84f to Color(0xFF525252),
+                                0.94f to Color(0xFF1A1A1A),
+                                1.00f to Color.Transparent,
+                                center = Offset(cx1, cy1),
+                                radius = r1
+                            ),
+                            radius = r1,
+                            center = Offset(cx1, cy1)
+                        )
 
-                    // Sharp crisp crescent edge matching the stark liquid border from frame 00:00 & 00:08
-                    val cx2 = w * (0.22f + 0.52f * sin(t + 1.1).toFloat())
-                    val cy2 = h * (0.62f + 0.28f * cos(t * 1.0 + 0.6).toFloat())
-                    val r2 = size.minDimension * 0.44f
-                    drawCircle(
-                        brush = Brush.radialGradient(
-                            0.00f to Color(0xFFE6E6E6),
-                            0.72f to Color(0xFFACACAC),
-                            0.88f to Color(0xFF686868),
-                            0.96f to Color(0xFF202020),
-                            1.00f to Color.Transparent,
-                            center = Offset(cx2, cy2),
-                            radius = r2
-                        ),
-                        radius = r2,
-                        center = Offset(cx2, cy2)
-                    )
+                        val cx2 = w * (0.24f + 0.50f * sin(t + 1.1).toFloat())
+                        val cy2 = h * (0.70f + 0.28f * cos(t + 0.6).toFloat())
+                        val r2 = size.minDimension * 0.46f
+                        drawCircle(
+                            brush = Brush.radialGradient(
+                                0.00f to Color(0xFFE6E6E6),
+                                0.72f to Color(0xFFACACAC),
+                                0.88f to Color(0xFF686868),
+                                0.96f to Color(0xFF202020),
+                                1.00f to Color.Transparent,
+                                center = Offset(cx2, cy2),
+                                radius = r2
+                            ),
+                            radius = r2,
+                            center = Offset(cx2, cy2)
+                        )
 
-                    // Soft dark shadow mask passing over to produce the deep pure-black frame (00:03)
-                    val cx3 = w * (0.50f + 0.65f * sin(t - 0.5).toFloat())
-                    val cy3 = h * (0.46f + 0.30f * cos(t + 2.2).toFloat())
-                    val r3 = size.minDimension * 0.50f
-                    drawCircle(
-                        brush = Brush.radialGradient(
-                            0.00f to Color.Black,
-                            0.64f to Color.Black.copy(alpha = 0.92f),
-                            0.88f to Color.Black.copy(alpha = 0.38f),
-                            1.00f to Color.Transparent,
-                            center = Offset(cx3, cy3),
-                            radius = r3
-                        ),
-                        radius = r3,
-                        center = Offset(cx3, cy3)
-                    )
-                }
-            } else {
-                // High-contrast drifting album cover grid for colorful crystal refraction check
-                val drift = (sin(phaseState.value * 2.0 * PI).toFloat() * 0.5f + 0.5f)
-                Column(
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(horizontal = 8.dp, vertical = 12.dp)
-                ) {
+                        val cx3 = w * (0.50f + 0.65f * sin(t - 0.5).toFloat())
+                        val cy3 = h * (0.48f + 0.32f * cos(t + 2.2).toFloat())
+                        val r3 = size.minDimension * 0.50f
+                        drawCircle(
+                            brush = Brush.radialGradient(
+                                0.00f to Color.Black,
+                                0.64f to Color.Black.copy(alpha = 0.92f),
+                                0.88f to Color.Black.copy(alpha = 0.38f),
+                                1.00f to Color.Transparent,
+                                center = Offset(cx3, cy3),
+                                radius = r3
+                            ),
+                            radius = r3,
+                            center = Offset(cx3, cy3)
+                        )
+                    }
+                } else {
+                    val drift = (sin(phaseState.floatValue * 2.0 * PI).toFloat() * 0.5f + 0.5f)
                     val shiftIdx = (drift * 2f).toInt()
                     val ordered = listOf(
                         albums[(0 + shiftIdx) % albums.size],
@@ -603,92 +624,305 @@ private fun Etapa3GlassVideoLabScreen(
                         albums[(2 + shiftIdx) % albums.size],
                         albums[(3 + shiftIdx) % albums.size]
                     )
-                    ordered.chunked(2).forEach { pair ->
-                        Row(
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            modifier = Modifier.weight(1f).fillMaxWidth()
-                        ) {
-                            pair.forEach { alb ->
-                                Box(modifier = Modifier.weight(1f).fillMaxSize()) {
-                                    FullBleedAlbumArtwork(album = alb)
+                    Column(
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(horizontal = 6.dp, vertical = 6.dp)
+                    ) {
+                        ordered.chunked(2).forEach { pair ->
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                modifier = Modifier.weight(1f).fillMaxWidth()
+                            ) {
+                                pair.forEach { alb ->
+                                    Box(modifier = Modifier.weight(1f).fillMaxSize()) {
+                                        FullBleedAlbumArtwork(album = alb)
+                                    }
                                 }
                             }
                         }
                     }
                 }
             }
-        }
 
-        // Top mode toggle & label
-        Column(
-            modifier = Modifier
-                .align(Alignment.TopStart)
-                .fillMaxWidth()
-                .padding(horizontal = AuroDs.spacing.screenHorizontal, vertical = AuroDs.spacing.md)
-        ) {
-            Text(
-                text = "Lab · Vidro Orgânico",
-                style = AuroDs.typography.title,
-                color = Color.White
-            )
-            Spacer(Modifier.height(2.dp))
-            Text(
-                text = "Física óptica do vídeo de referência (10s loop)",
-                style = AuroDs.typography.caption,
-                color = Color.White.copy(alpha = 0.72f)
-            )
-            Spacer(Modifier.height(10.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                LabModePill(
-                    label = "Vídeo Ref (P&B)",
-                    selected = mode == 0,
-                    onClick = { mode = 0 }
-                )
-                LabModePill(
-                    label = "Capas Coloridas",
-                    selected = mode == 1,
-                    onClick = { mode = 1 }
-                )
-            }
-        }
-
-        // Exact + ○ □ capsule from `pin_ref.mp4` centered over the sweeping light field
-        AuroDsOrganicGlassBox(
-            backdropState = backdropState,
-            cornerRadius = 38.dp,
-            spec = AuroDsOrganicGlassSpec.Crystal,
-            modifier = Modifier
-                .align(Alignment.Center)
-                .padding(bottom = 44.dp)
-                .width(236.dp)
-                .height(76.dp)
-        ) {
+            // Compact top control overlay
             Row(
+                horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(26.dp),
-                modifier = Modifier.align(Alignment.Center)
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .fillMaxWidth()
+                    .padding(horizontal = 12.dp, vertical = 10.dp)
             ) {
-                RefCapsuleIcons()
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    LabModePill(label = "P&B", selected = mode == 0, onClick = { mode = 0 })
+                    LabModePill(label = "Capas", selected = mode == 1, onClick = { mode = 1 })
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    LabModePill(label = "+○□", selected = previewTarget == 0, onClick = { previewTarget = 0 })
+                    LabModePill(label = "Mini", selected = previewTarget == 1, onClick = { previewTarget = 1 })
+                    LabModePill(
+                        label = if (isLoopRunning) "❚❚" else "▶",
+                        selected = !isLoopRunning,
+                        onClick = { isLoopRunning = !isLoopRunning }
+                    )
+                }
+            }
+
+            // Active live glass sample centered over the sweeping backdrop
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier
+                    .align(Alignment.Center)
+                    .padding(top = 34.dp)
+                    .fillMaxWidth()
+            ) {
+                if (previewTarget == 0) {
+                    AuroDsOrganicGlassBox(
+                        backdropState = backdropState,
+                        cornerRadius = 38.dp,
+                        spec = glassSpec,
+                        modifier = Modifier
+                            .width(236.dp)
+                            .height(76.dp)
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(26.dp),
+                            modifier = Modifier.align(Alignment.Center)
+                        ) {
+                            RefCapsuleIcons()
+                        }
+                    }
+                } else {
+                    AuroDsMiniPlayer(
+                        title = active.title,
+                        artist = active.artist,
+                        isPlaying = isPlaying,
+                        backdropState = backdropState,
+                        glassSpec = glassSpec,
+                        horizontalMargin = 16.dp,
+                        onClick = onOpenPlayer,
+                        onPlayPause = onTogglePlay,
+                        onNext = onNext
+                    ) {
+                        FullBleedAlbumArtwork(album = active)
+                    }
+                }
             }
         }
 
-        // Same Crystal Glass Mini Player floating underneath over the exact same light field
-        AuroDsMiniPlayer(
-            title = active.title,
-            artist = active.artist,
-            isPlaying = isPlaying,
-            backdropState = backdropState,
-            glassSpec = AuroDsOrganicGlassSpec.Crystal,
-            horizontalMargin = AuroDs.spacing.itemGap,
-            onClick = onOpenPlayer,
-            onPlayPause = onTogglePlay,
-            onNext = onNext,
+        HorizontalDivider(color = AuroDs.colors.border)
+
+        // Sticky tuner header row
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .padding(bottom = 14.dp)
+                .fillMaxWidth()
+                .background(AuroDs.colors.background)
+                .padding(horizontal = 16.dp, vertical = 10.dp)
         ) {
-            FullBleedAlbumArtwork(album = active)
+            Text(
+                text = "Calibrar Vidro",
+                style = AuroDs.typography.title,
+                color = AuroDs.colors.textPrimary,
+                modifier = Modifier.weight(1f)
+            )
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier
+                    .clip(AuroDs.shapes.pill)
+                    .border(1.dp, AuroDs.colors.border, AuroDs.shapes.pill)
+                    .clickable {
+                        copiedFeedback = false
+                        onGlassSpecChange(AuroDsOrganicGlassSpec.Crystal)
+                    }
+                    .padding(horizontal = 12.dp, vertical = 6.dp)
+            ) {
+                Text(
+                    text = "Resetar",
+                    style = AuroDs.typography.caption.copy(fontWeight = FontWeight.Medium),
+                    color = AuroDs.colors.textSecondary
+                )
+            }
+            Spacer(Modifier.width(8.dp))
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier
+                    .clip(AuroDs.shapes.pill)
+                    .background(if (copiedFeedback) AuroDs.colors.success else AuroDs.albumAccent.vibrant)
+                    .clickable {
+                        clipboardManager.setText(AnnotatedString(glassSpec.toClipboardSummary()))
+                        copiedFeedback = true
+                    }
+                    .padding(horizontal = 14.dp, vertical = 6.dp)
+            ) {
+                Text(
+                    text = if (copiedFeedback) "Copiado ✓" else "Copiar",
+                    style = AuroDs.typography.caption.copy(fontWeight = FontWeight.SemiBold),
+                    color = Color.Black
+                )
+            }
         }
+
+        // Scrollable real-time optical parameter sliders
+        fun update(transform: (AuroDsOrganicGlassSpec) -> AuroDsOrganicGlassSpec) {
+            copiedFeedback = false
+            onGlassSpecChange(transform(glassSpec))
+        }
+
+        LazyColumn(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth()
+                .background(AuroDs.colors.background),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 18.dp),
+            verticalArrangement = Arrangement.spacedBy(2.dp)
+        ) {
+            item {
+                GlassParamSlider(
+                    label = "Pre-Blur",
+                    value = glassSpec.preBlur.value,
+                    range = 0.5f..16f,
+                    valueLabel = "${"%.1f".format(Locale.US, glassSpec.preBlur.value)}dp",
+                    onValueChange = { v -> update { it.copy(preBlur = v.dp) } }
+                )
+            }
+            item {
+                GlassParamSlider(
+                    label = "Blur Miolo",
+                    value = glassSpec.coreBlur.value,
+                    range = 0f..24f,
+                    valueLabel = "${"%.1f".format(Locale.US, glassSpec.coreBlur.value)}dp",
+                    onValueChange = { v -> update { it.copy(coreBlur = v.dp) } }
+                )
+            }
+            item {
+                GlassParamSlider(
+                    label = "Largura Borda",
+                    value = glassSpec.band.value,
+                    range = 4f..28f,
+                    valueLabel = "${"%.1f".format(Locale.US, glassSpec.band.value)}dp",
+                    onValueChange = { v -> update { it.copy(band = v.dp) } }
+                )
+            }
+            item {
+                GlassParamSlider(
+                    label = "Dobra (Snell)",
+                    value = glassSpec.bend.value,
+                    range = 0f..36f,
+                    valueLabel = "${"%.1f".format(Locale.US, glassSpec.bend.value)}dp",
+                    onValueChange = { v -> update { it.copy(bend = v.dp) } }
+                )
+            }
+            item {
+                GlassParamSlider(
+                    label = "Cáustica (luz)",
+                    value = glassSpec.causticStrength,
+                    range = 0f..1.40f,
+                    valueLabel = "%.2f".format(Locale.US, glassSpec.causticStrength),
+                    onValueChange = { v -> update { it.copy(causticStrength = v) } }
+                )
+            }
+            item {
+                GlassParamSlider(
+                    label = "Rim no Preto",
+                    value = glassSpec.ambientRim,
+                    range = 0f..0.45f,
+                    valueLabel = "%.2f".format(Locale.US, glassSpec.ambientRim),
+                    onValueChange = { v -> update { it.copy(ambientRim = v) } }
+                )
+            }
+            item {
+                GlassParamSlider(
+                    label = "Espessura Rim",
+                    value = glassSpec.rimWidth.value,
+                    range = 0.4f..3.0f,
+                    valueLabel = "${"%.1f".format(Locale.US, glassSpec.rimWidth.value)}dp",
+                    onValueChange = { v -> update { it.copy(rimWidth = v.dp) } }
+                )
+            }
+            item {
+                GlassParamSlider(
+                    label = "Fumê Neutro",
+                    value = glassSpec.smokeAlpha,
+                    range = 0f..0.65f,
+                    valueLabel = "%.2f".format(Locale.US, glassSpec.smokeAlpha),
+                    onValueChange = { v -> update { it.copy(smokeAlpha = v) } }
+                )
+            }
+            item {
+                GlassParamSlider(
+                    label = "Vinco Interno",
+                    value = glassSpec.creaseStrength,
+                    range = 0f..0.55f,
+                    valueLabel = "%.2f".format(Locale.US, glassSpec.creaseStrength),
+                    onValueChange = { v -> update { it.copy(creaseStrength = v) } }
+                )
+            }
+            item {
+                GlassParamSlider(
+                    label = "Saturação",
+                    value = glassSpec.saturation,
+                    range = 0.80f..1.60f,
+                    valueLabel = "%.2f".format(Locale.US, glassSpec.saturation),
+                    onValueChange = { v -> update { it.copy(saturation = v) } }
+                )
+            }
+            item {
+                GlassParamSlider(
+                    label = "Proteção Claro",
+                    value = glassSpec.adaptiveDarken,
+                    range = 0f..0.55f,
+                    valueLabel = "%.2f".format(Locale.US, glassSpec.adaptiveDarken),
+                    onValueChange = { v -> update { it.copy(adaptiveDarken = v) } }
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun GlassParamSlider(
+    label: String,
+    value: Float,
+    range: ClosedFloatingPointRange<Float>,
+    valueLabel: String,
+    onValueChange: (Float) -> Unit
+) {
+    Column(modifier = Modifier.fillMaxWidth()) {
+        Row(
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(top = 4.dp)
+        ) {
+            Text(
+                text = label,
+                style = AuroDs.typography.caption,
+                color = AuroDs.colors.textPrimary
+            )
+            Text(
+                text = valueLabel,
+                style = AuroDs.typography.numeric,
+                color = AuroDs.albumAccent.vibrant
+            )
+        }
+        Slider(
+            value = value.coerceIn(range.start, range.endInclusive),
+            onValueChange = onValueChange,
+            valueRange = range,
+            colors = SliderDefaults.colors(
+                thumbColor = AuroDs.albumAccent.vibrant,
+                activeTrackColor = AuroDs.albumAccent.vibrant,
+                inactiveTrackColor = AuroDs.colors.border
+            ),
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(28.dp)
+        )
     }
 }
 
