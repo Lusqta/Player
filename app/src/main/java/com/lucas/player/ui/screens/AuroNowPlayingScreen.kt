@@ -353,7 +353,6 @@ fun AuroNowPlayingScreen(
 
     val horizontalPadding = 14.dp
     val screenCornerRadius = rememberDeviceCornerRadius()
-    val deckOuterRadius = (screenCornerRadius - horizontalPadding).coerceAtLeast(8.dp)
     val miniCornerRadius = (screenCornerRadius - MINI_PLAYER_HORIZONTAL_MARGIN).coerceAtLeast(16.dp)
 
     BoxWithConstraints(
@@ -367,24 +366,17 @@ fun AuroNowPlayingScreen(
         val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
 
         val isCompactHeight = screenHeight < 780.dp
-        val deckGap = 10.dp
+        val deckGap = 11.dp
         val tileSize = ((screenWidth - horizontalPadding * 2 - deckGap * 2) / 3f)
             .coerceIn(84.dp, if (isCompactHeight) 96.dp else 128.dp)
-        // Altura >= innerRadius * 2 (ex: 54dp–64dp) para o arco concêntrico externo não achatar
-        val bottomButtonHeight = maxOf(54.dp, deckOuterRadius * 2).coerceAtMost(64.dp)
-        // Alinha margem inferior à margem lateral em relação à borda física da tela,
-        // descontando apenas o mínimo necessário para a gesture bar sem deslocar o centro da curva
-        val bottomSafePadding = when {
-            navBarBottom <= 0.dp -> horizontalPadding
-            navBarBottom <= 28.dp -> maxOf(horizontalPadding, navBarBottom - 6.dp)
-            else -> navBarBottom + 8.dp
-        }
-        val gapSeekToDeck = if (isCompactHeight) 18.dp else 30.dp
-        val gapTitleToSeek = if (isCompactHeight) 22.dp else 44.dp
+        val bottomButtonHeight = 44.dp
+        val bottomSafePadding = maxOf(horizontalPadding, navBarBottom + 6.dp)
+        val gapSeekToDeck = if (isCompactHeight) 18.dp else 26.dp
+        val gapTitleToSeek = if (isCompactHeight) 22.dp else 52.dp
         val bottomSectionHeight = bottomSafePadding +
             bottomButtonHeight + deckGap + tileSize +
-            gapSeekToDeck + 42.dp +
-            gapTitleToSeek + 48.dp
+            gapSeekToDeck + 46.dp +
+            gapTitleToSeek + 53.dp
         val desiredCoverTop = statusBarInset + 50.dp
         val maxCoverTopForSpace = (screenHeight - bottomSectionHeight - screenWidth + 32.dp)
             .coerceAtLeast(statusBarInset)
@@ -772,7 +764,7 @@ fun AuroNowPlayingScreen(
                                             )
                                         )
                                     }
-                                    .padding(horizontal = 20.dp),
+                                    .padding(horizontal = 28.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Box(
@@ -792,7 +784,7 @@ fun AuroNowPlayingScreen(
                                         imageVector = Icons.Rounded.MoreVert,
                                         contentDescription = stringResource(R.string.cd_more_options),
                                         tint = Color.White.copy(alpha = 0.88f),
-                                        modifier = Modifier.size(20.dp)
+                                        modifier = Modifier.size(24.dp)
                                     )
                                 }
 
@@ -805,8 +797,8 @@ fun AuroNowPlayingScreen(
                                     Text(
                                         text = track.title,
                                         style = AuroType.NowPlayingTitle.copy(
-                                            fontSize = 17.sp,
-                                            lineHeight = 22.sp,
+                                            fontSize = 21.sp,
+                                            lineHeight = 27.sp,
                                             fontWeight = FontWeight.SemiBold,
                                             letterSpacing = (-0.15).sp
                                         ),
@@ -823,12 +815,12 @@ fun AuroNowPlayingScreen(
                                             onGoToAlbum()
                                         }
                                     )
-                                    Spacer(modifier = Modifier.height(3.dp))
+                                    Spacer(modifier = Modifier.height(4.dp))
                                     Text(
                                         text = formatArtistsDisplay(track.artist, stringResource(R.string.unknown_artist)),
                                         style = AuroType.Subtitle.copy(
-                                            fontSize = 13.5.sp,
-                                            lineHeight = 18.sp
+                                            fontSize = 17.sp,
+                                            lineHeight = 22.sp
                                         ),
                                         color = Color.White.copy(alpha = 0.68f),
                                         textAlign = TextAlign.Center,
@@ -862,7 +854,7 @@ fun AuroNowPlayingScreen(
                                         imageVector = if (isFavorite) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
                                         contentDescription = stringResource(if (isFavorite) R.string.cd_unfavorite else R.string.cd_favorite),
                                         tint = if (isFavorite) Color.White else Color.White.copy(alpha = 0.88f),
-                                        modifier = Modifier.size(20.dp)
+                                        modifier = Modifier.size(24.dp)
                                     )
                                 }
                             }
@@ -876,7 +868,7 @@ fun AuroNowPlayingScreen(
                                 onSeek = onSeek,
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(horizontal = 30.dp)
+                                    .padding(horizontal = 38.dp)
                                     .graphicsLayer {
                                         val p = transitionProgressProvider().coerceIn(0f, 1f)
                                         val t = if (isClosingTransition) {
@@ -891,30 +883,7 @@ fun AuroNowPlayingScreen(
 
                             Spacer(modifier = Modifier.height(gapSeekToDeck))
 
-                            // Grupo 4: Deck Inferior de Vidro Orgânico (Grade 3 + 2, zero borda desenhada)
-                            val innerCornerRadius = 14.dp
-                            val topTileShape = remember {
-                                ContinuousRoundedCornerShape(size = innerCornerRadius, cornerSmoothing = 0.6f)
-                            }
-                            val lyricsTileShape = remember(deckOuterRadius) {
-                                ContinuousRoundedCornerShape(
-                                    topStart = innerCornerRadius,
-                                    topEnd = innerCornerRadius,
-                                    bottomEnd = innerCornerRadius,
-                                    bottomStart = deckOuterRadius,
-                                    cornerSmoothing = 0.6f
-                                )
-                            }
-                            val queueTileShape = remember(deckOuterRadius) {
-                                ContinuousRoundedCornerShape(
-                                    topStart = innerCornerRadius,
-                                    topEnd = innerCornerRadius,
-                                    bottomEnd = deckOuterRadius,
-                                    bottomStart = innerCornerRadius,
-                                    cornerSmoothing = 0.6f
-                                )
-                            }
-
+                            // Grupo 4: Deck Inferior de Vidro Líquido (Grade 3 + 2)
                             Column(
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -937,11 +906,8 @@ fun AuroNowPlayingScreen(
                                     horizontalArrangement = Arrangement.spacedBy(deckGap)
                                 ) {
                                     NowPlayingGlassBlock(
-                                        shape = topTileShape,
-                                        topStartRadius = innerCornerRadius,
-                                        topEndRadius = innerCornerRadius,
-                                        bottomEndRadius = innerCornerRadius,
-                                        bottomStartRadius = innerCornerRadius,
+                                        cornerRadius = 20.dp,
+                                        inset = 7.dp,
                                         backdropLayer = backdropLayer,
                                         backdropOrigin = rootOrigin,
                                         isBackdropReady = isBackdropReady,
@@ -956,16 +922,13 @@ fun AuroNowPlayingScreen(
                                             imageVector = Icons.Rounded.FastRewind,
                                             contentDescription = stringResource(R.string.cd_previous),
                                             tint = Color.White,
-                                            modifier = Modifier.size(24.dp)
+                                            modifier = Modifier.size(30.dp)
                                         )
                                     }
 
                                     NowPlayingGlassBlock(
-                                        shape = topTileShape,
-                                        topStartRadius = innerCornerRadius,
-                                        topEndRadius = innerCornerRadius,
-                                        bottomEndRadius = innerCornerRadius,
-                                        bottomStartRadius = innerCornerRadius,
+                                        cornerRadius = 20.dp,
+                                        inset = 7.dp,
                                         backdropLayer = backdropLayer,
                                         backdropOrigin = rootOrigin,
                                         isBackdropReady = isBackdropReady,
@@ -978,16 +941,13 @@ fun AuroNowPlayingScreen(
                                             imageVector = if (isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
                                             contentDescription = stringResource(if (isPlaying) R.string.cd_pause else R.string.cd_play),
                                             tint = Color.White,
-                                            modifier = Modifier.size(26.dp)
+                                            modifier = Modifier.size(30.dp)
                                         )
                                     }
 
                                     NowPlayingGlassBlock(
-                                        shape = topTileShape,
-                                        topStartRadius = innerCornerRadius,
-                                        topEndRadius = innerCornerRadius,
-                                        bottomEndRadius = innerCornerRadius,
-                                        bottomStartRadius = innerCornerRadius,
+                                        cornerRadius = 20.dp,
+                                        inset = 7.dp,
                                         backdropLayer = backdropLayer,
                                         backdropOrigin = rootOrigin,
                                         isBackdropReady = isBackdropReady,
@@ -1002,22 +962,19 @@ fun AuroNowPlayingScreen(
                                             imageVector = Icons.Rounded.FastForward,
                                             contentDescription = stringResource(R.string.cd_next),
                                             tint = Color.White,
-                                            modifier = Modifier.size(24.dp)
+                                            modifier = Modifier.size(30.dp)
                                         )
                                     }
                                 }
 
-                                // Linha inferior: 2 botões squircle concêntricos (Letras | Fila), nunca pílula
+                                // Linha inferior: 2 cápsulas iguais (Letras | Fila)
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
                                     horizontalArrangement = Arrangement.spacedBy(deckGap)
                                 ) {
                                     NowPlayingGlassBlock(
-                                        shape = lyricsTileShape,
-                                        topStartRadius = innerCornerRadius,
-                                        topEndRadius = innerCornerRadius,
-                                        bottomEndRadius = innerCornerRadius,
-                                        bottomStartRadius = deckOuterRadius,
+                                        cornerRadius = 22.dp,
+                                        inset = 4.dp,
                                         backdropLayer = backdropLayer,
                                         backdropOrigin = rootOrigin,
                                         isBackdropReady = isBackdropReady,
@@ -1039,14 +996,14 @@ fun AuroNowPlayingScreen(
                                                 imageVector = Icons.Rounded.Lyrics,
                                                 contentDescription = null,
                                                 tint = Color.White.copy(alpha = 0.90f),
-                                                modifier = Modifier.size(16.dp)
+                                                modifier = Modifier.size(20.dp)
                                             )
-                                            Spacer(modifier = Modifier.width(7.dp))
+                                            Spacer(modifier = Modifier.width(8.dp))
                                             Text(
                                                 text = stringResource(R.string.lyrics_tab_label),
                                                 style = TextStyle(
                                                     fontFamily = AuroFontFamily,
-                                                    fontSize = 13.5.sp,
+                                                    fontSize = 15.sp,
                                                     fontWeight = FontWeight.Medium
                                                 ),
                                                 color = Color.White.copy(alpha = 0.94f)
@@ -1055,11 +1012,8 @@ fun AuroNowPlayingScreen(
                                     }
 
                                     NowPlayingGlassBlock(
-                                        shape = queueTileShape,
-                                        topStartRadius = innerCornerRadius,
-                                        topEndRadius = innerCornerRadius,
-                                        bottomEndRadius = deckOuterRadius,
-                                        bottomStartRadius = innerCornerRadius,
+                                        cornerRadius = 22.dp,
+                                        inset = 4.dp,
                                         backdropLayer = backdropLayer,
                                         backdropOrigin = rootOrigin,
                                         isBackdropReady = isBackdropReady,
@@ -1081,14 +1035,14 @@ fun AuroNowPlayingScreen(
                                                 imageVector = Icons.AutoMirrored.Rounded.QueueMusic,
                                                 contentDescription = null,
                                                 tint = Color.White.copy(alpha = 0.90f),
-                                                modifier = Modifier.size(17.dp)
+                                                modifier = Modifier.size(20.dp)
                                             )
-                                            Spacer(modifier = Modifier.width(7.dp))
+                                            Spacer(modifier = Modifier.width(8.dp))
                                             Text(
                                                 text = stringResource(R.string.queue_tab_label),
                                                 style = TextStyle(
                                                     fontFamily = AuroFontFamily,
-                                                    fontSize = 13.5.sp,
+                                                    fontSize = 15.sp,
                                                     fontWeight = FontWeight.Medium
                                                 ),
                                                 color = Color.White.copy(alpha = 0.94f)
@@ -1531,7 +1485,7 @@ private fun NowPlayingAnimatedBackdrop(
                         prepared.asImageBitmap()
                     }
                     val blurModifier = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                        Modifier.blur(56.dp, edgeTreatment = BlurredEdgeTreatment.Unbounded)
+                        Modifier.blur(28.dp, edgeTreatment = BlurredEdgeTreatment.Unbounded)
                     } else {
                         Modifier
                     }
@@ -1624,9 +1578,9 @@ private fun NowPlayingAnimatedBackdrop(
                         .background(
                             Brush.verticalGradient(
                                 0.00f to Color.Black.copy(alpha = 0.10f),
-                                0.48f to Color.Black.copy(alpha = 0.18f),
-                                0.72f to Color.Black.copy(alpha = 0.34f),
-                                1.00f to Color.Black.copy(alpha = 0.46f)
+                                0.48f to Color.Black.copy(alpha = 0.14f),
+                                0.72f to Color.Black.copy(alpha = 0.18f),
+                                1.00f to Color.Black.copy(alpha = 0.24f)
                             )
                         )
                 )
@@ -2153,12 +2107,12 @@ private fun NowPlayingSeekBar(
                     }
                 }
         ) {
-            val baseThumbR = 4.6.dp.toPx()
-            val padX = baseThumbR * 1.1f
+            val baseThumbR = 7.dp.toPx()
+            val padX = 0f
             val usableW = (size.width - padX * 2f).coerceAtLeast(1f)
             val activeX = padX + usableW * displayFraction
             val cy = size.height / 2f
-            val strokeW = 2.2.dp.toPx()
+            val strokeW = 4.dp.toPx()
 
             // Trilho inativo
             drawLine(
@@ -2194,7 +2148,7 @@ private fun NowPlayingSeekBar(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 val timeStyle = AuroType.MicroLabel.copy(
-                    fontSize = 11.5.sp,
+                    fontSize = 14.sp,
                     color = Color.White.copy(alpha = 0.62f),
                     fontFeatureSettings = "tnum"
                 )
@@ -2209,11 +2163,8 @@ private fun NowPlayingSeekBar(
 
 @Composable
 private fun NowPlayingGlassBlock(
-    shape: Shape,
-    topStartRadius: Dp,
-    topEndRadius: Dp,
-    bottomEndRadius: Dp,
-    bottomStartRadius: Dp,
+    cornerRadius: Dp,
+    inset: Dp,
     backdropLayer: GraphicsLayer,
     backdropOrigin: Offset,
     isBackdropReady: () -> Boolean,
@@ -2279,30 +2230,20 @@ private fun NowPlayingGlassBlock(
         }
     }
 
+    val shape = remember(cornerRadius) { RoundedCornerShape(cornerRadius) }
     Box(
         modifier = modifier
-            .graphicsLayer {
-                scaleX = pressScale
-                scaleY = pressScale
-            }
+            .graphicsLayer { scaleX = pressScale; scaleY = pressScale }
             .clip(shape)
             .then(gestureModifier),
         contentAlignment = Alignment.Center
     ) {
-        // Textura óptica orgânica fiel à referência (blur 32dp + refração/dispersão AGSL + grão fosco, SEM borda)
-        AuroOrganicGlassSurface(
-            backdropLayer = backdropLayer,
-            backdropOrigin = backdropOrigin,
-            isBackdropReady = isBackdropReady,
-            topStartRadius = topStartRadius,
-            topEndRadius = topEndRadius,
-            bottomEndRadius = bottomEndRadius,
-            bottomStartRadius = bottomStartRadius,
-            isDarkCanvas = false,
-            pressAmount = pressProgress,
-            modifier = Modifier.matchParentSize()
-        )
-
+        // casca
+        AuroClearGlass(backdropLayer, backdropOrigin, isBackdropReady, cornerRadius,
+            ClearGlassSpec.Shell, Modifier.matchParentSize(), pressProgress)
+        // núcleo recuado
+        AuroClearGlass(backdropLayer, backdropOrigin, isBackdropReady, cornerRadius - inset,
+            ClearGlassSpec.Core, Modifier.matchParentSize().padding(inset), pressProgress)
         content()
     }
 }
