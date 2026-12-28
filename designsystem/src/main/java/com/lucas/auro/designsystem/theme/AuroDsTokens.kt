@@ -5,60 +5,128 @@ import androidx.compose.animation.core.spring
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Immutable
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.lucas.auro.designsystem.R
+import com.lucas.auro.designsystem.shape.ContinuousRoundedCornerShape
 
+/**
+ * Aurō DS bundled typography family — Instrument Sans (SIL OFL).
+ */
+val AuroDsFontFamily: FontFamily = FontFamily(
+    Font(R.font.instrument_sans_regular, FontWeight.Normal),
+    Font(R.font.instrument_sans_medium, FontWeight.Medium),
+    Font(R.font.instrument_sans_semibold, FontWeight.SemiBold),
+    Font(R.font.instrument_sans_bold, FontWeight.Bold)
+)
+
+/**
+ * Etapa 1 + Etapa 2 — Aurō DS Foundation Tokens
+ * - Strictly Dark OLED (#000000 / #0A0A0C) so album art leads the screen.
+ * - Dynamic album-derived accent colors reserved for contextual surfaces (Player, Album, Artist).
+ * - Square album artwork (0.dp) + continuous squircle geometry concentric with the device screen.
+ * - Instrument Sans typography with tabular numeric token (`tnum`).
+ * - Balanced layout density (16.dp margin, 12.dp gap, 60.dp row, 2-column grid).
+ * - Flat translucent control material (Opção 4).
+ */
 @Immutable
 data class AuroDsColors(
-    val background: Color = Color(0xFF0A0A0C),
-    val surface: Color = Color(0xFF141418),
-    val surfaceVariant: Color = Color(0xFF1E1E24),
-    val border: Color = Color(0xFF2B2B33),
-    val primary: Color = Color(0xFFFFFFFF),
-    val onPrimary: Color = Color(0xFF0A0A0C),
-    val textPrimary: Color = Color(0xFFF5F5F7),
-    val textSecondary: Color = Color(0xFFA0A0AA),
-    val textTertiary: Color = Color(0xFF6E6E78),
+    val background: Color = Color(0xFF000000),      // Pure OLED black
+    val canvasElevated: Color = Color(0xFF0A0A0C),  // Subtle OLED floor for grouped panels
+    val surface: Color = Color(0xFF111114),         // Base cards / resting rows
+    val surfaceVariant: Color = Color(0xFF1A1A20),  // Elevated controls / sheets
+    val border: Color = Color(0xFF23232A),          // Hairline dividers
+    val primary: Color = Color(0xFFFFFFFF),         // Neutral foreground action
+    val onPrimary: Color = Color(0xFF000000),
+    val textPrimary: Color = Color(0xFFFFFFFF),
+    val textSecondary: Color = Color(0xFFA8A8B3),
+    val textTertiary: Color = Color(0xFF70707A),
     val danger: Color = Color(0xFFFF453A),
     val success: Color = Color(0xFF34C759)
+)
+
+/**
+ * Dynamic accent palette extracted from the currently playing album cover.
+ * Used heavily only inside contextual views (Player, Album, Artist).
+ */
+@Immutable
+data class AuroDsAlbumAccent(
+    val dominant: Color = Color(0xFF28282E),
+    val vibrant: Color = Color(0xFFFFFFFF),
+    val deepBackdrop: Color = Color(0xFF0E0E12)
+) {
+    companion object {
+        val Neutral = AuroDsAlbumAccent()
+    }
+}
+
+/**
+ * Flat translucent surface tokens for interactive Player / chrome controls (zero blur cost).
+ */
+@Immutable
+data class AuroDsControlMaterial(
+    val restingFill: Color = Color.White.copy(alpha = 0.14f),
+    val pressedFill: Color = Color.White.copy(alpha = 0.22f),
+    val subtleFill: Color = Color.White.copy(alpha = 0.08f),
+    val iconTint: Color = Color.White,
+    val labelTint: Color = Color.White.copy(alpha = 0.94f),
+    val pressedScale: Float = 0.97f
 )
 
 @Immutable
 data class AuroDsTypography(
     val display: TextStyle = TextStyle(
-        fontFamily = FontFamily.Default,
+        fontFamily = AuroDsFontFamily,
         fontSize = 30.sp,
         lineHeight = 36.sp,
-        fontWeight = FontWeight.Bold
+        fontWeight = FontWeight.Bold,
+        letterSpacing = (-0.6).sp
+    ),
+    val headline: TextStyle = TextStyle(
+        fontFamily = AuroDsFontFamily,
+        fontSize = 22.sp,
+        lineHeight = 28.sp,
+        fontWeight = FontWeight.SemiBold,
+        letterSpacing = (-0.3).sp
     ),
     val title: TextStyle = TextStyle(
-        fontFamily = FontFamily.Default,
-        fontSize = 20.sp,
-        lineHeight = 26.sp,
-        fontWeight = FontWeight.SemiBold
+        fontFamily = AuroDsFontFamily,
+        fontSize = 18.sp,
+        lineHeight = 23.sp,
+        fontWeight = FontWeight.SemiBold,
+        letterSpacing = (-0.2).sp
     ),
     val body: TextStyle = TextStyle(
-        fontFamily = FontFamily.Default,
+        fontFamily = AuroDsFontFamily,
         fontSize = 15.sp,
-        lineHeight = 21.sp,
+        lineHeight = 20.sp,
         fontWeight = FontWeight.Normal
     ),
     val label: TextStyle = TextStyle(
-        fontFamily = FontFamily.Default,
-        fontSize = 13.sp,
+        fontFamily = AuroDsFontFamily,
+        fontSize = 14.sp,
         lineHeight = 18.sp,
         fontWeight = FontWeight.Medium
     ),
     val caption: TextStyle = TextStyle(
-        fontFamily = FontFamily.Default,
+        fontFamily = AuroDsFontFamily,
         fontSize = 12.sp,
         lineHeight = 16.sp,
         fontWeight = FontWeight.Normal
+    ),
+    val numeric: TextStyle = TextStyle(
+        fontFamily = AuroDsFontFamily,
+        fontSize = 12.sp,
+        lineHeight = 16.sp,
+        fontWeight = FontWeight.Medium,
+        fontFeatureSettings = "tnum"
     )
 )
 
@@ -69,14 +137,23 @@ data class AuroDsSpacing(
     val sm: Dp = 12.dp,
     val md: Dp = 16.dp,
     val lg: Dp = 24.dp,
-    val xl: Dp = 32.dp
+    val xl: Dp = 32.dp,
+    // Balanced density tokens (Opção A)
+    val screenHorizontal: Dp = 16.dp,
+    val itemGap: Dp = 12.dp,
+    val sectionGap: Dp = 20.dp,
+    val trackRowHeight: Dp = 60.dp,
+    val trackThumbSize: Dp = 44.dp,
+    val albumGridColumns: Int = 2
 )
 
 @Immutable
 data class AuroDsShapes(
-    val small: Shape = RoundedCornerShape(8.dp),
-    val medium: Shape = RoundedCornerShape(14.dp),
-    val large: Shape = RoundedCornerShape(20.dp),
+    val artwork: Shape = RectangleShape,                                      // Always square (0.dp)
+    val small: Shape = ContinuousRoundedCornerShape(10.dp, 0.6f),
+    val medium: Shape = ContinuousRoundedCornerShape(16.dp, 0.6f),
+    val large: Shape = ContinuousRoundedCornerShape(22.dp, 0.6f),
+    val control: Shape = ContinuousRoundedCornerShape(18.dp, 0.6f),
     val pill: Shape = RoundedCornerShape(50)
 )
 
