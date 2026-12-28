@@ -782,36 +782,27 @@ private fun Etapa3GlassVideoLabScreen(
         ) {
             item {
                 GlassParamSlider(
-                    label = "Pre-Blur",
-                    value = glassSpec.preBlur.value,
-                    range = 0.5f..16f,
-                    valueLabel = "${"%.1f".format(Locale.US, glassSpec.preBlur.value)}dp",
-                    onValueChange = { v -> update { it.copy(preBlur = v.dp) } }
+                    label = "Blur",
+                    value = glassSpec.blur.value,
+                    range = 2f..28f,
+                    valueLabel = "${"%.1f".format(Locale.US, glassSpec.blur.value)}dp",
+                    onValueChange = { v -> update { it.copy(blur = v.dp) } }
                 )
             }
             item {
                 GlassParamSlider(
-                    label = "Blur Miolo",
-                    value = glassSpec.coreBlur.value,
-                    range = 0f..24f,
-                    valueLabel = "${"%.1f".format(Locale.US, glassSpec.coreBlur.value)}dp",
-                    onValueChange = { v -> update { it.copy(coreBlur = v.dp) } }
-                )
-            }
-            item {
-                GlassParamSlider(
-                    label = "Largura Borda",
+                    label = "Largura Lente",
                     value = glassSpec.band.value,
-                    range = 4f..28f,
+                    range = 4f..26f,
                     valueLabel = "${"%.1f".format(Locale.US, glassSpec.band.value)}dp",
                     onValueChange = { v -> update { it.copy(band = v.dp) } }
                 )
             }
             item {
                 GlassParamSlider(
-                    label = "Dobra (Snell)",
+                    label = "Dobra Interna",
                     value = glassSpec.bend.value,
-                    range = 0f..36f,
+                    range = 0f..20f,
                     valueLabel = "${"%.1f".format(Locale.US, glassSpec.bend.value)}dp",
                     onValueChange = { v -> update { it.copy(bend = v.dp) } }
                 )
@@ -820,16 +811,16 @@ private fun Etapa3GlassVideoLabScreen(
                 GlassParamSlider(
                     label = "Cáustica (luz)",
                     value = glassSpec.causticStrength,
-                    range = 0f..1.40f,
+                    range = 0f..0.90f,
                     valueLabel = "%.2f".format(Locale.US, glassSpec.causticStrength),
                     onValueChange = { v -> update { it.copy(causticStrength = v) } }
                 )
             }
             item {
                 GlassParamSlider(
-                    label = "Rim no Preto",
+                    label = "Rim Base",
                     value = glassSpec.ambientRim,
-                    range = 0f..0.45f,
+                    range = 0f..0.35f,
                     valueLabel = "%.2f".format(Locale.US, glassSpec.ambientRim),
                     onValueChange = { v -> update { it.copy(ambientRim = v) } }
                 )
@@ -838,8 +829,8 @@ private fun Etapa3GlassVideoLabScreen(
                 GlassParamSlider(
                     label = "Espessura Rim",
                     value = glassSpec.rimWidth.value,
-                    range = 0.4f..3.0f,
-                    valueLabel = "${"%.1f".format(Locale.US, glassSpec.rimWidth.value)}dp",
+                    range = 0.3f..1.5f,
+                    valueLabel = "${"%.2f".format(Locale.US, glassSpec.rimWidth.value)}dp",
                     onValueChange = { v -> update { it.copy(rimWidth = v.dp) } }
                 )
             }
@@ -847,25 +838,25 @@ private fun Etapa3GlassVideoLabScreen(
                 GlassParamSlider(
                     label = "Fumê Neutro",
                     value = glassSpec.smokeAlpha,
-                    range = 0f..0.65f,
+                    range = 0f..0.55f,
                     valueLabel = "%.2f".format(Locale.US, glassSpec.smokeAlpha),
                     onValueChange = { v -> update { it.copy(smokeAlpha = v) } }
                 )
             }
             item {
                 GlassParamSlider(
-                    label = "Vinco Interno",
-                    value = glassSpec.creaseStrength,
-                    range = 0f..0.55f,
-                    valueLabel = "%.2f".format(Locale.US, glassSpec.creaseStrength),
-                    onValueChange = { v -> update { it.copy(creaseStrength = v) } }
+                    label = "Volume Vidro",
+                    value = glassSpec.glassLift,
+                    range = 0f..0.14f,
+                    valueLabel = "%.3f".format(Locale.US, glassSpec.glassLift),
+                    onValueChange = { v -> update { it.copy(glassLift = v) } }
                 )
             }
             item {
                 GlassParamSlider(
                     label = "Saturação",
                     value = glassSpec.saturation,
-                    range = 0.80f..1.60f,
+                    range = 0.80f..1.50f,
                     valueLabel = "%.2f".format(Locale.US, glassSpec.saturation),
                     onValueChange = { v -> update { it.copy(saturation = v) } }
                 )
@@ -874,7 +865,7 @@ private fun Etapa3GlassVideoLabScreen(
                 GlassParamSlider(
                     label = "Proteção Claro",
                     value = glassSpec.adaptiveDarken,
-                    range = 0f..0.55f,
+                    range = 0f..0.45f,
                     valueLabel = "%.2f".format(Locale.US, glassSpec.adaptiveDarken),
                     onValueChange = { v -> update { it.copy(adaptiveDarken = v) } }
                 )

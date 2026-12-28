@@ -38,58 +38,56 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import com.lucas.auro.designsystem.shape.ContinuousRoundedCornerShape
+import java.util.Locale
 import kotlin.math.roundToInt
 
 /**
- * Optical recipe matched to the reference organic crystal video (`pin_ref.mp4`):
- * - Pure neutral/smoked crystal (zero album tint, zero rainbow RGB split, zero milky wash).
- * - Backdrop-coupled caustic bevel highlight: quiet over pure black, lights up where light hits the rim.
- * - Satin-frosted 12-tap interior with crisp Snell-refracted squircle convex bezel (`n = 1.50`).
+ * Optical recipe matched strictly to the 10s reference crystal video (`pin_ref.mp4`):
+ * - Pure neutral crystal with subtle physical volume (`glassLift`) over pure OLED black.
+ * - Strictly inward (`-n`) convex lens refraction — never samples black voids outside the control.
+ * - Razor-thin (`0.65dp`) light-reactive Fresnel hairline with zero dark crease moat.
  */
 @Immutable
 data class AuroDsOrganicGlassSpec(
     val name: String,
-    val preBlur: Dp,
-    val coreBlur: Dp,
+    val blur: Dp,
     val band: Dp,
     val bend: Dp,
-    val saturation: Float,
-    val smokeAlpha: Float,
     val causticStrength: Float,
     val ambientRim: Float,
     val rimWidth: Dp,
-    val creaseStrength: Float,
+    val smokeAlpha: Float,
+    val glassLift: Float,
+    val saturation: Float,
     val adaptiveDarken: Float
 ) {
     fun toClipboardSummary(): String = buildString {
-        append("preBlur=${"%.1f".format(java.util.Locale.US, preBlur.value)}dp, ")
-        append("coreBlur=${"%.1f".format(java.util.Locale.US, coreBlur.value)}dp, ")
-        append("band=${"%.1f".format(java.util.Locale.US, band.value)}dp, ")
-        append("bend=${"%.1f".format(java.util.Locale.US, bend.value)}dp, ")
-        append("caustic=${"%.2f".format(java.util.Locale.US, causticStrength)}, ")
-        append("ambientRim=${"%.2f".format(java.util.Locale.US, ambientRim)}, ")
-        append("rimWidth=${"%.1f".format(java.util.Locale.US, rimWidth.value)}dp, ")
-        append("smoke=${"%.2f".format(java.util.Locale.US, smokeAlpha)}, ")
-        append("crease=${"%.2f".format(java.util.Locale.US, creaseStrength)}, ")
-        append("sat=${"%.2f".format(java.util.Locale.US, saturation)}, ")
-        append("darken=${"%.2f".format(java.util.Locale.US, adaptiveDarken)}")
+        append("blur=${"%.1f".format(Locale.US, blur.value)}dp, ")
+        append("band=${"%.1f".format(Locale.US, band.value)}dp, ")
+        append("bend=${"%.1f".format(Locale.US, bend.value)}dp, ")
+        append("caustic=${"%.2f".format(Locale.US, causticStrength)}, ")
+        append("ambientRim=${"%.2f".format(Locale.US, ambientRim)}, ")
+        append("rimWidth=${"%.2f".format(Locale.US, rimWidth.value)}dp, ")
+        append("smoke=${"%.2f".format(Locale.US, smokeAlpha)}, ")
+        append("glassLift=${"%.3f".format(Locale.US, glassLift)}, ")
+        append("sat=${"%.2f".format(Locale.US, saturation)}, ")
+        append("darken=${"%.2f".format(Locale.US, adaptiveDarken)}")
     }
 
     companion object {
         /** Exact optical match to the 10s organic crystal reference video. */
         val Crystal = AuroDsOrganicGlassSpec(
             name = "Cristal Orgânico",
-            preBlur = 4.5.dp,
-            coreBlur = 11.5.dp,
-            band = 13.5.dp,
-            bend = 18.dp,
-            saturation = 1.08f,
-            smokeAlpha = 0.24f,
-            causticStrength = 0.64f,
-            ambientRim = 0.14f,
-            rimWidth = 1.1.dp,
-            creaseStrength = 0.20f,
-            adaptiveDarken = 0.22f
+            blur = 14.dp,
+            band = 12.dp,
+            bend = 7.5.dp,
+            causticStrength = 0.38f,
+            ambientRim = 0.12f,
+            rimWidth = 0.65.dp,
+            smokeAlpha = 0.16f,
+            glassLift = 0.055f,
+            saturation = 1.10f,
+            adaptiveDarken = 0.14f
         )
     }
 }
@@ -124,7 +122,7 @@ fun rememberAuroBackdropState(
 
 /**
  * Records sibling content into [state] with an opaque background fill so floating
- * [AuroDsOrganicGlassBox] surfaces can frost, refract, and compute edge caustics live.
+ * [AuroDsOrganicGlassBox] surfaces can frost, refract, and compute edge Fresnel highlights live.
  *
  * Attach ONLY to the background sibling underneath the glass — never to an ancestor of the glass.
  */
@@ -153,13 +151,12 @@ uniform float  uPad;
 uniform float  uRadius;
 uniform float  uBand;
 uniform float  uBend;
-uniform float  uCoreBlur;
-uniform float  uSaturation;
-uniform float  uSmokeAlpha;
 uniform float  uCaustic;
 uniform float  uAmbientRim;
 uniform float  uRimWidth;
-uniform float  uCrease;
+uniform float  uSmokeAlpha;
+uniform float  uGlassLift;
+uniform float  uSaturation;
 uniform float  uAdaptiveDarken;
 
 float sdSquircleBox(float2 p, float2 h, float r) {
@@ -169,20 +166,6 @@ float sdSquircleBox(float2 p, float2 h, float r) {
         ? pow(pow(max(pos.x, 0.00001), 3.2) + pow(max(pos.y, 0.00001), 3.2), 0.3125)
         : 0.0;
     return min(max(q.x, q.y), 0.0) + lp - r;
-}
-
-float3 sampleFrostedCore(float2 center, float radius) {
-    float3 acc = float3(0.0);
-    // 12-tap dual-ring Vogel / golden-angle kernel (constant loop bound for AGSL)
-    for (int i = 0; i < 12; i++) {
-        float fi = float(i);
-        float angle = fi * 2.39996323;
-        float frac = (fi + 0.5) / 12.0;
-        float r = radius * sqrt(frac);
-        float2 offset = float2(cos(angle), sin(angle)) * r;
-        acc += uContent.eval(center + offset).rgb;
-    }
-    return acc / 12.0;
 }
 
 half4 main(float2 coord) {
@@ -197,71 +180,36 @@ half4 main(float2 coord) {
         sdSquircleBox(p + float2(0.0, 1.0), h, r) - sdSquircleBox(p - float2(0.0, 1.0), h, r));
     n /= max(length(n), 0.0001);
 
+    // Strictly inward (-n) convex lens refraction — never pulls black void from outside the control
     float safeBand = max(uBand, 1.0);
-    float band = min(safeBand, min(uSize.x, uSize.y) * 0.42);
+    float band = min(safeBand, min(uSize.x, uSize.y) * 0.45);
+    float t = clamp(1.0 + d / band, 0.0, 1.0);
+    float bendCurve = pow(max(t, 0.00001), 2.2);
+    float2 sampleCoord = coord - n * (bendCurve * uBend * (band / safeBand));
 
-    // True Snell convex squircle dome refraction (n = 1.50), pure neutral crystal (zero RGB split)
-    float u = clamp(-d / band, 0.0, 1.0);
-    float inv = 1.0 - u;
-    float inv2 = inv * inv;
-    float inv3 = inv2 * inv;
-    float inv4 = inv2 * inv2;
-    float dome = pow(max(1.0 - inv4, 0.0001), 0.25);
-    float slope = inv3 / max(dome * dome * dome, 0.08);
-    float theta1 = atan(min(slope * 1.35, 8.0));
-    float theta2 = asin(clamp(sin(theta1) / 1.50, -0.999, 0.999));
-    float refractMag = dome * tan(theta1 - theta2);
-    float2 refractCoord = coord + n * (refractMag * uBend * (band / safeBand));
+    float3 col = uContent.eval(sampleCoord).rgb;
 
-    // Silky satin-frosted core inside, crisp refractive bezel along the curved edge
-    float coreFactor = smoothstep(0.0, band * 1.15, -d);
-    float blurRadius = uCoreBlur * coreFactor;
-    float3 crispEdge = uContent.eval(refractCoord).rgb;
-    float3 frostedCore = (blurRadius > 0.35)
-        ? sampleFrostedCore(refractCoord, blurRadius)
-        : crispEdge;
-    float3 col = mix(crispEdge, frostedCore, coreFactor);
-
-    // Gentle natural saturation fidelity (never neon, zero chromatic fringe)
+    // Natural vibrancy + subtle physical crystal volume (stealth over black, luminous over light)
     float luma = dot(col, float3(0.2126, 0.7152, 0.0722));
     col = mix(float3(luma), col, uSaturation);
+    col = col * (1.0 - uSmokeAlpha) + float3(uGlassLift);
+    float postLuma = dot(col, float3(0.2126, 0.7152, 0.0722));
+    col *= 1.0 - uAdaptiveDarken * smoothstep(0.68, 0.96, postLuma);
 
-    // Probe backdrop luminance just outside the bezel to drive real light-reactive edge caustics
-    float3 edgeA = uContent.eval(coord + n * (band * 0.42)).rgb;
-    float3 edgeB = uContent.eval(coord + n * (band * 0.90)).rgb;
-    float3 edgeCol = mix(edgeA, edgeB, 0.45);
-    float edgeLuma = dot(edgeCol, float3(0.2126, 0.7152, 0.0722));
-    float lightCatch = smoothstep(0.06, 0.86, edgeLuma);
-
-    // Internal total-reflection dark crease just inside the bright bevel (3D thickness cue)
-    float creaseSigma = max(band * 0.22, 1.0);
-    float creaseDist = (-d - band * 0.26) / creaseSigma;
-    float crease = exp(-(creaseDist * creaseDist));
-    col *= 1.0 - crease * uCrease * (0.45 + 0.55 * smoothstep(0.12, 0.85, edgeLuma));
-
-    // Subtle vertical 3D thickness shading + top diffuse catch
+    // Razor-thin light-reactive Fresnel hairline + whisper-soft top bevel catch (zero dark moat)
     float topGrazing = clamp(-n.y * 0.5 + 0.5, 0.0, 1.0);
-    float bottomBounce = clamp(n.y * 0.5 + 0.5, 0.0, 1.0);
-    float bottomDepth = smoothstep(-0.2, 0.9, p.y / max(h.y, 1.0)) * (1.0 - smoothstep(0.0, band * 1.4, -d));
-    col *= 1.0 - 0.16 * bottomDepth;
-    float topCatch = (1.0 - smoothstep(0.0, band * 0.95, -d)) * pow(max(topGrazing, 0.0001), 2.0);
-    col += float3(1.0) * (topCatch * (0.04 + 0.06 * edgeLuma));
+    float3 edgeSample = uContent.eval(coord - n * max(uRimWidth * 1.5, 1.5)).rgb;
+    float edgeLuma = dot(edgeSample, float3(0.2126, 0.7152, 0.0722));
+    float lightCatch = smoothstep(0.10, 0.85, edgeLuma);
 
-    // Deep obsidian smoke + gentle highlight protection when pure white glides behind white labels
-    col = mix(col, float3(0.025, 0.025, 0.030), uSmokeAlpha);
-    float smokedLuma = dot(col, float3(0.2126, 0.7152, 0.0722));
-    col *= 1.0 - uAdaptiveDarken * smoothstep(0.64, 0.92, smokedLuma);
+    float topSheen = (1.0 - smoothstep(0.0, band * 0.42, -d)) * pow(max(topGrazing, 0.0001), 2.4);
+    col += float3(1.0) * (topSheen * (0.032 + 0.045 * lightCatch));
 
-    // Backdrop-coupled caustic bezel highlight + whisper-quiet ambient bevel over pure black
-    float causticBand = smoothstep(-band * 0.46, -0.5, d);
-    float outerLip = smoothstep(-max(uRimWidth, 0.5) * 1.8, -max(uRimWidth, 0.5) * 0.15, d);
-    float ambientBevel = uAmbientRim * (0.18 + 0.82 * pow(max(topGrazing, 0.0001), 2.2))
-                       + uAmbientRim * 0.28 * pow(max(bottomBounce, 0.0001), 2.5);
-    float causticRim = lightCatch * uCaustic;
-
-    float3 rimColor = mix(float3(1.0), clamp(edgeCol * 1.35 + float3(0.18), 0.0, 1.0), 0.35);
-    col += rimColor * (causticBand * lightCatch * uCaustic * 0.22);
-    col = mix(col, rimColor, clamp(outerLip * (ambientBevel + causticRim * 0.88), 0.0, 0.95));
+    float rimW = max(uRimWidth, 0.5);
+    float rimMask = smoothstep(-rimW, -0.1, d);
+    float ambient = uAmbientRim * (0.28 + 0.72 * pow(max(topGrazing, 0.0001), 1.6));
+    float rimIntensity = ambient + uCaustic * lightCatch;
+    col = mix(col, float3(1.0), clamp(rimMask * rimIntensity, 0.0, 0.65));
 
     float a = clamp(0.5 - d, 0.0, 1.0);
     return half4(half3(clamp(col, float3(0.0), float3(1.0))) * half(a), half(a));
@@ -271,9 +219,9 @@ half4 main(float2 coord) {
 /**
  * Reusable organic crystal glass container clipped to a continuous G2 squircle ([ContinuousRoundedCornerShape]).
  *
- * - Android 13+ (API 33+): exact AGSL Snell refraction (`n = 1.50`), 12-tap satin core blur,
- *   backdrop-coupled caustic bevel highlight, internal thickness crease, and zero RGB split.
- * - Android 12 (API 31–32): real live [RenderEffect.createBlurEffect] + obsidian smoke + whisper top bevel.
+ * - Android 13+ (API 33+): single silky hardware Gaussian blur + strictly inward (`-n`) AGSL
+ *   convex lens refraction + razor-thin light-reactive Fresnel hairline (zero dark moat).
+ * - Android 12 (API 31–32): real live [RenderEffect.createBlurEffect] + subtle volume + thin hairline.
  * - Android 8–11 (API 26–30): dark obsidian translucent plate fallback with soft top sheen.
  */
 @Composable
@@ -333,13 +281,9 @@ private fun OrganicGlassApi33(
     var measuredSize by remember { mutableStateOf(IntSize.Zero) }
     val shader = remember { RuntimeShader(AURO_CRYSTAL_GLASS_AGSL) }
 
-    val preBlurPx = with(density) { spec.preBlur.toPx() }.coerceAtLeast(0.5f)
-    val coreBlurPx = with(density) { spec.coreBlur.toPx() }.coerceAtLeast(0f)
-    val bendPx = with(density) { spec.bend.toPx() }
-    val maxPadPx = with(density) { 96.dp.toPx().roundToInt() }
-    val pad = (bendPx * 1.35f + coreBlurPx * 1.25f + preBlurPx * 2.0f)
-        .roundToInt()
-        .coerceIn(2, maxPadPx)
+    val blurPx = with(density) { spec.blur.toPx() }.coerceAtLeast(0.5f)
+    val maxPadPx = with(density) { 80.dp.toPx().roundToInt() }
+    val pad = (blurPx * 2.2f).roundToInt().coerceIn(2, maxPadPx)
 
     val effect = remember(measuredSize, spec, cornerRadius, density) {
         if (measuredSize == IntSize.Zero) {
@@ -352,18 +296,17 @@ private fun OrganicGlassApi33(
                 shader.setFloatUniform("uPad", pad.toFloat())
                 shader.setFloatUniform("uRadius", safeRadiusPx)
                 shader.setFloatUniform("uBand", spec.band.toPx())
-                shader.setFloatUniform("uBend", bendPx)
-                shader.setFloatUniform("uCoreBlur", coreBlurPx)
-                shader.setFloatUniform("uSaturation", spec.saturation)
-                shader.setFloatUniform("uSmokeAlpha", spec.smokeAlpha)
+                shader.setFloatUniform("uBend", spec.bend.toPx())
                 shader.setFloatUniform("uCaustic", spec.causticStrength)
                 shader.setFloatUniform("uAmbientRim", spec.ambientRim)
                 shader.setFloatUniform("uRimWidth", spec.rimWidth.toPx())
-                shader.setFloatUniform("uCrease", spec.creaseStrength)
+                shader.setFloatUniform("uSmokeAlpha", spec.smokeAlpha)
+                shader.setFloatUniform("uGlassLift", spec.glassLift)
+                shader.setFloatUniform("uSaturation", spec.saturation)
                 shader.setFloatUniform("uAdaptiveDarken", spec.adaptiveDarken)
                 RenderEffect.createChainEffect(
                     RenderEffect.createRuntimeShaderEffect(shader, "uContent"),
-                    RenderEffect.createBlurEffect(preBlurPx, preBlurPx, Shader.TileMode.CLAMP)
+                    RenderEffect.createBlurEffect(blurPx, blurPx, Shader.TileMode.CLAMP)
                 ).asComposeRenderEffect()
             }
         }
@@ -421,7 +364,7 @@ private fun OrganicGlassApi31(
 ) {
     val originHolder = remember { OriginHolder() }
     val density = LocalDensity.current
-    val blurPx = with(density) { (spec.preBlur + spec.coreBlur).toPx() }.coerceAtLeast(0.5f)
+    val blurPx = with(density) { spec.blur.toPx() }.coerceAtLeast(0.5f)
     val blurEffect = remember(blurPx) {
         RenderEffect.createBlurEffect(blurPx, blurPx, Shader.TileMode.CLAMP).asComposeRenderEffect()
     }
@@ -452,29 +395,30 @@ private fun OrganicGlassApi31(
                 }
         )
 
-        // Obsidian smoked veil + whisper-quiet top-bezel sheen & hairline matching quiet crystal frame
+        // Subtle obsidian volume + whisper top catch + razor-thin hairline matching API 33+
         Box(
             modifier = Modifier
                 .matchParentSize()
                 .drawWithCache {
-                    val smokeColor = Color(0xFF070709).copy(alpha = (spec.smokeAlpha + 0.10f).coerceAtMost(0.58f))
+                    val smokeColor = Color.Black.copy(alpha = spec.smokeAlpha.coerceIn(0f, 0.6f))
+                    val liftColor = Color.White.copy(alpha = spec.glassLift.coerceIn(0f, 0.16f))
                     val topSheen = Brush.verticalGradient(
-                        0.00f to Color.White.copy(alpha = 0.08f),
-                        0.28f to Color.White.copy(alpha = 0.015f),
+                        0.00f to Color.White.copy(alpha = 0.055f),
+                        0.26f to Color.White.copy(alpha = 0.01f),
                         1.00f to Color.Transparent
                     )
-                    val rimAlpha = (spec.ambientRim * 1.3f).coerceAtMost(0.42f)
-                    val rimWidthPx = spec.rimWidth.toPx().coerceAtLeast(0.75.dp.toPx())
+                    val rimAlpha = spec.ambientRim.coerceIn(0f, 0.35f)
+                    val rimWidthPx = spec.rimWidth.toPx().coerceAtLeast(0.5.dp.toPx())
                     val outline = shape.createOutline(size, layoutDirection, this)
                     val rimBrush = Brush.verticalGradient(
                         0.00f to Color.White.copy(alpha = rimAlpha),
                         0.45f to Color.White.copy(alpha = rimAlpha * 0.25f),
-                        0.80f to Color.White.copy(alpha = rimAlpha * 0.18f),
-                        1.00f to Color.White.copy(alpha = rimAlpha * 0.48f)
+                        1.00f to Color.White.copy(alpha = rimAlpha * 0.35f)
                     )
 
                     onDrawBehind {
                         drawRect(smokeColor)
+                        drawRect(liftColor)
                         drawRect(topSheen)
                         drawOutline(
                             outline = outline,
@@ -499,10 +443,10 @@ private fun OrganicGlassLegacy(
         modifier = modifier
             .clip(shape)
             .drawWithCache {
-                val plate = Color(0xDE0C0C10)
+                val plate = Color(0xDE101013)
                 val sheen = Brush.verticalGradient(
-                    0.00f to Color.White.copy(alpha = 0.07f),
-                    0.35f to Color.Transparent
+                    0.00f to Color.White.copy(alpha = 0.06f),
+                    0.32f to Color.Transparent
                 )
                 onDrawBehind {
                     drawRect(plate)
