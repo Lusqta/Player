@@ -9,6 +9,8 @@
 .cxx
 /app/build
 /app/.cxx
+/designsystem/build
+/designsystem-catalog/build
 /rea
 *.log
 core_dump.txt
