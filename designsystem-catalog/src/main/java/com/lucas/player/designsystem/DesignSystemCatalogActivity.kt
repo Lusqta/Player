@@ -531,7 +531,7 @@ private fun Etapa3GlassVideoLabScreen(
     val active = albums[selectedIndex]
     val clipboardManager = LocalClipboardManager.current
     var mode by remember { mutableIntStateOf(initialMode.coerceIn(0, 2)) } // 0 = P&B, 1 = Capas, 2 = Claro
-    var previewTarget by remember { mutableIntStateOf(initialTarget.coerceIn(0, 1)) } // 0 = +○□, 1 = Mini
+    var previewTarget by remember { mutableIntStateOf(initialTarget.coerceIn(0, 2)) } // 0 = +○□, 1 = Mini, 2 = Auto
     var tunerSection by remember { mutableIntStateOf(initialTunerSection.coerceIn(0, 1)) } // 0 = Vidro, 1 = Sombra
     var isLoopRunning by remember { mutableStateOf(animateLab) }
     var copiedFeedback by remember { mutableStateOf(false) }
@@ -728,6 +728,7 @@ private fun Etapa3GlassVideoLabScreen(
                 Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                     LabModePill(label = "+○□", selected = previewTarget == 0, onClick = { previewTarget = 0 })
                     LabModePill(label = "Mini", selected = previewTarget == 1, onClick = { previewTarget = 1 })
+                    LabModePill(label = "Auto", selected = previewTarget == 2, onClick = { previewTarget = 2 })
                     LabModePill(
                         label = if (isLoopRunning) "❚❚" else "▶",
                         selected = !isLoopRunning,
@@ -741,42 +742,126 @@ private fun Etapa3GlassVideoLabScreen(
                 contentAlignment = Alignment.Center,
                 modifier = Modifier
                     .align(Alignment.Center)
-                    .padding(top = 34.dp)
+                    .padding(top = 38.dp)
                     .fillMaxWidth()
             ) {
-                if (previewTarget == 0) {
-                    AuroDsOrganicGlassBox(
-                        backdropState = backdropState,
-                        cornerRadius = 38.dp,
-                        spec = glassSpec,
-                        reducedTransparency = reducedTransparency,
-                        modifier = Modifier
-                            .width(236.dp)
-                            .height(76.dp)
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(26.dp),
-                            modifier = Modifier.align(Alignment.Center)
+                when (previewTarget) {
+                    0 -> {
+                        AuroDsOrganicGlassBox(
+                            backdropState = backdropState,
+                            cornerRadius = 38.dp,
+                            spec = glassSpec,
+                            reducedTransparency = reducedTransparency,
+                            modifier = Modifier
+                                .width(236.dp)
+                                .height(76.dp)
                         ) {
-                            RefCapsuleIcons()
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(26.dp),
+                                modifier = Modifier.align(Alignment.Center)
+                            ) {
+                                RefCapsuleIcons()
+                            }
                         }
                     }
-                } else {
-                    AuroDsMiniPlayer(
-                        title = active.title,
-                        artist = active.artist,
-                        isPlaying = isPlaying,
-                        backdropState = backdropState,
-                        glassSpec = glassSpec,
-                        shadowSpec = shadowSpec,
-                        reducedTransparency = reducedTransparency,
-                        horizontalMargin = 16.dp,
-                        onClick = onOpenPlayer,
-                        onPlayPause = onTogglePlay,
-                        onNext = onNext
-                    ) {
-                        FullBleedAlbumArtwork(album = active)
+                    1 -> {
+                        AuroDsMiniPlayer(
+                            title = active.title,
+                            artist = active.artist,
+                            isPlaying = isPlaying,
+                            backdropState = backdropState,
+                            glassSpec = glassSpec,
+                            shadowSpec = shadowSpec,
+                            reducedTransparency = reducedTransparency,
+                            horizontalMargin = 16.dp,
+                            onClick = onOpenPlayer,
+                            onPlayPause = onTogglePlay,
+                            onNext = onNext
+                        ) {
+                            FullBleedAlbumArtwork(album = active)
+                        }
+                    }
+                    else -> {
+                        val autoSpec = remember(glassSpec) { glassSpec.withAutoProtect() }
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(12.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Column(
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(5.dp),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .clip(AuroDs.shapes.pill)
+                                        .background(Color.Black.copy(alpha = 0.65f))
+                                        .padding(horizontal = 10.dp, vertical = 3.dp)
+                                ) {
+                                    Text(
+                                        text = "Seu preset (darken ${"%.2f".format(Locale.US, glassSpec.adaptiveDarken)})",
+                                        style = AuroDs.typography.caption.copy(fontWeight = FontWeight.Medium),
+                                        color = Color.White
+                                    )
+                                }
+                                AuroDsMiniPlayer(
+                                    title = active.title,
+                                    artist = active.artist,
+                                    isPlaying = isPlaying,
+                                    backdropState = backdropState,
+                                    glassSpec = glassSpec,
+                                    shadowSpec = shadowSpec,
+                                    reducedTransparency = reducedTransparency,
+                                    horizontalMargin = 16.dp,
+                                    onClick = onOpenPlayer,
+                                    onPlayPause = onTogglePlay,
+                                    onNext = onNext
+                                ) {
+                                    FullBleedAlbumArtwork(album = active)
+                                }
+                            }
+
+                            Column(
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(5.dp),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .clip(AuroDs.shapes.pill)
+                                        .background(Color.Black.copy(alpha = 0.72f))
+                                        .border(1.dp, AuroDs.albumAccent.vibrant, AuroDs.shapes.pill)
+                                        .clickable {
+                                            copiedFeedback = false
+                                            onGlassSpecChange(autoSpec)
+                                        }
+                                        .padding(horizontal = 10.dp, vertical = 3.dp)
+                                ) {
+                                    Text(
+                                        text = "Proteção automática (só no claro) · tocar p/ aplicar",
+                                        style = AuroDs.typography.caption.copy(fontWeight = FontWeight.Medium),
+                                        color = Color.White
+                                    )
+                                }
+                                AuroDsMiniPlayer(
+                                    title = active.title,
+                                    artist = active.artist,
+                                    isPlaying = isPlaying,
+                                    backdropState = backdropState,
+                                    glassSpec = autoSpec,
+                                    shadowSpec = shadowSpec,
+                                    reducedTransparency = reducedTransparency,
+                                    horizontalMargin = 16.dp,
+                                    onClick = onOpenPlayer,
+                                    onPlayPause = onTogglePlay,
+                                    onNext = onNext
+                                ) {
+                                    FullBleedAlbumArtwork(album = active)
+                                }
+                            }
+                        }
                     }
                 }
             }
@@ -993,9 +1078,18 @@ private fun Etapa3GlassVideoLabScreen(
                     GlassParamSlider(
                         label = "Proteção Claro",
                         value = glassSpec.adaptiveDarken,
-                        range = 0f..0.45f,
+                        range = 0f..0.75f,
                         valueLabel = "%.2f".format(Locale.US, glassSpec.adaptiveDarken),
                         onValueChange = { v -> updateGlass { it.copy(adaptiveDarken = v) } }
+                    )
+                }
+                item {
+                    GlassParamSlider(
+                        label = "Limiar Claro",
+                        value = glassSpec.adaptiveStartLuma,
+                        range = 0.25f..0.85f,
+                        valueLabel = "%.2f".format(Locale.US, glassSpec.adaptiveStartLuma),
+                        onValueChange = { v -> updateGlass { it.copy(adaptiveStartLuma = v) } }
                     )
                 }
             } else {
@@ -1179,7 +1273,7 @@ private fun LabModePill(
                 shape = AuroDs.shapes.pill
             )
             .clickable(onClick = onClick)
-            .padding(horizontal = 10.dp, vertical = 6.dp)
+            .padding(horizontal = 8.dp, vertical = 6.dp)
     ) {
         Text(
             text = label,

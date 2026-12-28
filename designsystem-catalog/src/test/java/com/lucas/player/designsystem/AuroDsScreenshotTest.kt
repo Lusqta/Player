@@ -70,4 +70,36 @@ class AuroDsScreenshotTest {
         composeRule.waitForIdle()
         composeRule.onRoot().captureRoboImage("build/outputs/roborazzi/ds_crystal_miniplayer_bright_stress.png")
     }
+
+    @Test
+    fun ds_crystal_auto_compare_bright() {
+        composeRule.setContent {
+            CatalogRoot(
+                initialTab = 3,
+                initialAlbumIndex = 0,
+                animateBackdrop = false,
+                initialLabMode = 2,
+                initialLabTarget = 2,
+                initialTunerSection = 0
+            )
+        }
+        composeRule.waitForIdle()
+        composeRule.onRoot().captureRoboImage("build/outputs/roborazzi/ds_crystal_auto_compare_bright.png")
+    }
+
+    @Test
+    fun ds_crystal_auto_compare_dark() {
+        composeRule.setContent {
+            CatalogRoot(
+                initialTab = 3,
+                initialAlbumIndex = 0,
+                animateBackdrop = false,
+                initialLabMode = 0,
+                initialLabTarget = 2,
+                initialTunerSection = 0
+            )
+        }
+        composeRule.waitForIdle()
+        composeRule.onRoot().captureRoboImage("build/outputs/roborazzi/ds_crystal_auto_compare_dark.png")
+    }
 }

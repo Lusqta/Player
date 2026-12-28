@@ -19,6 +19,7 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asComposeRenderEffect
@@ -59,8 +60,15 @@ data class AuroDsOrganicGlassSpec(
     val smokeAlpha: Float,
     val glassLift: Float,
     val saturation: Float,
-    val adaptiveDarken: Float
+    val adaptiveDarken: Float,
+    val adaptiveStartLuma: Float = 0.68f
 ) {
+    fun withAutoProtect(): AuroDsOrganicGlassSpec = copy(
+        name = "Cristal · Proteção Auto",
+        adaptiveDarken = 0.56f,
+        adaptiveStartLuma = 0.42f
+    )
+
     fun toClipboardSummary(): String = buildString {
         append("blur=${"%.1f".format(Locale.US, blur.value)}dp, ")
         append("band=${"%.1f".format(Locale.US, band.value)}dp, ")
@@ -71,7 +79,8 @@ data class AuroDsOrganicGlassSpec(
         append("smoke=${"%.2f".format(Locale.US, smokeAlpha)}, ")
         append("glassLift=${"%.3f".format(Locale.US, glassLift)}, ")
         append("sat=${"%.2f".format(Locale.US, saturation)}, ")
-        append("darken=${"%.2f".format(Locale.US, adaptiveDarken)}")
+        append("darken=${"%.2f".format(Locale.US, adaptiveDarken)}, ")
+        append("lumaStart=${"%.2f".format(Locale.US, adaptiveStartLuma)}")
     }
 
     companion object {
@@ -89,6 +98,9 @@ data class AuroDsOrganicGlassSpec(
             saturation = 0.80f,
             adaptiveDarken = 0.21f
         )
+
+        /** Same calibrated crystal look on dark scenes with automatic bright-cover protection. */
+        val CrystalAuto = Crystal.withAutoProtect()
     }
 }
 
@@ -158,6 +170,7 @@ uniform float  uSmokeAlpha;
 uniform float  uGlassLift;
 uniform float  uSaturation;
 uniform float  uAdaptiveDarken;
+uniform float  uAdaptiveStart;
 
 float sdSquircleBox(float2 p, float2 h, float r) {
     float2 q = abs(p) - h + float2(r);
@@ -194,7 +207,7 @@ half4 main(float2 coord) {
     col = mix(float3(luma), col, uSaturation);
     col = col * (1.0 - uSmokeAlpha) + float3(uGlassLift);
     float postLuma = dot(col, float3(0.2126, 0.7152, 0.0722));
-    col *= 1.0 - uAdaptiveDarken * smoothstep(0.68, 0.96, postLuma);
+    col *= 1.0 - uAdaptiveDarken * smoothstep(uAdaptiveStart, 0.96, postLuma);
 
     // Razor-thin light-reactive Fresnel hairline + whisper-soft top bevel catch (zero dark moat)
     float topGrazing = clamp(-n.y * 0.5 + 0.5, 0.0, 1.0);
@@ -348,6 +361,7 @@ private fun OrganicGlassApi33(
                 shader.setFloatUniform("uGlassLift", spec.glassLift)
                 shader.setFloatUniform("uSaturation", spec.saturation)
                 shader.setFloatUniform("uAdaptiveDarken", spec.adaptiveDarken)
+                shader.setFloatUniform("uAdaptiveStart", spec.adaptiveStartLuma.coerceIn(0.15f, 0.90f))
                 RenderEffect.createChainEffect(
                     RenderEffect.createRuntimeShaderEffect(shader, "uContent"),
                     RenderEffect.createBlurEffect(blurPx, blurPx, Shader.TileMode.CLAMP)
@@ -446,6 +460,9 @@ private fun OrganicGlassApi31(
                 .drawWithCache {
                     val smokeColor = Color.Black.copy(alpha = spec.smokeAlpha.coerceIn(0f, 0.6f))
                     val liftColor = Color.White.copy(alpha = spec.glassLift.coerceIn(0f, 0.16f))
+                    val highlightCap = ((1f - spec.smokeAlpha + spec.glassLift) * (1f - spec.adaptiveDarken))
+                        .coerceIn(0.22f, 1f)
+                    val capColor = Color(highlightCap, highlightCap, highlightCap, 1f)
                     val topSheen = Brush.verticalGradient(
                         0.00f to Color.White.copy(alpha = 0.055f),
                         0.26f to Color.White.copy(alpha = 0.01f),
@@ -463,6 +480,9 @@ private fun OrganicGlassApi31(
                     onDrawBehind {
                         drawRect(smokeColor)
                         drawRect(liftColor)
+                        if (spec.adaptiveDarken > 0.01f) {
+                            drawRect(color = capColor, blendMode = BlendMode.Darken)
+                        }
                         drawRect(topSheen)
                         drawOutline(
                             outline = outline,
