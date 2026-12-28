@@ -75,19 +75,19 @@ data class AuroDsOrganicGlassSpec(
     }
 
     companion object {
-        /** Exact optical match to the 10s organic crystal reference video. */
+        /** User-calibrated organic crystal preset (sat=0.80 editorial neutral). */
         val Crystal = AuroDsOrganicGlassSpec(
             name = "Cristal Orgânico",
-            blur = 14.dp,
-            band = 12.dp,
-            bend = 7.5.dp,
-            causticStrength = 0.38f,
-            ambientRim = 0.12f,
-            rimWidth = 0.65.dp,
-            smokeAlpha = 0.16f,
-            glassLift = 0.055f,
-            saturation = 1.10f,
-            adaptiveDarken = 0.14f
+            blur = 5.0.dp,
+            band = 16.4.dp,
+            bend = 17.0.dp,
+            causticStrength = 0.25f,
+            ambientRim = 0.13f,
+            rimWidth = 1.10.dp,
+            smokeAlpha = 0.10f,
+            glassLift = 0.062f,
+            saturation = 0.80f,
+            adaptiveDarken = 0.21f
         )
     }
 }
@@ -219,6 +219,7 @@ half4 main(float2 coord) {
 /**
  * Reusable organic crystal glass container clipped to a continuous G2 squircle ([ContinuousRoundedCornerShape]).
  *
+ * - Reduced transparency: opaque dark neutral surface with directional hairline rim (zero blur/refraction).
  * - Android 13+ (API 33+): single silky hardware Gaussian blur + strictly inward (`-n`) AGSL
  *   convex lens refraction + razor-thin light-reactive Fresnel hairline (zero dark moat).
  * - Android 12 (API 31–32): real live [RenderEffect.createBlurEffect] + subtle volume + thin hairline.
@@ -229,6 +230,7 @@ fun AuroDsOrganicGlassBox(
     backdropState: AuroDsBackdropState,
     cornerRadius: Dp,
     spec: AuroDsOrganicGlassSpec = AuroDsOrganicGlassSpec.Crystal,
+    reducedTransparency: Boolean = false,
     modifier: Modifier = Modifier,
     content: @Composable BoxScope.() -> Unit
 ) {
@@ -237,6 +239,14 @@ fun AuroDsOrganicGlassBox(
     }
 
     when {
+        reducedTransparency -> {
+            OrganicGlassSolid(
+                shape = shape,
+                spec = spec,
+                modifier = modifier,
+                content = content
+            )
+        }
         Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU -> {
             OrganicGlassApi33(
                 backdropState = backdropState,
@@ -263,6 +273,40 @@ fun AuroDsOrganicGlassBox(
                 content = content
             )
         }
+    }
+}
+
+@Composable
+private fun OrganicGlassSolid(
+    shape: ContinuousRoundedCornerShape,
+    spec: AuroDsOrganicGlassSpec,
+    modifier: Modifier,
+    content: @Composable BoxScope.() -> Unit
+) {
+    Box(
+        modifier = modifier
+            .clip(shape)
+            .drawWithCache {
+                val solidPlate = Color(0xFF141418)
+                val rimAlpha = spec.ambientRim.coerceIn(0.08f, 0.35f)
+                val rimWidthPx = spec.rimWidth.toPx().coerceAtLeast(0.5.dp.toPx())
+                val outline = shape.createOutline(size, layoutDirection, this)
+                val rimBrush = Brush.verticalGradient(
+                    0.00f to Color.White.copy(alpha = rimAlpha * 1.25f),
+                    0.45f to Color.White.copy(alpha = rimAlpha * 0.35f),
+                    1.00f to Color.White.copy(alpha = rimAlpha * 0.45f)
+                )
+                onDrawBehind {
+                    drawRect(solidPlate)
+                    drawOutline(
+                        outline = outline,
+                        brush = rimBrush,
+                        style = Stroke(width = rimWidthPx)
+                    )
+                }
+            }
+    ) {
+        content()
     }
 }
 

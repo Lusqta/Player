@@ -70,6 +70,7 @@ import kotlinx.coroutines.delay
 import java.util.Locale
 import com.lucas.auro.designsystem.components.AuroDsAlbumGridTile
 import com.lucas.auro.designsystem.components.AuroDsTrackRow
+import com.lucas.auro.designsystem.glass.AuroDsGlassShadowSpec
 import com.lucas.auro.designsystem.glass.AuroDsOrganicGlassBox
 import com.lucas.auro.designsystem.glass.AuroDsOrganicGlassSpec
 import com.lucas.auro.designsystem.glass.auroBackdropSource
@@ -173,7 +174,10 @@ internal val SAMPLE_ALBUMS = listOf(
 internal fun CatalogRoot(
     initialTab: Int = 0,
     initialAlbumIndex: Int = 0,
-    animateBackdrop: Boolean = true
+    animateBackdrop: Boolean = true,
+    initialLabMode: Int = 0,
+    initialLabTarget: Int = 0,
+    initialTunerSection: Int = 0
 ) {
     var selectedTab by remember { mutableIntStateOf(initialTab.coerceIn(0, CatalogTab.entries.lastIndex)) }
     var selectedAlbum by remember { mutableIntStateOf(initialAlbumIndex.coerceIn(0, SAMPLE_ALBUMS.lastIndex)) }
@@ -181,6 +185,8 @@ internal fun CatalogRoot(
     var isFavorite by remember { mutableStateOf(false) }
     var progress by remember { mutableFloatStateOf(0.045f) }
     var tunedGlassSpec by remember { mutableStateOf(AuroDsOrganicGlassSpec.Crystal) }
+    var tunedShadowSpec by remember { mutableStateOf(AuroDsGlassShadowSpec.Default) }
+    var reducedTransparency by remember { mutableStateOf(false) }
 
     val currentAlbum = SAMPLE_ALBUMS[selectedAlbum]
 
@@ -228,6 +234,8 @@ internal fun CatalogRoot(
                             selectedIndex = selectedAlbum,
                             isPlaying = isPlaying,
                             glassSpec = tunedGlassSpec,
+                            shadowSpec = tunedShadowSpec,
+                            reducedTransparency = reducedTransparency,
                             onSelectAlbum = { selectedAlbum = it },
                             onTogglePlay = { isPlaying = !isPlaying },
                             onNext = { selectedAlbum = (selectedAlbum + 1) % SAMPLE_ALBUMS.size },
@@ -243,8 +251,15 @@ internal fun CatalogRoot(
                             selectedIndex = selectedAlbum,
                             isPlaying = isPlaying,
                             glassSpec = tunedGlassSpec,
+                            shadowSpec = tunedShadowSpec,
+                            reducedTransparency = reducedTransparency,
                             onGlassSpecChange = { tunedGlassSpec = it },
+                            onShadowSpecChange = { tunedShadowSpec = it },
+                            onReducedTransparencyChange = { reducedTransparency = it },
                             animateLab = animateBackdrop,
+                            initialMode = initialLabMode,
+                            initialTarget = initialLabTarget,
+                            initialTunerSection = initialTunerSection,
                             onTogglePlay = { isPlaying = !isPlaying },
                             onNext = { selectedAlbum = (selectedAlbum + 1) % SAMPLE_ALBUMS.size },
                             onOpenPlayer = { selectedTab = CatalogTab.PLAYER.ordinal }
@@ -296,6 +311,8 @@ private fun Etapa2HomeBalancedScreen(
     selectedIndex: Int,
     isPlaying: Boolean,
     glassSpec: AuroDsOrganicGlassSpec,
+    shadowSpec: AuroDsGlassShadowSpec,
+    reducedTransparency: Boolean,
     onSelectAlbum: (Int) -> Unit,
     onTogglePlay: () -> Unit,
     onNext: () -> Unit,
@@ -472,6 +489,8 @@ private fun Etapa2HomeBalancedScreen(
             isPlaying = isPlaying,
             backdropState = backdropState,
             glassSpec = glassSpec,
+            shadowSpec = shadowSpec,
+            reducedTransparency = reducedTransparency,
             horizontalMargin = spacing.itemGap,
             onClick = onOpenPlayer,
             onPlayPause = onTogglePlay,
@@ -496,16 +515,24 @@ private fun Etapa3GlassVideoLabScreen(
     selectedIndex: Int,
     isPlaying: Boolean,
     glassSpec: AuroDsOrganicGlassSpec,
+    shadowSpec: AuroDsGlassShadowSpec,
+    reducedTransparency: Boolean,
     onGlassSpecChange: (AuroDsOrganicGlassSpec) -> Unit,
+    onShadowSpecChange: (AuroDsGlassShadowSpec) -> Unit,
+    onReducedTransparencyChange: (Boolean) -> Unit,
     animateLab: Boolean,
+    initialMode: Int = 0,
+    initialTarget: Int = 0,
+    initialTunerSection: Int = 0,
     onTogglePlay: () -> Unit,
     onNext: () -> Unit,
     onOpenPlayer: () -> Unit
 ) {
     val active = albums[selectedIndex]
     val clipboardManager = LocalClipboardManager.current
-    var mode by remember { mutableIntStateOf(0) } // 0 = P&B, 1 = Capas
-    var previewTarget by remember { mutableIntStateOf(0) } // 0 = +○□, 1 = Mini
+    var mode by remember { mutableIntStateOf(initialMode.coerceIn(0, 2)) } // 0 = P&B, 1 = Capas, 2 = Claro
+    var previewTarget by remember { mutableIntStateOf(initialTarget.coerceIn(0, 1)) } // 0 = +○□, 1 = Mini
+    var tunerSection by remember { mutableIntStateOf(initialTunerSection.coerceIn(0, 1)) } // 0 = Vidro, 1 = Sombra
     var isLoopRunning by remember { mutableStateOf(animateLab) }
     var copiedFeedback by remember { mutableStateOf(false) }
 
@@ -615,7 +642,7 @@ private fun Etapa3GlassVideoLabScreen(
                             center = Offset(cx3, cy3)
                         )
                     }
-                } else {
+                } else if (mode == 1) {
                     val drift = (sin(phaseState.floatValue * 2.0 * PI).toFloat() * 0.5f + 0.5f)
                     val shiftIdx = (drift * 2f).toInt()
                     val ordered = listOf(
@@ -643,6 +670,44 @@ private fun Etapa3GlassVideoLabScreen(
                             }
                         }
                     }
+                } else {
+                    // Bright white & light-silver cover stress grid (worst-case contrast test)
+                    val brightTiles = listOf(
+                        Triple(Color(0xFFFFFFFF), Color(0xFFECEEF3), "BRAT"),
+                        Triple(Color(0xFFF7F7FA), Color(0xFFDCDFE7), "PURE"),
+                        Triple(Color(0xFFECEEF3), Color(0xFFFFFFFF), "MONO"),
+                        Triple(Color(0xFFE5E7EE), Color(0xFFF7F7FA), "WHITE")
+                    )
+                    Column(
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(Color(0xFFFFFFFF))
+                            .padding(horizontal = 6.dp, vertical = 6.dp)
+                    ) {
+                        brightTiles.chunked(2).forEach { pair ->
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                modifier = Modifier.weight(1f).fillMaxWidth()
+                            ) {
+                                pair.forEach { (top, bottom, code) ->
+                                    Box(
+                                        contentAlignment = Alignment.Center,
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .fillMaxSize()
+                                            .background(Brush.verticalGradient(listOf(top, bottom)))
+                                    ) {
+                                        Text(
+                                            text = code,
+                                            style = AuroDs.typography.display,
+                                            color = Color(0xFF1A1C22).copy(alpha = 0.22f)
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
                 }
             }
 
@@ -653,13 +718,14 @@ private fun Etapa3GlassVideoLabScreen(
                 modifier = Modifier
                     .align(Alignment.TopCenter)
                     .fillMaxWidth()
-                    .padding(horizontal = 12.dp, vertical = 10.dp)
+                    .padding(horizontal = 10.dp, vertical = 10.dp)
             ) {
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                     LabModePill(label = "P&B", selected = mode == 0, onClick = { mode = 0 })
                     LabModePill(label = "Capas", selected = mode == 1, onClick = { mode = 1 })
+                    LabModePill(label = "Claro", selected = mode == 2, onClick = { mode = 2 })
                 }
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                     LabModePill(label = "+○□", selected = previewTarget == 0, onClick = { previewTarget = 0 })
                     LabModePill(label = "Mini", selected = previewTarget == 1, onClick = { previewTarget = 1 })
                     LabModePill(
@@ -683,6 +749,7 @@ private fun Etapa3GlassVideoLabScreen(
                         backdropState = backdropState,
                         cornerRadius = 38.dp,
                         spec = glassSpec,
+                        reducedTransparency = reducedTransparency,
                         modifier = Modifier
                             .width(236.dp)
                             .height(76.dp)
@@ -702,6 +769,8 @@ private fun Etapa3GlassVideoLabScreen(
                         isPlaying = isPlaying,
                         backdropState = backdropState,
                         glassSpec = glassSpec,
+                        shadowSpec = shadowSpec,
+                        reducedTransparency = reducedTransparency,
                         horizontalMargin = 16.dp,
                         onClick = onOpenPlayer,
                         onPlayPause = onTogglePlay,
@@ -715,61 +784,119 @@ private fun Etapa3GlassVideoLabScreen(
 
         HorizontalDivider(color = AuroDs.colors.border)
 
-        // Sticky tuner header row
+        // Sticky tuner header row (mode pills on left, actions on right)
         Row(
             verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
             modifier = Modifier
                 .fillMaxWidth()
                 .background(AuroDs.colors.background)
-                .padding(horizontal = 16.dp, vertical = 10.dp)
+                .padding(horizontal = 12.dp, vertical = 10.dp)
         ) {
-            Text(
-                text = "Calibrar Vidro",
-                style = AuroDs.typography.title,
-                color = AuroDs.colors.textPrimary,
-                modifier = Modifier.weight(1f)
-            )
-            Box(
-                contentAlignment = Alignment.Center,
-                modifier = Modifier
-                    .clip(AuroDs.shapes.pill)
-                    .border(1.dp, AuroDs.colors.border, AuroDs.shapes.pill)
-                    .clickable {
-                        copiedFeedback = false
-                        onGlassSpecChange(AuroDsOrganicGlassSpec.Crystal)
-                    }
-                    .padding(horizontal = 12.dp, vertical = 6.dp)
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
             ) {
-                Text(
-                    text = "Resetar",
-                    style = AuroDs.typography.caption.copy(fontWeight = FontWeight.Medium),
-                    color = AuroDs.colors.textSecondary
+                TunerSectionPill(
+                    label = "Vidro",
+                    selected = tunerSection == 0,
+                    onClick = {
+                        tunerSection = 0
+                        copiedFeedback = false
+                    }
+                )
+                TunerSectionPill(
+                    label = "Sombra",
+                    selected = tunerSection == 1,
+                    onClick = {
+                        tunerSection = 1
+                        previewTarget = 1
+                        copiedFeedback = false
+                    }
                 )
             }
-            Spacer(Modifier.width(8.dp))
-            Box(
-                contentAlignment = Alignment.Center,
-                modifier = Modifier
-                    .clip(AuroDs.shapes.pill)
-                    .background(if (copiedFeedback) AuroDs.colors.success else AuroDs.albumAccent.vibrant)
-                    .clickable {
-                        clipboardManager.setText(AnnotatedString(glassSpec.toClipboardSummary()))
-                        copiedFeedback = true
-                    }
-                    .padding(horizontal = 14.dp, vertical = 6.dp)
+
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
             ) {
-                Text(
-                    text = if (copiedFeedback) "Copiado ✓" else "Copiar",
-                    style = AuroDs.typography.caption.copy(fontWeight = FontWeight.SemiBold),
-                    color = Color.Black
-                )
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .clip(AuroDs.shapes.pill)
+                        .background(if (reducedTransparency) Color.White else Color.Transparent)
+                        .border(
+                            width = 1.dp,
+                            color = if (reducedTransparency) Color.White else AuroDs.colors.border,
+                            shape = AuroDs.shapes.pill
+                        )
+                        .clickable { onReducedTransparencyChange(!reducedTransparency) }
+                        .padding(horizontal = 9.dp, vertical = 6.dp)
+                ) {
+                    Text(
+                        text = "Sólido",
+                        style = AuroDs.typography.caption.copy(fontWeight = FontWeight.Medium),
+                        color = if (reducedTransparency) Color.Black else AuroDs.colors.textSecondary,
+                        maxLines = 1
+                    )
+                }
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .clip(AuroDs.shapes.pill)
+                        .border(1.dp, AuroDs.colors.border, AuroDs.shapes.pill)
+                        .clickable {
+                            copiedFeedback = false
+                            if (tunerSection == 0) {
+                                onGlassSpecChange(AuroDsOrganicGlassSpec.Crystal)
+                            } else {
+                                onShadowSpecChange(AuroDsGlassShadowSpec.Default)
+                            }
+                        }
+                        .padding(horizontal = 9.dp, vertical = 6.dp)
+                ) {
+                    Text(
+                        text = "Resetar",
+                        style = AuroDs.typography.caption.copy(fontWeight = FontWeight.Medium),
+                        color = AuroDs.colors.textSecondary,
+                        maxLines = 1
+                    )
+                }
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .clip(AuroDs.shapes.pill)
+                        .background(if (copiedFeedback) AuroDs.colors.success else AuroDs.albumAccent.vibrant)
+                        .clickable {
+                            val summary = if (tunerSection == 0) {
+                                glassSpec.toClipboardSummary()
+                            } else {
+                                shadowSpec.toClipboardSummary()
+                            }
+                            clipboardManager.setText(AnnotatedString(summary))
+                            copiedFeedback = true
+                        }
+                        .padding(horizontal = 10.dp, vertical = 6.dp)
+                ) {
+                    Text(
+                        text = if (copiedFeedback) "Copiado ✓" else "Copiar",
+                        style = AuroDs.typography.caption.copy(fontWeight = FontWeight.SemiBold),
+                        color = Color.Black,
+                        maxLines = 1
+                    )
+                }
             }
         }
 
-        // Scrollable real-time optical parameter sliders
-        fun update(transform: (AuroDsOrganicGlassSpec) -> AuroDsOrganicGlassSpec) {
+        // Scrollable real-time parameter sliders
+        fun updateGlass(transform: (AuroDsOrganicGlassSpec) -> AuroDsOrganicGlassSpec) {
             copiedFeedback = false
             onGlassSpecChange(transform(glassSpec))
+        }
+
+        fun updateShadow(transform: (AuroDsGlassShadowSpec) -> AuroDsGlassShadowSpec) {
+            copiedFeedback = false
+            onShadowSpecChange(transform(shadowSpec))
         }
 
         LazyColumn(
@@ -780,97 +907,213 @@ private fun Etapa3GlassVideoLabScreen(
             contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 18.dp),
             verticalArrangement = Arrangement.spacedBy(2.dp)
         ) {
-            item {
-                GlassParamSlider(
-                    label = "Blur",
-                    value = glassSpec.blur.value,
-                    range = 2f..28f,
-                    valueLabel = "${"%.1f".format(Locale.US, glassSpec.blur.value)}dp",
-                    onValueChange = { v -> update { it.copy(blur = v.dp) } }
-                )
-            }
-            item {
-                GlassParamSlider(
-                    label = "Largura Lente",
-                    value = glassSpec.band.value,
-                    range = 4f..26f,
-                    valueLabel = "${"%.1f".format(Locale.US, glassSpec.band.value)}dp",
-                    onValueChange = { v -> update { it.copy(band = v.dp) } }
-                )
-            }
-            item {
-                GlassParamSlider(
-                    label = "Dobra Interna",
-                    value = glassSpec.bend.value,
-                    range = 0f..20f,
-                    valueLabel = "${"%.1f".format(Locale.US, glassSpec.bend.value)}dp",
-                    onValueChange = { v -> update { it.copy(bend = v.dp) } }
-                )
-            }
-            item {
-                GlassParamSlider(
-                    label = "Cáustica (luz)",
-                    value = glassSpec.causticStrength,
-                    range = 0f..0.90f,
-                    valueLabel = "%.2f".format(Locale.US, glassSpec.causticStrength),
-                    onValueChange = { v -> update { it.copy(causticStrength = v) } }
-                )
-            }
-            item {
-                GlassParamSlider(
-                    label = "Rim Base",
-                    value = glassSpec.ambientRim,
-                    range = 0f..0.35f,
-                    valueLabel = "%.2f".format(Locale.US, glassSpec.ambientRim),
-                    onValueChange = { v -> update { it.copy(ambientRim = v) } }
-                )
-            }
-            item {
-                GlassParamSlider(
-                    label = "Espessura Rim",
-                    value = glassSpec.rimWidth.value,
-                    range = 0.3f..1.5f,
-                    valueLabel = "${"%.2f".format(Locale.US, glassSpec.rimWidth.value)}dp",
-                    onValueChange = { v -> update { it.copy(rimWidth = v.dp) } }
-                )
-            }
-            item {
-                GlassParamSlider(
-                    label = "Fumê Neutro",
-                    value = glassSpec.smokeAlpha,
-                    range = 0f..0.55f,
-                    valueLabel = "%.2f".format(Locale.US, glassSpec.smokeAlpha),
-                    onValueChange = { v -> update { it.copy(smokeAlpha = v) } }
-                )
-            }
-            item {
-                GlassParamSlider(
-                    label = "Volume Vidro",
-                    value = glassSpec.glassLift,
-                    range = 0f..0.14f,
-                    valueLabel = "%.3f".format(Locale.US, glassSpec.glassLift),
-                    onValueChange = { v -> update { it.copy(glassLift = v) } }
-                )
-            }
-            item {
-                GlassParamSlider(
-                    label = "Saturação",
-                    value = glassSpec.saturation,
-                    range = 0.80f..1.50f,
-                    valueLabel = "%.2f".format(Locale.US, glassSpec.saturation),
-                    onValueChange = { v -> update { it.copy(saturation = v) } }
-                )
-            }
-            item {
-                GlassParamSlider(
-                    label = "Proteção Claro",
-                    value = glassSpec.adaptiveDarken,
-                    range = 0f..0.45f,
-                    valueLabel = "%.2f".format(Locale.US, glassSpec.adaptiveDarken),
-                    onValueChange = { v -> update { it.copy(adaptiveDarken = v) } }
-                )
+            if (tunerSection == 0) {
+                item {
+                    GlassParamSlider(
+                        label = "Blur",
+                        value = glassSpec.blur.value,
+                        range = 2f..28f,
+                        valueLabel = "${"%.1f".format(Locale.US, glassSpec.blur.value)}dp",
+                        onValueChange = { v -> updateGlass { it.copy(blur = v.dp) } }
+                    )
+                }
+                item {
+                    GlassParamSlider(
+                        label = "Largura Lente",
+                        value = glassSpec.band.value,
+                        range = 4f..26f,
+                        valueLabel = "${"%.1f".format(Locale.US, glassSpec.band.value)}dp",
+                        onValueChange = { v -> updateGlass { it.copy(band = v.dp) } }
+                    )
+                }
+                item {
+                    GlassParamSlider(
+                        label = "Dobra Interna",
+                        value = glassSpec.bend.value,
+                        range = 0f..20f,
+                        valueLabel = "${"%.1f".format(Locale.US, glassSpec.bend.value)}dp",
+                        onValueChange = { v -> updateGlass { it.copy(bend = v.dp) } }
+                    )
+                }
+                item {
+                    GlassParamSlider(
+                        label = "Cáustica (luz)",
+                        value = glassSpec.causticStrength,
+                        range = 0f..0.90f,
+                        valueLabel = "%.2f".format(Locale.US, glassSpec.causticStrength),
+                        onValueChange = { v -> updateGlass { it.copy(causticStrength = v) } }
+                    )
+                }
+                item {
+                    GlassParamSlider(
+                        label = "Rim Base",
+                        value = glassSpec.ambientRim,
+                        range = 0f..0.35f,
+                        valueLabel = "%.2f".format(Locale.US, glassSpec.ambientRim),
+                        onValueChange = { v -> updateGlass { it.copy(ambientRim = v) } }
+                    )
+                }
+                item {
+                    GlassParamSlider(
+                        label = "Espessura Rim",
+                        value = glassSpec.rimWidth.value,
+                        range = 0.3f..1.5f,
+                        valueLabel = "${"%.2f".format(Locale.US, glassSpec.rimWidth.value)}dp",
+                        onValueChange = { v -> updateGlass { it.copy(rimWidth = v.dp) } }
+                    )
+                }
+                item {
+                    GlassParamSlider(
+                        label = "Fumê Neutro",
+                        value = glassSpec.smokeAlpha,
+                        range = 0f..0.55f,
+                        valueLabel = "%.2f".format(Locale.US, glassSpec.smokeAlpha),
+                        onValueChange = { v -> updateGlass { it.copy(smokeAlpha = v) } }
+                    )
+                }
+                item {
+                    GlassParamSlider(
+                        label = "Volume Vidro",
+                        value = glassSpec.glassLift,
+                        range = 0f..0.14f,
+                        valueLabel = "%.3f".format(Locale.US, glassSpec.glassLift),
+                        onValueChange = { v -> updateGlass { it.copy(glassLift = v) } }
+                    )
+                }
+                item {
+                    GlassParamSlider(
+                        label = "Saturação",
+                        value = glassSpec.saturation,
+                        range = 0.80f..1.50f,
+                        valueLabel = "%.2f".format(Locale.US, glassSpec.saturation),
+                        onValueChange = { v -> updateGlass { it.copy(saturation = v) } }
+                    )
+                }
+                item {
+                    GlassParamSlider(
+                        label = "Proteção Claro",
+                        value = glassSpec.adaptiveDarken,
+                        range = 0f..0.45f,
+                        valueLabel = "%.2f".format(Locale.US, glassSpec.adaptiveDarken),
+                        onValueChange = { v -> updateGlass { it.copy(adaptiveDarken = v) } }
+                    )
+                }
+            } else {
+                item {
+                    GlassParamSlider(
+                        label = "Contato · Força",
+                        value = shadowSpec.umbraAlpha,
+                        range = 0f..0.90f,
+                        valueLabel = "%.2f".format(Locale.US, shadowSpec.umbraAlpha),
+                        onValueChange = { v -> updateShadow { it.copy(umbraAlpha = v) } }
+                    )
+                }
+                item {
+                    GlassParamSlider(
+                        label = "Contato · Desfoque",
+                        value = shadowSpec.umbraBlur.value,
+                        range = 0f..8f,
+                        valueLabel = "${"%.1f".format(Locale.US, shadowSpec.umbraBlur.value)}dp",
+                        onValueChange = { v -> updateShadow { it.copy(umbraBlur = v.dp) } }
+                    )
+                }
+                item {
+                    GlassParamSlider(
+                        label = "Contato · Distância Y",
+                        value = shadowSpec.umbraOffsetY.value,
+                        range = -2f..4f,
+                        valueLabel = "${"%.1f".format(Locale.US, shadowSpec.umbraOffsetY.value)}dp",
+                        onValueChange = { v -> updateShadow { it.copy(umbraOffsetY = v.dp) } }
+                    )
+                }
+                item {
+                    GlassParamSlider(
+                        label = "Penumbra · Força",
+                        value = shadowSpec.penumbraAlpha,
+                        range = 0f..0.85f,
+                        valueLabel = "%.2f".format(Locale.US, shadowSpec.penumbraAlpha),
+                        onValueChange = { v -> updateShadow { it.copy(penumbraAlpha = v) } }
+                    )
+                }
+                item {
+                    GlassParamSlider(
+                        label = "Penumbra · Desfoque",
+                        value = shadowSpec.penumbraBlur.value,
+                        range = 0.5f..20f,
+                        valueLabel = "${"%.1f".format(Locale.US, shadowSpec.penumbraBlur.value)}dp",
+                        onValueChange = { v -> updateShadow { it.copy(penumbraBlur = v.dp) } }
+                    )
+                }
+                item {
+                    GlassParamSlider(
+                        label = "Penumbra · Distância Y",
+                        value = shadowSpec.penumbraOffsetY.value,
+                        range = -3f..8f,
+                        valueLabel = "${"%.1f".format(Locale.US, shadowSpec.penumbraOffsetY.value)}dp",
+                        onValueChange = { v -> updateShadow { it.copy(penumbraOffsetY = v.dp) } }
+                    )
+                }
+                item {
+                    GlassParamSlider(
+                        label = "Direção Lateral X",
+                        value = shadowSpec.offsetX.value,
+                        range = -3f..3f,
+                        valueLabel = "${"%.1f".format(Locale.US, shadowSpec.offsetX.value)}dp",
+                        onValueChange = { v -> updateShadow { it.copy(offsetX = v.dp) } }
+                    )
+                }
+                item {
+                    GlassParamSlider(
+                        label = "Espaçamento Letras",
+                        value = shadowSpec.letterSpacingSp,
+                        range = -0.5f..1.5f,
+                        valueLabel = "${"%.2f".format(Locale.US, shadowSpec.letterSpacingSp)}sp",
+                        onValueChange = { v -> updateShadow { it.copy(letterSpacingSp = v) } }
+                    )
+                }
+                item {
+                    GlassParamSlider(
+                        label = "Espaço Título ↔ Artista",
+                        value = shadowSpec.lineGap.value,
+                        range = 0f..6f,
+                        valueLabel = "${"%.1f".format(Locale.US, shadowSpec.lineGap.value)}dp",
+                        onValueChange = { v -> updateShadow { it.copy(lineGap = v.dp) } }
+                    )
+                }
+                item {
+                    GlassParamSlider(
+                        label = "Sombra nos Ícones",
+                        value = shadowSpec.iconShadowScale,
+                        range = 0f..1.30f,
+                        valueLabel = "${"%.2f".format(Locale.US, shadowSpec.iconShadowScale)}x",
+                        onValueChange = { v -> updateShadow { it.copy(iconShadowScale = v) } }
+                    )
+                }
             }
         }
+    }
+}
+
+@Composable
+private fun TunerSectionPill(
+    label: String,
+    selected: Boolean,
+    onClick: () -> Unit
+) {
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = Modifier
+            .clip(AuroDs.shapes.pill)
+            .background(if (selected) Color.White else AuroDs.colors.surfaceVariant)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 10.dp, vertical = 6.dp)
+    ) {
+        Text(
+            text = label,
+            style = AuroDs.typography.caption.copy(fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium),
+            color = if (selected) Color.Black else AuroDs.colors.textSecondary,
+            maxLines = 1
+        )
     }
 }
 
@@ -932,11 +1175,11 @@ private fun LabModePill(
             )
             .border(
                 width = 1.dp,
-                color = if (selected) Color.White else Color.White.copy(alpha = 0.24f),
+                color = if (selected) Color.Black.copy(alpha = 0.16f) else Color.White.copy(alpha = 0.24f),
                 shape = AuroDs.shapes.pill
             )
             .clickable(onClick = onClick)
-            .padding(horizontal = 14.dp, vertical = 7.dp)
+            .padding(horizontal = 10.dp, vertical = 6.dp)
     ) {
         Text(
             text = label,

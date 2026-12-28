@@ -15,19 +15,19 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.SkipNext
-import androidx.compose.material3.Icon
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.lucas.auro.designsystem.glass.AuroDsBackdropState
+import com.lucas.auro.designsystem.glass.AuroDsGlassIcon
+import com.lucas.auro.designsystem.glass.AuroDsGlassShadowSpec
+import com.lucas.auro.designsystem.glass.AuroDsGlassText
 import com.lucas.auro.designsystem.glass.AuroDsOrganicGlassBox
 import com.lucas.auro.designsystem.glass.AuroDsOrganicGlassSpec
 import com.lucas.auro.designsystem.shape.concentricCornerRadius
@@ -37,8 +37,8 @@ import com.lucas.auro.designsystem.theme.AuroDs
 /**
  * Floating concentric Mini Player over live scrolling content using [AuroDsOrganicGlassBox].
  * - Flush 1:1 album artwork (64.dp) clipped strictly by the container's left squircle corners.
- * - Pure neutral/obsidian organic crystal glass matching the reference video physics.
- * - Subtle text shadow protects legibility when bright light orbs or white covers glide behind.
+ * - Pure neutral/obsidian organic crystal glass matching the user-calibrated crystal preset.
+ * - Realistic two-layer shadow protects text & icons when bright covers glide behind.
  * - Only 2 clean trailing controls (Play/Pause & Next) without surrounding circles.
  */
 @Composable
@@ -48,6 +48,8 @@ fun AuroDsMiniPlayer(
     isPlaying: Boolean,
     backdropState: AuroDsBackdropState,
     glassSpec: AuroDsOrganicGlassSpec = AuroDsOrganicGlassSpec.Crystal,
+    shadowSpec: AuroDsGlassShadowSpec = AuroDsGlassShadowSpec.Default,
+    reducedTransparency: Boolean = false,
     horizontalMargin: Dp = AuroDs.spacing.itemGap,
     onClick: () -> Unit = {},
     onPlayPause: () -> Unit = {},
@@ -57,16 +59,13 @@ fun AuroDsMiniPlayer(
 ) {
     val screenRadius = rememberAuroDeviceCornerRadius()
     val cornerRadius = concentricCornerRadius(screenRadius, horizontalMargin, minRadius = 18.dp)
-    val labelShadow = Shadow(
-        color = Color.Black.copy(alpha = 0.32f),
-        offset = Offset(0f, 1f),
-        blurRadius = 6f
-    )
+    val useGlassShadow = !reducedTransparency
 
     AuroDsOrganicGlassBox(
         backdropState = backdropState,
         cornerRadius = cornerRadius,
         spec = glassSpec,
+        reducedTransparency = reducedTransparency,
         modifier = modifier
             .fillMaxWidth()
             .padding(horizontal = horizontalMargin)
@@ -88,19 +87,26 @@ fun AuroDsMiniPlayer(
                     .weight(1f)
                     .padding(horizontal = 12.dp)
             ) {
-                Text(
+                AuroDsGlassText(
                     text = title,
-                    style = AuroDs.typography.label.copy(shadow = labelShadow),
+                    style = AuroDs.typography.label,
                     color = Color.White,
                     maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
+                    overflow = TextOverflow.Ellipsis,
+                    shadowSpec = shadowSpec,
+                    enableShadow = useGlassShadow
                 )
-                Text(
+                if (shadowSpec.lineGap > 0.dp) {
+                    Spacer(Modifier.height(shadowSpec.lineGap))
+                }
+                AuroDsGlassText(
                     text = artist,
-                    style = AuroDs.typography.caption.copy(shadow = labelShadow),
-                    color = Color.White.copy(alpha = 0.78f),
+                    style = AuroDs.typography.caption.copy(fontWeight = FontWeight.Medium),
+                    color = Color(0xFFE6E6EC),
                     maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
+                    overflow = TextOverflow.Ellipsis,
+                    shadowSpec = shadowSpec,
+                    enableShadow = useGlassShadow
                 )
             }
 
@@ -112,11 +118,13 @@ fun AuroDsMiniPlayer(
                     .clip(AuroDs.shapes.pill)
                     .clickable(onClick = onPlayPause)
             ) {
-                Icon(
+                AuroDsGlassIcon(
                     imageVector = if (isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
                     contentDescription = if (isPlaying) "Pausar" else "Reproduzir",
                     tint = Color.White,
-                    modifier = Modifier.size(24.dp)
+                    iconSize = 24.dp,
+                    shadowSpec = shadowSpec,
+                    enableShadow = useGlassShadow
                 )
             }
             Box(
@@ -126,11 +134,13 @@ fun AuroDsMiniPlayer(
                     .clip(AuroDs.shapes.pill)
                     .clickable(onClick = onNext)
             ) {
-                Icon(
+                AuroDsGlassIcon(
                     imageVector = Icons.Rounded.SkipNext,
                     contentDescription = "Próxima",
                     tint = Color.White.copy(alpha = 0.94f),
-                    modifier = Modifier.size(24.dp)
+                    iconSize = 24.dp,
+                    shadowSpec = shadowSpec,
+                    enableShadow = useGlassShadow
                 )
             }
             Spacer(Modifier.width(4.dp))

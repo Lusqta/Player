@@ -54,4 +54,20 @@ class AuroDsScreenshotTest {
         }
         composeRule.onRoot().captureRoboImage("build/outputs/roborazzi/ds_player_backdrop_ocean.png")
     }
+
+    @Test
+    fun ds_crystal_miniplayer_bright_stress() {
+        composeRule.setContent {
+            CatalogRoot(
+                initialTab = 3,
+                initialAlbumIndex = 0,
+                animateBackdrop = false,
+                initialLabMode = 2,
+                initialLabTarget = 1,
+                initialTunerSection = 1
+            )
+        }
+        composeRule.waitForIdle()
+        composeRule.onRoot().captureRoboImage("build/outputs/roborazzi/ds_crystal_miniplayer_bright_stress.png")
+    }
 }
