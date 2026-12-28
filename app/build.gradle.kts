@@ -81,6 +81,8 @@ android {
 }
 
 dependencies {
+    implementation(project(":designsystem"))
+
     // AndroidX essencial
     implementation("androidx.core:core-ktx:1.13.1")
     implementation("androidx.activity:activity-ktx:1.9.2")

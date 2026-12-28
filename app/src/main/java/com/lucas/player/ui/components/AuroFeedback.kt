@@ -7,41 +7,50 @@ import android.os.Vibrator
 import android.os.VibratorManager
 import android.view.HapticFeedbackConstants
 import android.view.View
-import androidx.compose.animation.*
-import androidx.compose.animation.core.*
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.MusicNote
+import androidx.compose.material3.Button
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.runtime.*
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalView
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.min
-import com.lucas.player.ui.theme.*
+import com.lucas.player.ui.theme.AuroColor
+import com.lucas.player.ui.theme.AuroType
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-
-// ─────────────────────────────────────────────────────────────────────────────
-// 1. HÁPTICOS OFICIAIS (AURŌ HAPTICS - ULTRA RESPONSIVO PARA MOTOROLA EDGE)
-// ─────────────────────────────────────────────────────────────────────────────
 
 object AuroHaptics {
     private var vibrator: Vibrator? = null
@@ -58,14 +67,12 @@ object AuroHaptics {
     }
 
     private fun getVibrator(view: View?): Vibrator? {
-        if (vibrator == null && view != null) {
-            init(view.context)
-        }
+        if (vibrator == null && view != null) init(view.context)
         return vibrator
     }
 
-    // Flags com bypass de configurações globais e de view (garante resposta tátil no Moto Edge)
-    private const val HAPTIC_FLAGS = HapticFeedbackConstants.FLAG_IGNORE_VIEW_SETTING or HapticFeedbackConstants.FLAG_IGNORE_GLOBAL_SETTING
+    private const val HAPTIC_FLAGS =
+        HapticFeedbackConstants.FLAG_IGNORE_VIEW_SETTING or HapticFeedbackConstants.FLAG_IGNORE_GLOBAL_SETTING
 
     fun click(view: View? = null) {
         val vib = getVibrator(view)
@@ -73,8 +80,6 @@ object AuroHaptics {
             try {
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                     vib.vibrate(VibrationEffect.createPredefined(VibrationEffect.EFFECT_CLICK))
-                } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                    vib.vibrate(VibrationEffect.createOneShot(20L, VibrationEffect.DEFAULT_AMPLITUDE))
                 } else {
                     @Suppress("DEPRECATION")
                     vib.vibrate(20L)
@@ -91,8 +96,6 @@ object AuroHaptics {
             try {
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                     vib.vibrate(VibrationEffect.createPredefined(VibrationEffect.EFFECT_HEAVY_CLICK))
-                } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                    vib.vibrate(VibrationEffect.createOneShot(35L, VibrationEffect.DEFAULT_AMPLITUDE))
                 } else {
                     @Suppress("DEPRECATION")
                     vib.vibrate(35L)
@@ -113,8 +116,6 @@ object AuroHaptics {
             try {
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                     vib.vibrate(VibrationEffect.createPredefined(VibrationEffect.EFFECT_DOUBLE_CLICK))
-                } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                    vib.vibrate(VibrationEffect.createWaveform(longArrayOf(0, 25, 40, 30), intArrayOf(0, 255, 0, 255), -1))
                 } else {
                     @Suppress("DEPRECATION")
                     vib.vibrate(longArrayOf(0, 25, 40, 30), -1)
@@ -133,21 +134,15 @@ object AuroHaptics {
         val vib = getVibrator(view)
         if (vib != null && vib.hasVibrator()) {
             try {
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                    vib.vibrate(VibrationEffect.createOneShot(45L, VibrationEffect.DEFAULT_AMPLITUDE))
-                } else {
-                    @Suppress("DEPRECATION")
-                    vib.vibrate(45L)
-                }
+                @Suppress("DEPRECATION")
+                vib.vibrate(45L)
                 return
             } catch (_: Exception) {}
         }
         view?.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS, HAPTIC_FLAGS)
     }
 
-    fun tick(view: View? = null) {
-        sliderTick(view)
-    }
+    fun tick(view: View? = null) = sliderTick(view)
 
     fun sliderTick(view: View? = null) {
         val vib = getVibrator(view)
@@ -155,8 +150,6 @@ object AuroHaptics {
             try {
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                     vib.vibrate(VibrationEffect.createPredefined(VibrationEffect.EFFECT_TICK))
-                } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                    vib.vibrate(VibrationEffect.createOneShot(10L, 100))
                 } else {
                     @Suppress("DEPRECATION")
                     vib.vibrate(10L)
@@ -164,17 +157,9 @@ object AuroHaptics {
                 return
             } catch (_: Exception) {}
         }
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-            view?.performHapticFeedback(HapticFeedbackConstants.SEGMENT_FREQUENT_TICK, HAPTIC_FLAGS)
-        } else {
-            view?.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK, HAPTIC_FLAGS)
-        }
+        view?.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK, HAPTIC_FLAGS)
     }
 }
-
-// ─────────────────────────────────────────────────────────────────────────────
-// 2. AVISO DE VIDRO (AURŌ SNACKBAR)
-// ─────────────────────────────────────────────────────────────────────────────
 
 @Stable
 class AuroSnackbarState {
@@ -197,7 +182,7 @@ class AuroSnackbarState {
     }
 
     fun show(text: String, action: String? = null, onAction: (() -> Unit)? = null) {
-        val data = SnackbarData(text, action, onAction)
+        val data = SnackbarData(text = text, action = action, onAction = onAction)
         currentData = data
         dismissJob?.cancel()
         val s = scope ?: return
@@ -231,68 +216,43 @@ fun AuroSnackbarHost(
     state: AuroSnackbarState,
     modifier: Modifier = Modifier
 ) {
-    val current = state.currentData
-    val density = LocalDensity.current
-    val view = LocalView.current
-
-    AnimatedVisibility(
-        visible = current != null,
-        enter = slideInVertically(
-            animationSpec = AuroMotion.liquid()
-        ) { with(density) { 24.dp.roundToPx() } } + fadeIn(animationSpec = AuroMotion.liquid()),
-        exit = fadeOut(
-            animationSpec = tween(durationMillis = 160, easing = LinearEasing)
-        ),
-        modifier = modifier
+    val data = state.currentData ?: return
+    LaunchedEffect(data.id) {
+        delay(data.durationMs)
+        if (state.currentData?.id == data.id) state.dismiss()
+    }
+    Surface(
+        color = AuroColor.SurfaceElevated,
+        modifier = modifier.fillMaxWidth()
     ) {
-        if (current != null) {
-            AuroGlass(
-                kind = AuroGlassKind.Card,
+        Column {
+            HorizontalDivider(color = AuroColor.Separator)
+            Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(52.dp)
+                    .padding(horizontal = 16.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(horizontal = 16.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = current.text,
-                        style = AuroType.Body,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f, fill = false)
-                    )
-
-                    if (!current.action.isNullOrBlank()) {
-                        Spacer(modifier = Modifier.width(12.dp))
-                        Text(
-                            text = current.action,
-                            style = AuroType.Label.copy(
-                                color = Color.White,
-                                fontWeight = FontWeight.Bold
-                            ),
-                            modifier = Modifier
-                                .clickable {
-                                    AuroHaptics.click(view)
-                                    current.onAction?.invoke()
-                                    state.dismiss()
-                                }
-                                .padding(vertical = 4.dp, horizontal = 2.dp)
-                        )
+                Text(
+                    text = data.text,
+                    style = AuroType.Body,
+                    color = AuroColor.TextPrimary,
+                    modifier = Modifier.weight(1f)
+                )
+                if (data.action != null && data.onAction != null) {
+                    Spacer(Modifier.width(8.dp))
+                    TextButton(onClick = {
+                        data.onAction.invoke()
+                        state.dismiss()
+                    }) {
+                        Text(data.action, color = AuroColor.TextPrimary)
                     }
                 }
             }
         }
     }
 }
-
-// ─────────────────────────────────────────────────────────────────────────────
-// 3. ESTADOS VAZIO E CARREGANDO (AURŌ EMPTY & LOADING)
-// ─────────────────────────────────────────────────────────────────────────────
 
 @Composable
 fun AuroEmptyState(
@@ -306,114 +266,32 @@ fun AuroEmptyState(
     Column(
         modifier = modifier
             .fillMaxSize()
-            .padding(horizontal = 32.dp),
+            .padding(horizontal = 24.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
     ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = null,
-            tint = Color.White.copy(alpha = 0.6f),
-            modifier = Modifier.size(48.dp)
-        )
-        Spacer(modifier = Modifier.height(16.dp))
-        Text(
-            text = title,
-            style = AuroType.Title.copy(textAlign = TextAlign.Center)
-        )
-        Spacer(modifier = Modifier.height(8.dp))
-        Text(
-            text = message,
-            style = AuroType.Body.copy(color = AuroColor.TextSecondary, textAlign = TextAlign.Center)
-        )
-        if (!actionLabel.isNullOrBlank() && onAction != null) {
-            Spacer(modifier = Modifier.height(24.dp))
-            AuroGlass(
-                kind = AuroGlassKind.Card,
-                onClick = onAction,
-                modifier = Modifier
-                    .height(48.dp)
-                    .wrapContentWidth()
-            ) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxHeight()
-                        .padding(horizontal = 24.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        text = actionLabel,
-                        style = AuroType.Label.copy(
-                            color = Color.White,
-                            fontWeight = FontWeight.Medium
-                        )
-                    )
-                }
+        Icon(imageVector = icon, contentDescription = null, tint = AuroColor.TextSecondary, modifier = Modifier.size(36.dp))
+        Spacer(Modifier.height(12.dp))
+        Text(text = title, style = AuroType.SectionTitle, textAlign = TextAlign.Center)
+        Spacer(Modifier.height(6.dp))
+        Text(text = message, style = AuroType.Subtitle, textAlign = TextAlign.Center)
+        if (actionLabel != null && onAction != null) {
+            Spacer(Modifier.height(16.dp))
+            Button(onClick = onAction) {
+                Text(actionLabel)
             }
         }
     }
 }
 
 @Composable
-fun AuroLoadingBar(
-    modifier: Modifier = Modifier
-) {
-    val transition = rememberInfiniteTransition(label = "AuroLoadingTransition")
-    val progress by transition.animateFloat(
-        initialValue = -0.3f,
-        targetValue = 1.3f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 1400, easing = LinearEasing),
-            repeatMode = RepeatMode.Restart
-        ),
-        label = "AuroLoadingProgress"
-    )
-
-    Spacer(
-        modifier = modifier
-            .fillMaxWidth()
-            .height(2.dp)
-            .drawBehind {
-                if (size.width <= 0f || size.height <= 0f) return@drawBehind
-                val barWidth = (size.width * 0.3f).coerceAtLeast(1f)
-                val startX = (progress * size.width) - (barWidth / 2f)
-                val endX = startX + barWidth
-
-                // Track sutil de fundo em branco 15%
-                drawLine(
-                    color = Color.White.copy(alpha = 0.15f),
-                    start = Offset(0f, size.height / 2f),
-                    end = Offset(size.width, size.height / 2f),
-                    strokeWidth = size.height
-                )
-
-                // Trecho deslizante de luz (30% da largura) com limites seguros
-                val visibleStart = startX.coerceIn(0f, size.width)
-                val visibleEnd = endX.coerceIn(0f, size.width)
-                if (visibleEnd > visibleStart) {
-                    drawRect(
-                        brush = Brush.horizontalGradient(
-                            colors = listOf(
-                                Color.Transparent,
-                                Color.White.copy(alpha = 0.5f),
-                                Color.White,
-                                Color.White.copy(alpha = 0.5f),
-                                Color.Transparent
-                            ),
-                            startX = startX,
-                            endX = endX
-                        ),
-                        topLeft = Offset(visibleStart, 0f),
-                        size = androidx.compose.ui.geometry.Size(visibleEnd - visibleStart, size.height)
-                    )
-                }
-            }
+fun AuroLoadingBar(modifier: Modifier = Modifier) {
+    LinearProgressIndicator(
+        modifier = modifier.fillMaxWidth().height(2.dp),
+        color = Color.White,
+        trackColor = AuroColor.Separator
     )
 }
-
-// ─────────────────────────────────────────────────────────────────────────────
-// 4. PLACEHOLDER DE CAPA (AURŌ COVER PLACEHOLDER)
-// ─────────────────────────────────────────────────────────────────────────────
 
 @Composable
 fun AuroCoverPlaceholder(
@@ -422,21 +300,14 @@ fun AuroCoverPlaceholder(
     shape: Shape = RectangleShape
 ) {
     Box(
-        modifier = modifier
-            .background(AuroColor.SurfaceCard, shape),
+        modifier = modifier.background(AuroColor.SurfaceCard, shape),
         contentAlignment = Alignment.Center
     ) {
-        BoxWithConstraints(
-            modifier = Modifier.fillMaxSize(),
-            contentAlignment = Alignment.Center
-        ) {
-            val side = min(maxWidth, maxHeight)
-            Icon(
-                imageVector = Icons.Rounded.MusicNote,
-                contentDescription = null,
-                tint = Color.White.copy(alpha = 0.28f),
-                modifier = Modifier.size(side * 0.4f)
-            )
-        }
+        Icon(
+            imageVector = Icons.Rounded.MusicNote,
+            contentDescription = null,
+            tint = AuroColor.TextTertiary,
+            modifier = Modifier.size(20.dp)
+        )
     }
 }

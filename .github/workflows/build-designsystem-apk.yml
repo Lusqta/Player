@@ -1,0 +1,68 @@
+name: Build Design System Catalog APK
+
+on:
+  push:
+    branches: [ "main" ]
+    paths:
+      - "designsystem/**"
+      - "designsystem-catalog/**"
+      - "settings.gradle.kts"
+      - "build.gradle.kts"
+      - ".github/workflows/build-designsystem-apk.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-ds:
+    name: Build & Release Aurō DS APK
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+          cache: 'gradle'
+
+      - name: Grant execute permission for gradlew
+        run: chmod +x gradlew
+
+      - name: Build Aurō DS Debug APK
+        run: ./gradlew :designsystem-catalog:assembleDebug --no-daemon --stacktrace
+
+      - name: Prepare APK for Release
+        run: |
+          mkdir -p release-ds
+          cp designsystem-catalog/build/outputs/apk/debug/designsystem-catalog-debug.apk release-ds/AuroDS-latest.apk
+
+      - name: Upload APK Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: AuroDS-latest
+          path: release-ds/AuroDS-latest.apk
+          retention-days: 30
+
+      - name: Create or Update Design System Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: design-system
+          name: "Aurō DS — Design System Lab"
+          body: |
+            ### Aurō DS — App Separado do Design System
+
+            Build automático gerado a partir da branch `${{ github.ref_name }}` (commit `${{ github.sha }}`).
+
+            - **Arquivo:** `AuroDS-latest.apk`
+            - **Package ID:** `com.lucas.player.designsystem` (instala lado a lado com o Auro Player)
+          prerelease: true
+          draft: false
+          files: |
+            release-ds/AuroDS-latest.apk
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

@@ -1,55 +1,43 @@
 package com.lucas.player.ui.screens
 
-import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.BookmarkAdd
-import androidx.compose.material.icons.outlined.Close
-import androidx.compose.material.icons.outlined.RestartAlt
-import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material3.*
+import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Save
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.StrokeJoin
-import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import com.lucas.player.R
 import com.lucas.player.data.MusicDatabase
-import com.lucas.player.ui.components.*
+import com.lucas.player.ui.components.AuroSlider
+import com.lucas.player.ui.components.AuroSwitch
+import com.lucas.player.ui.components.AuroTopBar
+import com.lucas.player.ui.components.EditorialSectionHeader
 import com.lucas.player.ui.theme.AuroColor
-import com.lucas.player.ui.theme.AuroGlass
-import com.lucas.player.ui.theme.AuroGlassKind
-import com.lucas.player.ui.theme.AuroHeight
-import com.lucas.player.ui.theme.AuroSpace
 import com.lucas.player.ui.theme.AuroType
 import com.lucas.player.ui.theme.LocalAuroBottomInset
 import java.util.Locale
-import kotlin.math.roundToInt
 
-/**
- * AURŌ DESIGN SYSTEM v2 - TELA DE EQUALIZADOR (AURŌ EQUALIZER)
- */
-@OptIn(ExperimentalFoundationApi::class)
+private val EQ_FREQS = listOf("31 Hz", "62 Hz", "125 Hz", "250 Hz", "500 Hz", "1 kHz", "2 kHz", "4 kHz", "8 kHz", "16 kHz")
+
 @Composable
 fun AuroEqualizerScreen(
     eqEnabled: Boolean,
@@ -78,373 +66,101 @@ fun AuroEqualizerScreen(
     listState: LazyListState = rememberLazyListState(),
     modifier: Modifier = Modifier
 ) {
-    val bandFreqs = remember {
-        listOf("31Hz", "62Hz", "125Hz", "250Hz", "500Hz", "1kHz", "2kHz", "4kHz", "8kHz", "16kHz")
-    }
-
-    Column(
-        modifier = modifier
-            .fillMaxSize()
-            .background(AuroColor.Canvas)
-    ) {
+    val bottomInset = LocalAuroBottomInset.current
+    Column(modifier = modifier.fillMaxSize().background(Color.Black)) {
         AuroTopBar(
-            title = stringResource(R.string.equalizer_breadcrumb),
+            title = "Equalizer",
             canGoBack = true,
             onBackClick = onClose,
             rightActions = {
-                AuroSwitch(
-                    checked = eqEnabled,
-                    onCheckedChange = onToggleEq
-                )
+                IconButton(onClick = onSavePreset) {
+                    Icon(Icons.Rounded.Save, contentDescription = null, tint = Color.White)
+                }
+                IconButton(onClick = onResetEq) {
+                    Icon(Icons.Rounded.Refresh, contentDescription = null, tint = Color.White)
+                }
             }
         )
-
-        Box(modifier = Modifier.weight(1f)) {
-            LazyColumn(
-                state = listState,
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(horizontal = AuroSpace.ScreenMargin),
-                contentPadding = PaddingValues(top = 12.dp, bottom = LocalAuroBottomInset.current + 24.dp),
-                verticalArrangement = Arrangement.spacedBy(16.dp)
-            ) {
-            // Presets
+        LazyColumn(state = listState, contentPadding = PaddingValues(bottom = bottomInset + 24.dp)) {
             item {
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text(
-                        text = stringResource(R.string.eq_presets_header),
-                        style = AuroType.Caption.copy(
-                            color = AuroColor.TextTertiary
-                        ),
-                        modifier = Modifier.weight(1f)
-                    )
-                    AuroGlass(
-                        kind = AuroGlassKind.Card,
-                        cornerRadius = 20.dp,
-                        onClick = onResetEq,
-                        modifier = Modifier.height(AuroHeight.GlassButton)
-                    ) {
-                        Row(
-                            modifier = Modifier
-                                .padding(horizontal = 12.dp)
-                                .fillMaxHeight(),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Icon(
-                                imageVector = Icons.Outlined.RestartAlt,
-                                contentDescription = null,
-                                tint = AuroColor.TextSecondary,
-                                modifier = Modifier.size(16.dp)
-                            )
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text(
-                                text = stringResource(R.string.eq_reset),
-                                style = AuroType.Label.copy(color = AuroColor.TextSecondary)
-                            )
-                        }
-                    }
-                    AuroGlass(
-                        kind = AuroGlassKind.Card,
-                        cornerRadius = 20.dp,
-                        onClick = onSavePreset,
-                        modifier = Modifier.height(AuroHeight.GlassButton)
-                    ) {
-                        Row(
-                            modifier = Modifier
-                                .padding(horizontal = 12.dp)
-                                .fillMaxHeight(),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Icon(
-                                imageVector = Icons.Outlined.BookmarkAdd,
-                                contentDescription = null,
-                                tint = Color.White,
-                                modifier = Modifier.size(16.dp)
-                            )
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text(
-                                text = stringResource(R.string.eq_save),
-                                style = AuroType.Label.copy(
-                                    color = Color.White,
-                                    fontWeight = FontWeight.Bold
-                                )
-                            )
-                        }
-                    }
+                    Text("EQ Enabled", style = AuroType.Body)
+                    AuroSwitch(checked = eqEnabled, onCheckedChange = onToggleEq)
                 }
-                Spacer(modifier = Modifier.height(10.dp))
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    items(presets, key = { it.id }) { p ->
-                        val isSelected = p.name.equals(activePresetName, ignoreCase = true)
-                        Row(
-                            modifier = Modifier
-                                .height(32.dp)
-                                .clip(RoundedCornerShape(16.dp))
-                                .background(if (isSelected) Color.White.copy(alpha = 0.16f) else Color.Transparent)
-                                .border(
-                                    width = 1.dp,
-                                    color = if (isSelected) Color.White.copy(alpha = 0.60f) else Color.White.copy(alpha = 0.18f),
-                                    shape = RoundedCornerShape(16.dp)
-                                )
-                                .clickable { onSelectPreset(p) }
-                                .padding(horizontal = 14.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(
-                                text = p.name,
-                                style = AuroType.Body.copy(
-                                    color = if (isSelected) Color.White else AuroColor.TextSecondary,
-                                    fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal
-                                )
+                HorizontalDivider(color = AuroColor.Separator)
+            }
+            if (presets.isNotEmpty()) {
+                item {
+                    EditorialSectionHeader("Presets")
+                    LazyRow(
+                        contentPadding = PaddingValues(horizontal = 16.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        items(presets, key = { it.id }) { preset ->
+                            FilterChip(
+                                selected = preset.name == activePresetName,
+                                onClick = { onSelectPreset(preset) },
+                                label = { Text(preset.name) }
                             )
-                            if (!p.isBuiltin) {
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Box(
-                                    modifier = Modifier
-                                        .size(20.dp)
-                                        .clip(RoundedCornerShape(10.dp))
-                                        .clickable { onDeletePreset(p) },
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Outlined.Close,
-                                        contentDescription = stringResource(R.string.cd_delete_preset),
-                                        tint = AuroColor.TextTertiary,
-                                        modifier = Modifier.size(14.dp)
-                                    )
-                                }
-                            }
                         }
                     }
                 }
             }
-
-            // Tom & Pré-amp
             item {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(16.dp))
-                        .background(AuroColor.SurfaceGrouped)
-                        .padding(16.dp)
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Text(
-                                    text = stringResource(R.string.eq_tone_preamp_header),
-                                    style = AuroType.Caption.copy(
-                                        color = AuroColor.TextTertiary
-                                    )
-                                )
-                                Spacer(modifier = Modifier.width(10.dp))
-                                AuroSwitch(
-                                    checked = toneEnabled,
-                                    onCheckedChange = onToggleTone,
-                                    enabled = eqEnabled
-                                )
-                            }
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Text(
-                                    text = stringResource(R.string.eq_mono),
-                                    style = AuroType.Label.copy(color = AuroColor.TextSecondary)
-                                )
-                                Spacer(modifier = Modifier.width(4.dp))
-                                Checkbox(
-                                    checked = isMono,
-                                    onCheckedChange = onToggleMono,
-                                    colors = CheckboxDefaults.colors(checkedColor = Color.White, checkmarkColor = Color.Black)
-                                )
-                            }
-                        }
-
-                        Spacer(modifier = Modifier.height(10.dp))
-                        AuroToneRow(label = stringResource(R.string.eq_preamp_label), value = preampDb, range = -12f..12f, enabled = eqEnabled, onValueChange = onPreampChange)
-                        AuroToneRow(label = stringResource(R.string.eq_bass_label), value = bassDb, range = -12f..12f, enabled = eqEnabled && toneEnabled, onValueChange = onBassChange)
-                        AuroToneRow(label = stringResource(R.string.eq_treble_label), value = trebleDb, range = -12f..12f, enabled = eqEnabled && toneEnabled, onValueChange = onTrebleChange)
-                        AuroToneRow(label = stringResource(R.string.eq_balance_label), value = balance, range = -1f..1f, isBalance = true, enabled = true, onValueChange = onBalanceChange)
+                EditorialSectionHeader("Preamp & Bands")
+                Column(modifier = Modifier.padding(horizontal = 16.dp)) {
+                    WireLabeledSlider("Preamp", preampDb, -12f..12f, onPreampChange, enabled = eqEnabled)
+                    bandGains.forEachIndexed { idx, gain ->
+                        val label = EQ_FREQS.getOrElse(idx) { "Band ${idx + 1}" }
+                        WireLabeledSlider(label, gain, -12f..12f, { onBandGainChange(idx, it) }, enabled = eqEnabled)
                     }
                 }
-
-            // 10 Bandas
+                HorizontalDivider(color = AuroColor.Separator, modifier = Modifier.padding(top = 8.dp))
+            }
             item {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(16.dp))
-                        .background(AuroColor.SurfaceGrouped)
-                        .padding(16.dp)
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text(
-                        text = stringResource(R.string.eq_bands_header),
-                        style = AuroType.Caption.copy(
-                            color = AuroColor.TextTertiary
-                        )
-                    )
-                        Spacer(modifier = Modifier.height(8.dp))
-
-                        // Curva de resposta gráfica de 2dp interpolada das 10 bandas
-                        Canvas(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(48.dp)
-                                .padding(horizontal = 4.dp, vertical = 4.dp)
-                        ) {
-                            val w = size.width
-                            val h = size.height
-                            val midY = h / 2f
-
-                            // Linha de referência central 0 dB
-                            drawLine(
-                                color = Color.White.copy(alpha = 0.10f),
-                                start = androidx.compose.ui.geometry.Offset(0f, midY),
-                                end = androidx.compose.ui.geometry.Offset(w, midY),
-                                strokeWidth = 1.dp.toPx()
-                            )
-
-                            if (bandGains.isNotEmpty()) {
-                                val path = Path()
-                                val stepX = if (bandGains.size > 1) w / (bandGains.size - 1) else w
-
-                                val points = bandGains.mapIndexed { index, gain ->
-                                    val clamped = gain.coerceIn(-12f, 12f)
-                                    val x = index * stepX
-                                    val y = midY - (clamped / 12f) * (h * 0.40f)
-                                    androidx.compose.ui.geometry.Offset(x, y)
-                                }
-
-                                path.moveTo(points.first().x, points.first().y)
-                                for (i in 0 until points.size - 1) {
-                                    val p0 = points[i]
-                                    val p1 = points[i + 1]
-                                    val cx = (p0.x + p1.x) / 2f
-                                    path.cubicTo(cx, p0.y, cx, p1.y, p1.x, p1.y)
-                                }
-
-                                drawPath(
-                                    path = path,
-                                    color = Color.White,
-                                    style = Stroke(
-                                        width = 2.dp.toPx(),
-                                        cap = StrokeCap.Round,
-                                        join = StrokeJoin.Round
-                                    )
-                                )
-                            }
-                        }
-
-                        Spacer(modifier = Modifier.height(6.dp))
-
-                        bandFreqs.forEachIndexed { bandIndex, freqLabel ->
-                            val gain = bandGains.getOrElse(bandIndex) { 0f }
-                            val formattedGain = String.format(Locale.getDefault(), "%+.1f dB", gain)
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(vertical = 2.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Text(
-                                    text = freqLabel,
-                                    style = AuroType.Caption.copy(
-                                        color = AuroColor.TextPrimary,
-                                        fontFamily = FontFamily.Monospace
-                                    ),
-                                    modifier = Modifier.width(50.dp)
-                                )
-
-                                AuroSlider(
-                                    value = gain,
-                                    onValueChange = { onBandGainChange(bandIndex, it) },
-                                    valueRange = -12f..12f,
-                                    contentDescription = stringResource(R.string.cd_eq_band, freqLabel),
-                                    stateDescription = formattedGain,
-                                    enabled = eqEnabled,
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .height(36.dp)
-                                )
-
-                                Text(
-                                    text = formattedGain,
-                                    style = AuroType.Caption.copy(
-                                        color = AuroColor.TextSecondary,
-                                        fontFamily = FontFamily.Monospace,
-                                        fontFeatureSettings = "tnum"
-                                    ),
-                                    textAlign = TextAlign.End,
-                                    modifier = Modifier.width(54.dp)
-                                )
-                            }
-                        }
-                    }
+                    Text("Tone", style = AuroType.Body)
+                    AuroSwitch(checked = toneEnabled, onCheckedChange = onToggleTone)
+                }
+                Column(modifier = Modifier.padding(horizontal = 16.dp)) {
+                    WireLabeledSlider("Bass", bassDb, -12f..12f, onBassChange, enabled = toneEnabled)
+                    WireLabeledSlider("Treble", trebleDb, -12f..12f, onTrebleChange, enabled = toneEnabled)
+                    WireLabeledSlider("Balance", balance, -1f..1f, onBalanceChange)
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text("Mono", style = AuroType.Body)
+                    AuroSwitch(checked = isMono, onCheckedChange = onToggleMono)
                 }
             }
-
-        // Fade sutil de 16dp no topo
-        AuroTopFade(modifier = Modifier.align(Alignment.TopCenter))
+        }
     }
-}
 }
 
 @Composable
-private fun AuroToneRow(
+private fun WireLabeledSlider(
     label: String,
     value: Float,
     range: ClosedFloatingPointRange<Float>,
-    isBalance: Boolean = false,
-    enabled: Boolean = true,
-    onValueChange: (Float) -> Unit
+    onChange: (Float) -> Unit,
+    enabled: Boolean = true
 ) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(vertical = 2.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Text(
-            text = label,
-            style = AuroType.Label.copy(
-                color = if (enabled) AuroColor.TextSecondary else AuroColor.TextTertiary
-            ),
-            modifier = Modifier.width(86.dp)
-        )
-        val textVal = if (isBalance) {
-            when {
-                value < -0.05f -> "L ${(value * -100).roundToInt()}%"
-                value > 0.05f -> "R ${(value * 100).roundToInt()}%"
-                else -> stringResource(R.string.eq_balance_center)
-            }
-        } else {
-            String.format(Locale.getDefault(), "%+.1f dB", value)
+    Column(modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            Text(label, style = AuroType.Subtitle)
+            Text(String.format(Locale.US, "%+.1f", value), style = AuroType.MicroLabel)
         }
-        AuroSlider(
-            value = value,
-            onValueChange = onValueChange,
-            valueRange = range,
-            contentDescription = label,
-            stateDescription = textVal,
-            enabled = enabled,
-            modifier = Modifier
-                .weight(1f)
-                .height(36.dp)
-        )
-        Text(
-            text = textVal,
-            style = AuroType.Caption.copy(
-                color = if (enabled) AuroColor.TextPrimary else AuroColor.TextTertiary,
-                fontFamily = FontFamily.Monospace,
-                fontFeatureSettings = "tnum"
-            ),
-            textAlign = TextAlign.End,
-            modifier = Modifier.width(54.dp)
-        )
+        AuroSlider(value = value, onValueChange = onChange, valueRange = range, enabled = enabled)
     }
 }

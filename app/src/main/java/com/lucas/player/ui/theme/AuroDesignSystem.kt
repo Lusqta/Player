@@ -1,54 +1,35 @@
 package com.lucas.player.ui.theme
 
 import android.graphics.Bitmap
-import android.graphics.RuntimeShader
 import android.os.Build
 import android.provider.Settings
 import android.view.View
-import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.FiniteAnimationSpec
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.snap
-import androidx.compose.animation.core.spring
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.State
 import androidx.compose.runtime.compositionLocalOf
-import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.ShaderBrush
 import androidx.compose.ui.graphics.Shape
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -56,98 +37,72 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.palette.graphics.Palette
-import com.lucas.player.R
 import com.lucas.player.ui.components.AuroHaptics
-import kotlin.math.PI
-import kotlin.math.cos
-import kotlin.math.max
-import kotlin.math.sin
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 /**
- * AURŌ DESIGN SYSTEM — EDITORIAL DARK OLED
- * - Fundo absoluto OLED (#050505)
- * - Cores de acento adaptativas extraídas da capa tocando
- * - Controles 100% acromáticos (branco puro sobre grafite/preto)
- * - Fundo animado DUAL_COLOR_BLUR_AGSL em API 33+ com fallback radial
+ * Bare monochrome wireframe theme for Auro Player.
+ * Styling, shaders, custom fonts, and decorative animations are intentionally stripped
+ * while preparing the new :designsystem module.
  */
 
-// ───────────────────────────── Tokens Editorial Dark OLED ─────────────────────────────
-
 object AuroColor {
-    val Canvas = Color(0xFF050505)                      // Fundo OLED profundo
-    val Black = Canvas                                  // Alias
-    val SurfaceCard = Color(0xFF151518)                 // Cards de álbuns, configurações, mini player
-    val SurfaceGrouped = Color(0xFF1C1C20)              // Sheets, diálogos, grupos do EQ
-    val SurfaceElevated = Color(0xFF25252A)             // Placeholders, pílulas elevadas
-    val ControlGlass = Color.White.copy(alpha = 0.22f)  // Botões de controle translúcidos
-    val PillMuted = Color.White.copy(alpha = 0.12f)     // Pílulas secundárias ("Ver tudo")
-    val TextPrimary = Color(0xFFFFFFFF)                 // Texto principal 100% branco
-    val TextSecondary = Color.White.copy(alpha = 0.62f) // Rótulos secundários 62% branco
-    val TextTertiary = Color.White.copy(alpha = 0.46f)  // Rótulos terciários 46% branco (WCAG em dicas/legendas)
-    val LyricsInactive = Color.White.copy(alpha = 0.28f)// Exclusivo para versos inativos da letra
-    val ScrubberTrack = Color.White.copy(alpha = 0.20f) // Trilho inativo do scrubber
-    val Separator = Color.White.copy(alpha = 0.08f)     // Divisores sutis
-    val Hairline = Separator                            // Alias
-    val IconMono = Color(0xFFEBEBF5).copy(alpha = 0.85f)// Ícones monocromáticos
-    val ToggleGreen = Color(0xFF34C759)                 // Chave ativa padrão
-    val Danger = Color(0xFFFF453A)                      // Ações destrutivas
-    val Track = ScrubberTrack                           // Alias
+    val Canvas = Color(0xFF000000)
+    val Black = Canvas
+    val SurfaceCard = Color(0xFF121212)
+    val SurfaceGrouped = Color(0xFF181818)
+    val SurfaceElevated = Color(0xFF222222)
+    val ControlGlass = Color(0xFF222222)
+    val PillMuted = Color(0xFF1C1C1C)
+    val TextPrimary = Color(0xFFFFFFFF)
+    val TextSecondary = Color(0xFFB0B0B0)
+    val TextTertiary = Color(0xFF808080)
+    val LyricsInactive = Color(0xFF707070)
+    val ScrubberTrack = Color(0xFF2A2A2A)
+    val Separator = Color(0xFF2A2A2A)
+    val Hairline = Separator
+    val IconMono = Color(0xFFFFFFFF)
+    val ToggleGreen = Color(0xFFFFFFFF)
+    val Danger = Color(0xFFB0B0B0)
+    val Track = ScrubberTrack
 }
 
-// ───────────────────────────── Tipografia ─────────────────────────────
-
-val PlusJakartaFontFamily = FontFamily(
-    Font(R.font.plus_jakarta_sans_regular, FontWeight.Normal),
-    Font(R.font.plus_jakarta_sans_medium, FontWeight.Medium),
-    Font(R.font.plus_jakarta_sans_semibold, FontWeight.SemiBold),
-    Font(R.font.plus_jakarta_sans_bold, FontWeight.Bold)
-)
-
-val ManropeFontFamily = FontFamily(
-    Font(R.font.manrope_regular, FontWeight.Normal),
-    Font(R.font.manrope_medium, FontWeight.Medium),
-    Font(R.font.manrope_semibold, FontWeight.SemiBold),
-    Font(R.font.manrope_bold, FontWeight.Bold)
-)
-
-val AuroFontFamily: FontFamily = PlusJakartaFontFamily // Troque para ManropeFontFamily para comparar
+val PlusJakartaFontFamily: FontFamily = FontFamily.Default
+val ManropeFontFamily: FontFamily = FontFamily.Default
+val AuroFontFamily: FontFamily = FontFamily.Default
 
 object AuroType {
     val GreetingTitle = TextStyle(
-        fontFamily = AuroFontFamily,
-        fontSize = 28.sp,
-        lineHeight = 34.sp,
+        fontFamily = FontFamily.Default,
+        fontSize = 24.sp,
+        lineHeight = 30.sp,
         fontWeight = FontWeight.SemiBold,
-        letterSpacing = (-0.3).sp,
         color = AuroColor.TextPrimary
     )
     val HeroName = TextStyle(
-        fontFamily = AuroFontFamily,
-        fontSize = 32.sp,
-        lineHeight = 38.sp,
+        fontFamily = FontFamily.Default,
+        fontSize = 28.sp,
+        lineHeight = 34.sp,
         fontWeight = FontWeight.Bold,
-        letterSpacing = (-0.4).sp,
         color = AuroColor.TextPrimary
     )
     val NowPlayingTitle = TextStyle(
-        fontFamily = AuroFontFamily,
-        fontSize = 24.sp,
-        lineHeight = 30.sp,
-        fontWeight = FontWeight.Bold,
-        letterSpacing = (-0.3).sp,
-        color = AuroColor.TextPrimary
-    )
-    val SectionTitle = TextStyle(
-        fontFamily = AuroFontFamily,
+        fontFamily = FontFamily.Default,
         fontSize = 20.sp,
         lineHeight = 26.sp,
         fontWeight = FontWeight.SemiBold,
         color = AuroColor.TextPrimary
     )
+    val SectionTitle = TextStyle(
+        fontFamily = FontFamily.Default,
+        fontSize = 18.sp,
+        lineHeight = 24.sp,
+        fontWeight = FontWeight.SemiBold,
+        color = AuroColor.TextPrimary
+    )
     val LyricsActive = TextStyle(
-        fontFamily = AuroFontFamily,
+        fontFamily = FontFamily.Default,
         fontSize = 18.sp,
         lineHeight = 24.sp,
         fontWeight = FontWeight.Medium,
@@ -155,43 +110,42 @@ object AuroType {
         color = AuroColor.TextPrimary
     )
     val LyricsInactive = TextStyle(
-        fontFamily = AuroFontFamily,
-        fontSize = 17.sp,
-        lineHeight = 23.sp,
+        fontFamily = FontFamily.Default,
+        fontSize = 16.sp,
+        lineHeight = 22.sp,
         fontWeight = FontWeight.Normal,
         textAlign = TextAlign.Center,
         color = AuroColor.LyricsInactive
     )
     val CardTitle = TextStyle(
-        fontFamily = AuroFontFamily,
-        fontSize = 15.sp,
-        lineHeight = 19.sp,
-        fontWeight = FontWeight.SemiBold,
+        fontFamily = FontFamily.Default,
+        fontSize = 14.sp,
+        lineHeight = 18.sp,
+        fontWeight = FontWeight.Medium,
         color = AuroColor.TextPrimary
     )
     val TrackTitle = TextStyle(
-        fontFamily = AuroFontFamily,
-        fontSize = 13.5.sp,
+        fontFamily = FontFamily.Default,
+        fontSize = 14.sp,
         lineHeight = 18.sp,
         fontWeight = FontWeight.Normal,
         color = AuroColor.TextPrimary
     )
     val Subtitle = TextStyle(
-        fontFamily = AuroFontFamily,
-        fontSize = 13.sp,
-        lineHeight = 17.sp,
+        fontFamily = FontFamily.Default,
+        fontSize = 12.sp,
+        lineHeight = 16.sp,
         fontWeight = FontWeight.Normal,
         color = AuroColor.TextSecondary
     )
     val MicroLabel = TextStyle(
-        fontFamily = AuroFontFamily,
+        fontFamily = FontFamily.Default,
         fontSize = 11.sp,
         lineHeight = 14.sp,
-        fontWeight = FontWeight.Medium,
-        color = Color.White.copy(alpha = 0.75f)
+        fontWeight = FontWeight.Normal,
+        color = AuroColor.TextSecondary
     )
 
-    // Aliases para manter total compatibilidade com o restante do app
     val LargeTitle = GreetingTitle
     val Body = TrackTitle
     val Caption = Subtitle
@@ -199,11 +153,11 @@ object AuroType {
     val Display = HeroName
     val Title = SectionTitle
     val FastScroller = TextStyle(
-        fontFamily = AuroFontFamily,
-        fontSize = 8.5.sp,
-        lineHeight = 10.sp,
+        fontFamily = FontFamily.Default,
+        fontSize = 9.sp,
+        lineHeight = 11.sp,
         fontWeight = FontWeight.Normal,
-        color = Color.White.copy(alpha = 0.40f)
+        color = AuroColor.TextTertiary
     )
 }
 
@@ -212,7 +166,7 @@ object AuroSpace {
     val m = 12.dp
     val l = 16.dp
     val TouchTarget = 48.dp
-    val ScreenMargin = 24.dp
+    val ScreenMargin = 16.dp
 }
 
 object AuroHeight {
@@ -226,52 +180,47 @@ object AuroHeight {
 object AuroRadius {
     val hero = 0.dp
     val cover = 0.dp
-    val card = 24.dp
+    val card = 0.dp
     val artist = 0.dp
     val thumbnail = 0.dp
-    val pill = 999.dp
+    val pill = 4.dp
 }
 
 val AuroSquircle = RoundedCornerShape(0.dp)
 
 object AuroMotion {
-    // Spatial: posição, escala, tamanho, forma (elásticas e interrompíveis)
-    fun <T> spatialFast(): FiniteAnimationSpec<T> = spring(dampingRatio = 0.72f, stiffness = 520f)
-    fun <T> spatialDefault(): FiniteAnimationSpec<T> = spring(dampingRatio = 0.80f, stiffness = 340f)
+    fun <T> spatialFast(): FiniteAnimationSpec<T> = snap()
+    fun <T> spatialDefault(): FiniteAnimationSpec<T> = snap()
+    fun <T> effectsFast(): FiniteAnimationSpec<T> = snap()
+    fun <T> effectsDefault(): FiniteAnimationSpec<T> = snap()
+    fun <T> spec(reduceMotion: Boolean, normal: FiniteAnimationSpec<T>): FiniteAnimationSpec<T> = snap()
 
-    // Effects: cor e opacidade (damping = 1.0, ZERO overshoot)
-    fun <T> effectsFast(): FiniteAnimationSpec<T> = spring(dampingRatio = 1.0f, stiffness = 600f)
-    fun <T> effectsDefault(): FiniteAnimationSpec<T> = spring(dampingRatio = 1.0f, stiffness = 260f)
-
-    fun <T> spec(reduceMotion: Boolean, normal: FiniteAnimationSpec<T>): FiniteAnimationSpec<T> =
-        if (reduceMotion) snap() else normal
-
-    val Emphasized = CubicBezierEasing(0.2f, 0f, 0f, 1f)   // Suave e responsivo
-    const val ColorMs = 700                                 // Transição de cores da capa
-    fun <T> accent(): FiniteAnimationSpec<T> = effectsDefault()
-    fun <T> liquid(): FiniteAnimationSpec<T> = spatialDefault()
-    fun <T> press(): FiniteAnimationSpec<T> = spatialFast()
+    val Emphasized = CubicBezierEasing(0.2f, 0f, 0f, 1f)
+    const val ColorMs = 0
+    fun <T> accent(): FiniteAnimationSpec<T> = snap()
+    fun <T> liquid(): FiniteAnimationSpec<T> = snap()
+    fun <T> press(): FiniteAnimationSpec<T> = snap()
 }
 
-// ─────────────────────── Cor da capa -> Glow & Mesh ───────────────────────
+// ─────────────────────── Color Math (Preserved for Unit Tests & Backend) ───────────────────────
 
 @Immutable
 data class AuroAccent(
     val a: Color,
     val b: Color,
-    val mesh1: Color = Color(0xFF28282C),
-    val mesh2: Color = Color(0xFF16161A),
-    val mesh3: Color = Color(0xFF202024),
-    val mesh4: Color = Color(0xFF101012)
+    val mesh1: Color = Color(0xFF181818),
+    val mesh2: Color = Color(0xFF121212),
+    val mesh3: Color = Color(0xFF181818),
+    val mesh4: Color = Color(0xFF000000)
 ) {
     companion object {
         val Neutral = AuroAccent(
-            a = Color(0xFF0A84FF),
-            b = Color(0xFF0071E3),
-            mesh1 = Color(0xFF28282C),
-            mesh2 = Color(0xFF16161A),
-            mesh3 = Color(0xFF202024),
-            mesh4 = Color(0xFF101012)
+            a = Color(0xFFFFFFFF),
+            b = Color(0xFFB0B0B0),
+            mesh1 = Color(0xFF181818),
+            mesh2 = Color(0xFF121212),
+            mesh3 = Color(0xFF181818),
+            mesh4 = Color(0xFF000000)
         )
     }
 }
@@ -375,28 +324,20 @@ object CoverGlow {
 
     suspend fun extractVibrantPageColor(cover: Bitmap?): Color = withContext(Dispatchers.Default) {
         if (cover == null) return@withContext AuroColor.Canvas
-
         val cacheKey = cover.hashCode()
         vibrantPageCache[cacheKey]?.let { return@withContext it }
-
         try {
             val swBitmap = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && cover.config == Bitmap.Config.HARDWARE) {
                 cover.copy(Bitmap.Config.ARGB_8888, false) ?: return@withContext AuroColor.Canvas
             } else {
                 cover
             }
-
             val p = Palette.from(swBitmap).maximumColorCount(24).resizeBitmapArea(96 * 96).generate()
             val swatches = listOfNotNull(
-                p.vibrantSwatch,
-                p.lightVibrantSwatch,
-                p.darkVibrantSwatch,
-                p.dominantSwatch,
-                p.mutedSwatch
+                p.vibrantSwatch, p.lightVibrantSwatch, p.darkVibrantSwatch, p.dominantSwatch, p.mutedSwatch
             )
             val seed = swatches.maxByOrNull { it.population * (0.25f + it.hsl[1]) }
             val result = GlowTone.fitVibrantPageColor(seed?.rgb ?: 0xFF28282C.toInt())
-
             if (vibrantPageCache.size > 100) vibrantPageCache.clear()
             vibrantPageCache[cacheKey] = result
             result
@@ -407,51 +348,25 @@ object CoverGlow {
 
     suspend fun from(cover: Bitmap?): AuroAccent = withContext(Dispatchers.Default) {
         if (cover == null) return@withContext AuroAccent.Neutral
-
         val cacheKey = cover.hashCode()
         memoryCache[cacheKey]?.let { return@withContext it }
-
         try {
             val swBitmap = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && cover.config == Bitmap.Config.HARDWARE) {
                 cover.copy(Bitmap.Config.ARGB_8888, false) ?: return@withContext AuroAccent.Neutral
             } else {
                 cover
             }
-
             val p = Palette.from(swBitmap).maximumColorCount(24).resizeBitmapArea(96 * 96).generate()
-            val swatches = listOfNotNull(p.vibrantSwatch, p.lightVibrantSwatch, p.darkVibrantSwatch, p.dominantSwatch, p.mutedSwatch)
+            val swatches = listOfNotNull(
+                p.vibrantSwatch, p.lightVibrantSwatch, p.darkVibrantSwatch, p.dominantSwatch, p.mutedSwatch
+            )
             val seed = swatches.maxByOrNull { it.population * (0.25f + it.hsl[1]) }
-
             val (aInt, bInt) = if (seed != null) {
                 GlowTone.fit(seed.rgb)
             } else {
-                0xFF9A1D1D.toInt() to 0xFF6B181A.toInt()
+                0xFFFFFFFF.toInt() to 0xFFB0B0B0.toInt()
             }
-
-            val m1 = GlowTone.fitMeshColor(p.vibrantSwatch?.rgb ?: seed?.rgb ?: 0xFF6B181A.toInt())
-            var m2 = GlowTone.fitMeshColor(p.darkVibrantSwatch?.rgb ?: p.dominantSwatch?.rgb ?: 0xFF241126.toInt())
-            if (m2 == m1) {
-                val hsl = GlowTone.rgbToHsl(m1.red, m1.green, m1.blue)
-                if (hsl[1] >= 0.10f) {
-                    val hShifted = (hsl[0] + 35f / 360f) % 1f
-                    m2 = Color(GlowTone.hslToArgb(hShifted, hsl[1], hsl[2]))
-                } else {
-                    val lShifted = (hsl[2] - 0.05f).coerceAtLeast(0.07f)
-                    m2 = Color(GlowTone.hslToArgb(0f, 0f, lShifted))
-                }
-            }
-            val m3 = GlowTone.fitMeshColor(p.lightVibrantSwatch?.rgb ?: p.mutedSwatch?.rgb ?: 0xFF2A1015.toInt())
-            val m4 = GlowTone.fitMeshColor(seed?.rgb ?: 0xFF120A14.toInt())
-
-            val finalAccent = AuroAccent(
-                a = Color(aInt),
-                b = Color(bInt),
-                mesh1 = m1,
-                mesh2 = m2,
-                mesh3 = m3,
-                mesh4 = m4
-            )
-
+            val finalAccent = AuroAccent(a = Color(aInt), b = Color(bInt))
             if (memoryCache.size > 100) memoryCache.clear()
             memoryCache[cacheKey] = finalAccent
             finalAccent
@@ -460,9 +375,6 @@ object CoverGlow {
         }
     }
 }
-
-
-// ─────────────────── CompositionLocals & Tema ───────────────────
 
 class AuroAccentState(
     val a: State<Color>,
@@ -494,8 +406,24 @@ fun rememberReduceMotion(): Boolean {
     val override = LocalReduceMotionOverride.current
     if (override != null) return override
     val context = LocalContext.current
-    return remember { Settings.Global.getFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f }
+    return remember {
+        Settings.Global.getFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f
+    }
 }
+
+private val WireframeColorScheme = darkColorScheme(
+    primary = Color.White,
+    onPrimary = Color.Black,
+    secondary = Color(0xFFB0B0B0),
+    onSecondary = Color.Black,
+    background = Color.Black,
+    onBackground = Color.White,
+    surface = Color(0xFF121212),
+    onSurface = Color.White,
+    surfaceVariant = Color(0xFF1C1C1C),
+    onSurfaceVariant = Color(0xFFB0B0B0),
+    outline = Color(0xFF2A2A2A)
+)
 
 @Composable
 fun AuroTheme(
@@ -504,70 +432,55 @@ fun AuroTheme(
     reduceMotionOverride: Boolean? = null,
     content: @Composable () -> Unit
 ) {
-    val reduce = if (reduceMotionOverride != null) reduceMotionOverride else rememberReduceMotion()
-    val a = animateColorAsState(accent.a, if (reduce) tween(0) else AuroMotion.accent(), label = "accentA")
-    val b = animateColorAsState(accent.b, if (reduce) tween(0) else AuroMotion.accent(), label = "accentB")
-    val m1 = animateColorAsState(accent.mesh1, if (reduce) tween(0) else AuroMotion.accent(), label = "mesh1")
-    val m2 = animateColorAsState(accent.mesh2, if (reduce) tween(0) else AuroMotion.accent(), label = "mesh2")
-    val m3 = animateColorAsState(accent.mesh3, if (reduce) tween(0) else AuroMotion.accent(), label = "mesh3")
-    val m4 = animateColorAsState(accent.mesh4, if (reduce) tween(0) else AuroMotion.accent(), label = "mesh4")
-
-    val state = remember(a, b, m1, m2, m3, m4) { AuroAccentState(a, b, m1, m2, m3, m4) }
+    val neutral = AuroAccent.Neutral
+    val state = remember {
+        AuroAccentState(
+            a = mutableStateOf(neutral.a),
+            b = mutableStateOf(neutral.b),
+            mesh1 = mutableStateOf(neutral.mesh1),
+            mesh2 = mutableStateOf(neutral.mesh2),
+            mesh3 = mutableStateOf(neutral.mesh3),
+            mesh4 = mutableStateOf(neutral.mesh4)
+        )
+    }
 
     CompositionLocalProvider(
         LocalAuroAccent provides state,
         LocalReduceMotionOverride provides reduceMotionOverride
     ) {
-        Box(
-            Modifier
-                .fillMaxSize()
-                .background(AuroColor.Black)
-        ) {
-            content()
+        MaterialTheme(colorScheme = WireframeColorScheme) {
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .background(Color.Black)
+            ) {
+                content()
+            }
         }
     }
 }
-
-// ─────────────────────────── Superfícies Editorial OLED ───────────────────────────
 
 enum class AuroGlassKind { Button, Card }
 
 @Composable
 fun LiquidGlassSurface(
     modifier: Modifier = Modifier,
-    shape: Shape = CircleShape,
+    shape: Shape = RoundedCornerShape(0.dp),
     onClick: (() -> Unit)? = null,
     haptic: ((View) -> Unit)? = { AuroHaptics.click(it) },
     content: @Composable BoxScope.() -> Unit
 ) {
     val view = LocalView.current
-    val interaction = remember { MutableInteractionSource() }
-    val pressed by interaction.collectIsPressedAsState()
-    val pressScale by animateFloatAsState(
-        targetValue = if (pressed) 0.95f else 1f,
-        animationSpec = spring(dampingRatio = 0.75f, stiffness = 500f),
-        label = "glassPressScale"
-    )
-
     val clickModifier = if (onClick != null) {
-        Modifier.clickable(interactionSource = interaction, indication = null) {
+        Modifier.clickable {
             haptic?.invoke(view)
             onClick()
         }
     } else Modifier
 
-    val isButton = shape == CircleShape
-    val surfaceColor = if (isButton) AuroColor.ControlGlass else Color(0xD118181B)
-
     Box(
         modifier = modifier
-            .graphicsLayer {
-                scaleX = pressScale
-                scaleY = pressScale
-            }
-            .clip(shape)
-            .background(surfaceColor, shape)
-            .border(0.5.dp, Color.White.copy(alpha = 0.10f), shape)
+            .background(AuroColor.SurfaceCard)
             .then(clickModifier),
         contentAlignment = Alignment.Center,
         content = content
@@ -583,12 +496,8 @@ fun AuroGlass(
     cornerRadius: Dp? = null,
     content: @Composable BoxScope.() -> Unit
 ) {
-    val isButton = kind == AuroGlassKind.Button
-    val shape = if (isButton) CircleShape else RoundedCornerShape(cornerRadius ?: AuroRadius.card)
-
     LiquidGlassSurface(
         modifier = modifier,
-        shape = shape,
         onClick = onClick,
         haptic = haptic,
         content = content
@@ -600,104 +509,7 @@ fun AnimatedDualColorBackground(
     color1: Color,
     color2: Color,
     isPlaying: Boolean = true,
-    modifier: Modifier = Modifier,
-    content: @Composable BoxScope.() -> Unit = {}
+    modifier: Modifier = Modifier
 ) {
-    val reduceMotion = rememberReduceMotion()
-    val animC1 by animateColorAsState(
-        targetValue = color1,
-        animationSpec = tween(AuroMotion.ColorMs, easing = AuroMotion.Emphasized),
-        label = "dualBgColor1"
-    )
-    val animC2 by animateColorAsState(
-        targetValue = color2,
-        animationSpec = tween(AuroMotion.ColorMs, easing = AuroMotion.Emphasized),
-        label = "dualBgColor2"
-    )
-    val transition = rememberInfiniteTransition(label = "dualColorOrbit")
-    val phase by transition.animateFloat(
-        initialValue = 0f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(14000, easing = LinearEasing),
-            repeatMode = RepeatMode.Restart
-        ),
-        label = "orbitPhase"
-    )
-
-    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-        val shader = remember { RuntimeShader(DUAL_COLOR_BLUR_AGSL) }
-        val brush = remember(shader) { ShaderBrush(shader) }
-        Box(
-            modifier = modifier
-                .fillMaxSize()
-                .drawBehind {
-                    val t = if (isPlaying && !reduceMotion) (phase * 2f * PI).toFloat() else 0f
-                    shader.setFloatUniform("uSize", size.width, size.height)
-                    shader.setFloatUniform("uTime", t)
-                    shader.setFloatUniform("uColor1", animC1.red, animC1.green, animC1.blue)
-                    shader.setFloatUniform("uColor2", animC2.red, animC2.green, animC2.blue)
-                    drawRect(brush)
-                },
-            content = content
-        )
-    } else {
-        Box(
-            modifier = modifier
-                .fillMaxSize()
-                .background(Color(0xFF050505))
-                .drawBehind {
-                    val t = if (isPlaying && !reduceMotion) (phase * 2f * PI).toFloat() else 0f
-                    val w = size.width
-                    val h = size.height
-                    drawRect(
-                        Brush.radialGradient(
-                            colors = listOf(animC1.copy(alpha = 0.72f), animC1.copy(alpha = 0.28f), Color.Transparent),
-                            center = Offset(w * (0.35f + 0.28f * cos(t)), h * (0.28f + 0.16f * sin(t))),
-                            radius = max(w, h) * 0.85f
-                        )
-                    )
-                    drawRect(
-                        Brush.radialGradient(
-                            colors = listOf(animC2.copy(alpha = 0.65f), animC2.copy(alpha = 0.24f), Color.Transparent),
-                            center = Offset(w * (0.65f + 0.26f * cos(-t + 2.1f)), h * (0.62f + 0.18f * sin(-t + 2.1f))),
-                            radius = max(w, h) * 0.90f
-                        )
-                    )
-                },
-            content = content
-        )
-    }
+    Box(modifier = modifier.fillMaxSize().background(Color.Black))
 }
-
-private const val DUAL_COLOR_BLUR_AGSL = """
-uniform float2 uSize;
-uniform float  uTime;
-uniform float3 uColor1;
-uniform float3 uColor2;
-
-half4 main(float2 fragCoord) {
-    float2 uv = fragCoord / uSize;
-    float2 aspect = float2(uSize.x / max(uSize.y, 1.0), 1.0);
-
-    // 2 núcleos borrados em órbita orgânica suave
-    float2 p1 = float2(0.50 + 0.06 * cos(uTime), 0.26 + 0.04 * sin(uTime * 0.9));
-    float2 p2 = float2(0.18 + 0.06 * cos(-uTime + 2.2), 0.64 + 0.05 * sin(-uTime * 0.8 + 1.4));
-
-    float d1 = length((uv - p1) * aspect);
-    float d2 = length((uv - p2) * aspect);
-
-    // Queda gaussiana ultra suave (efeito blur real sem bandas)
-    float w1 = exp(-d1 * d1 * 5.5);
-    float w2 = exp(-d2 * d2 * 7.0);
-
-    float3 base = float3(0.020, 0.020, 0.024);
-    float3 col = base + uColor1 * w1 * 0.60 + uColor2 * w2 * 0.38;
-
-    // Vinheta discreta nas bordas para contraste dos controles brancos
-    float vig = 1.0 - smoothstep(0.55, 1.35, length((uv - float2(0.5, 0.48)) * float2(1.0, 1.15))) * 0.45;
-    col *= vig;
-
-    return half4(half3(col), 1.0);
-}
-"""

@@ -20,4 +20,4 @@ dependencyResolutionManagement {
 }
 
 rootProject.name = "Player"
-include(":app")
+include(":app", ":designsystem", ":designsystem-catalog")

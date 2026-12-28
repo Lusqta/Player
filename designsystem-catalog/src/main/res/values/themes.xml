@@ -1,0 +1,3 @@
+<resources>
+    <style name="Theme.AuroDS" parent="android:Theme.Material.NoActionBar" />
+</resources>
