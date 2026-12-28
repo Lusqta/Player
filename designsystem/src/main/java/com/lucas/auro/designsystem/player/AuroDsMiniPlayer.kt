@@ -21,7 +21,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -35,7 +37,8 @@ import com.lucas.auro.designsystem.theme.AuroDs
 /**
  * Floating concentric Mini Player over live scrolling content using [AuroDsOrganicGlassBox].
  * - Flush 1:1 album artwork (64.dp) clipped strictly by the container's left squircle corners.
- * - Pure neutral/smoked organic glass (no album tint, no milky wash, no thick border).
+ * - Pure neutral/obsidian organic crystal glass matching the reference video physics.
+ * - Subtle text shadow protects legibility when bright light orbs or white covers glide behind.
  * - Only 2 clean trailing controls (Play/Pause & Next) without surrounding circles.
  */
 @Composable
@@ -44,7 +47,7 @@ fun AuroDsMiniPlayer(
     artist: String,
     isPlaying: Boolean,
     backdropState: AuroDsBackdropState,
-    glassSpec: AuroDsOrganicGlassSpec = AuroDsOrganicGlassSpec.SmokedOrganic,
+    glassSpec: AuroDsOrganicGlassSpec = AuroDsOrganicGlassSpec.Crystal,
     horizontalMargin: Dp = AuroDs.spacing.itemGap,
     onClick: () -> Unit = {},
     onPlayPause: () -> Unit = {},
@@ -54,6 +57,11 @@ fun AuroDsMiniPlayer(
 ) {
     val screenRadius = rememberAuroDeviceCornerRadius()
     val cornerRadius = concentricCornerRadius(screenRadius, horizontalMargin, minRadius = 18.dp)
+    val labelShadow = Shadow(
+        color = Color.Black.copy(alpha = 0.32f),
+        offset = Offset(0f, 1f),
+        blurRadius = 6f
+    )
 
     AuroDsOrganicGlassBox(
         backdropState = backdropState,
@@ -82,15 +90,15 @@ fun AuroDsMiniPlayer(
             ) {
                 Text(
                     text = title,
-                    style = AuroDs.typography.label,
+                    style = AuroDs.typography.label.copy(shadow = labelShadow),
                     color = Color.White,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
                 Text(
                     text = artist,
-                    style = AuroDs.typography.caption,
-                    color = Color.White.copy(alpha = 0.72f),
+                    style = AuroDs.typography.caption.copy(shadow = labelShadow),
+                    color = Color.White.copy(alpha = 0.78f),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -121,7 +129,7 @@ fun AuroDsMiniPlayer(
                 Icon(
                     imageVector = Icons.Rounded.SkipNext,
                     contentDescription = "Próxima",
-                    tint = Color.White.copy(alpha = 0.92f),
+                    tint = Color.White.copy(alpha = 0.94f),
                     modifier = Modifier.size(24.dp)
                 )
             }

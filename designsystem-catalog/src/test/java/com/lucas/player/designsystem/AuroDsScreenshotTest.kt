@@ -22,30 +22,21 @@ class AuroDsScreenshotTest {
     val composeRule = createComposeRule()
 
     @Test
-    fun ds_glass_miniplayer_smoked() {
+    fun ds_crystal_glass_lab() {
         composeRule.setContent {
-            CatalogRoot(initialTab = 0, initialAlbumIndex = 0, initialGlassPreset = 0, animateBackdrop = false)
+            CatalogRoot(initialTab = 3, initialAlbumIndex = 0, animateBackdrop = false)
         }
         composeRule.waitForIdle()
-        composeRule.onRoot().captureRoboImage("build/outputs/roborazzi/ds_glass_miniplayer_smoked.png")
+        composeRule.onRoot().captureRoboImage("build/outputs/roborazzi/ds_crystal_glass_lab.png")
     }
 
     @Test
-    fun ds_glass_miniplayer_clear() {
+    fun ds_crystal_miniplayer_home() {
         composeRule.setContent {
-            CatalogRoot(initialTab = 0, initialAlbumIndex = 0, initialGlassPreset = 1, animateBackdrop = false)
+            CatalogRoot(initialTab = 0, initialAlbumIndex = 0, animateBackdrop = false)
         }
         composeRule.waitForIdle()
-        composeRule.onRoot().captureRoboImage("build/outputs/roborazzi/ds_glass_miniplayer_clear.png")
-    }
-
-    @Test
-    fun ds_glass_miniplayer_frosted() {
-        composeRule.setContent {
-            CatalogRoot(initialTab = 0, initialAlbumIndex = 0, initialGlassPreset = 2, animateBackdrop = false)
-        }
-        composeRule.waitForIdle()
-        composeRule.onRoot().captureRoboImage("build/outputs/roborazzi/ds_glass_miniplayer_frosted.png")
+        composeRule.onRoot().captureRoboImage("build/outputs/roborazzi/ds_crystal_miniplayer_home.png")
     }
 
     @Test

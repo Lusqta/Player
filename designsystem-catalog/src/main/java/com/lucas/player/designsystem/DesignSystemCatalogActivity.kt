@@ -5,6 +5,13 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.annotation.DrawableRes
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -28,17 +35,15 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.Layers
 import androidx.compose.material.icons.rounded.Palette
-import androidx.compose.material.icons.rounded.Pause
-import androidx.compose.material.icons.rounded.PlayArrow
-import androidx.compose.material.icons.rounded.SkipNext
-import androidx.compose.material.icons.rounded.Widgets
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
@@ -48,30 +53,35 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.lucas.auro.designsystem.components.AuroDsAlbumGridTile
 import com.lucas.auro.designsystem.components.AuroDsTrackRow
+import com.lucas.auro.designsystem.glass.AuroDsOrganicGlassBox
 import com.lucas.auro.designsystem.glass.AuroDsOrganicGlassSpec
 import com.lucas.auro.designsystem.glass.auroBackdropSource
 import com.lucas.auro.designsystem.glass.rememberAuroBackdropState
 import com.lucas.auro.designsystem.player.AuroDsMiniPlayer
 import com.lucas.auro.designsystem.player.AuroDsPlayerScreen
-import com.lucas.auro.designsystem.shape.ContinuousRoundedCornerShape
-import com.lucas.auro.designsystem.shape.concentricCornerRadius
-import com.lucas.auro.designsystem.shape.rememberAuroDeviceCornerRadius
 import com.lucas.auro.designsystem.surface.AuroDsSurface
 import com.lucas.auro.designsystem.theme.AuroDs
 import com.lucas.auro.designsystem.theme.AuroDsAlbumAccent
 import com.lucas.auro.designsystem.theme.AuroDsTheme
+import kotlin.math.PI
+import kotlin.math.cos
+import kotlin.math.sin
 
 class DesignSystemCatalogActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -87,7 +97,7 @@ internal enum class CatalogTab(val label: String, val icon: ImageVector) {
     HOME("Início", Icons.Rounded.Home),
     TOKENS("Tokens", Icons.Rounded.Palette),
     PLAYER("Player", Icons.Rounded.Layers),
-    SHAPES("Formas", Icons.Rounded.Widgets)
+    GLASS_LAB("Vidro", Icons.Rounded.AutoAwesome)
 }
 
 internal data class SampleAlbum(
@@ -162,13 +172,10 @@ internal val SAMPLE_ALBUMS = listOf(
 internal fun CatalogRoot(
     initialTab: Int = 0,
     initialAlbumIndex: Int = 0,
-    initialGlassPreset: Int = 0,
     animateBackdrop: Boolean = true
 ) {
-    val glassPresets = AuroDsOrganicGlassSpec.AllPresets
     var selectedTab by remember { mutableIntStateOf(initialTab.coerceIn(0, CatalogTab.entries.lastIndex)) }
     var selectedAlbum by remember { mutableIntStateOf(initialAlbumIndex.coerceIn(0, SAMPLE_ALBUMS.lastIndex)) }
-    var selectedGlassPreset by remember { mutableIntStateOf(initialGlassPreset.coerceIn(0, glassPresets.lastIndex)) }
     var isPlaying by remember { mutableStateOf(true) }
     var isFavorite by remember { mutableStateOf(false) }
     var progress by remember { mutableFloatStateOf(0.045f) }
@@ -176,7 +183,6 @@ internal fun CatalogRoot(
     val currentAlbum = SAMPLE_ALBUMS[selectedAlbum]
 
     AuroDsTheme(albumAccent = currentAlbum.accent) {
-        val screenRadius = rememberAuroDeviceCornerRadius()
         val tabs = CatalogTab.entries
 
         if (tabs[selectedTab] == CatalogTab.PLAYER) {
@@ -218,10 +224,7 @@ internal fun CatalogRoot(
                         CatalogTab.HOME -> Etapa2HomeBalancedScreen(
                             albums = SAMPLE_ALBUMS,
                             selectedIndex = selectedAlbum,
-                            glassPresets = glassPresets,
-                            selectedGlassPreset = selectedGlassPreset,
                             isPlaying = isPlaying,
-                            onSelectGlassPreset = { selectedGlassPreset = it },
                             onSelectAlbum = { selectedAlbum = it },
                             onTogglePlay = { isPlaying = !isPlaying },
                             onNext = { selectedAlbum = (selectedAlbum + 1) % SAMPLE_ALBUMS.size },
@@ -232,9 +235,14 @@ internal fun CatalogRoot(
                             selectedIndex = selectedAlbum,
                             onSelectAlbum = { selectedAlbum = it }
                         )
-                        CatalogTab.SHAPES -> Etapa1ShapesScreen(
-                            album = currentAlbum,
-                            screenRadius = screenRadius
+                        CatalogTab.GLASS_LAB -> Etapa3GlassVideoLabScreen(
+                            albums = SAMPLE_ALBUMS,
+                            selectedIndex = selectedAlbum,
+                            isPlaying = isPlaying,
+                            animateLab = animateBackdrop,
+                            onTogglePlay = { isPlaying = !isPlaying },
+                            onNext = { selectedAlbum = (selectedAlbum + 1) % SAMPLE_ALBUMS.size },
+                            onOpenPlayer = { selectedTab = CatalogTab.PLAYER.ordinal }
                         )
                         CatalogTab.PLAYER -> Unit
                     }
@@ -281,10 +289,7 @@ private fun formatTime(totalSeconds: Int): String {
 private fun Etapa2HomeBalancedScreen(
     albums: List<SampleAlbum>,
     selectedIndex: Int,
-    glassPresets: List<AuroDsOrganicGlassSpec>,
-    selectedGlassPreset: Int,
     isPlaying: Boolean,
-    onSelectGlassPreset: (Int) -> Unit,
     onSelectAlbum: (Int) -> Unit,
     onTogglePlay: () -> Unit,
     onNext: () -> Unit,
@@ -293,68 +298,43 @@ private fun Etapa2HomeBalancedScreen(
     val spacing = AuroDs.spacing
     val active = albums[selectedIndex]
     val listState = rememberLazyListState()
-    val backdropState = rememberAuroBackdropState {
+    val backdropState = rememberAuroBackdropState(
+        backgroundColor = AuroDs.colors.background
+    ) {
         listState.firstVisibleItemIndex
         listState.firstVisibleItemScrollOffset
     }
-    val activeGlass = glassPresets[selectedGlassPreset]
 
     Box(modifier = Modifier.fillMaxSize()) {
-        // Sibling 1: opaque scrolling feed recorded into backdropState for real organic glass blur
+        // Sibling 1: opaque scrolling feed recorded into backdropState for real crystal optics
         LazyColumn(
             state = listState,
             modifier = Modifier
                 .fillMaxSize()
                 .background(AuroDs.colors.background)
                 .auroBackdropSource(backdropState),
-            contentPadding = PaddingValues(top = spacing.sm, bottom = 96.dp)
+            contentPadding = PaddingValues(top = spacing.md, bottom = 96.dp)
         ) {
             item {
                 Column(modifier = Modifier.padding(horizontal = spacing.screenHorizontal)) {
                     Text("Início", style = AuroDs.typography.display, color = AuroDs.colors.textPrimary)
                     Spacer(Modifier.height(2.dp))
                     Text(
-                        "Vidro orgânico neutro sobre capas em rolagem",
+                        "OLED puro · Cristal Orgânico · Instrument Sans",
                         style = AuroDs.typography.caption,
                         color = AuroDs.colors.textSecondary
                     )
-                    Spacer(Modifier.height(spacing.sm))
-
-                    // Compact 3-preset glass switcher
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy(spacing.xs)) {
-                        itemsIndexed(glassPresets) { idx, preset ->
-                            val isSel = idx == selectedGlassPreset
-                            Box(
-                                contentAlignment = Alignment.Center,
-                                modifier = Modifier
-                                    .clip(AuroDs.shapes.pill)
-                                    .background(
-                                        if (isSel) AuroDs.albumAccent.vibrant else AuroDs.colors.surfaceVariant
-                                    )
-                                    .clickable { onSelectGlassPreset(idx) }
-                                    .padding(horizontal = 12.dp, vertical = 6.dp)
-                            ) {
-                                Text(
-                                    text = preset.name,
-                                    style = AuroDs.typography.caption,
-                                    color = if (isSel) Color.Black else AuroDs.colors.textPrimary,
-                                    maxLines = 1
-                                )
-                            }
-                        }
-                    }
-
-                    Spacer(Modifier.height(spacing.md))
+                    Spacer(Modifier.height(spacing.sectionGap))
                     Text(
                         "Álbuns em destaque",
                         style = AuroDs.typography.title,
                         color = AuroDs.colors.textPrimary
                     )
-                    Spacer(Modifier.height(spacing.xs))
+                    Spacer(Modifier.height(spacing.itemGap))
                 }
             }
 
-            // 2-column balanced square album grid (first 2 featured + colorful second row right under Mini Player fold)
+            // 2-column balanced square album grid
             val rows = albums.chunked(spacing.albumGridColumns)
             itemsIndexed(rows) { rowIdx, pair ->
                 Row(
@@ -385,17 +365,17 @@ private fun Etapa2HomeBalancedScreen(
             }
 
             item {
-                Spacer(Modifier.height(spacing.md))
+                Spacer(Modifier.height(spacing.sectionGap))
                 Text(
                     "Tocadas recentemente",
                     style = AuroDs.typography.title,
                     color = AuroDs.colors.textPrimary,
                     modifier = Modifier.padding(horizontal = spacing.screenHorizontal)
                 )
-                Spacer(Modifier.height(spacing.xxs))
+                Spacer(Modifier.height(spacing.xs))
             }
 
-            // Colorful cover banner row positioned right at the Mini Player fold so glass refraction shines immediately
+            // Colorful cover strip visible at the bottom fold behind the Mini Player
             item {
                 Row(
                     horizontalArrangement = Arrangement.spacedBy(spacing.xs),
@@ -407,7 +387,7 @@ private fun Etapa2HomeBalancedScreen(
                         Box(
                             modifier = Modifier
                                 .weight(1f)
-                                .height(86.dp)
+                                .height(92.dp)
                                 .clip(AuroDs.shapes.artwork)
                                 .clickable { onSelectAlbum(albums.indexOf(alb)) }
                         ) {
@@ -432,11 +412,11 @@ private fun Etapa2HomeBalancedScreen(
                 }
             }
 
-            // Extra colorful cover strip & rows for smooth real-device glass scroll testing
+            // Extra colorful cover strip & rows for continuous crystal refraction scroll testing
             item {
                 Spacer(Modifier.height(spacing.sm))
                 Text(
-                    "Teste de refração · role aqui atrás do vidro",
+                    "Role atrás do Mini Player para testar a cáustica",
                     style = AuroDs.typography.caption,
                     color = AuroDs.colors.textSecondary,
                     modifier = Modifier.padding(horizontal = spacing.screenHorizontal, vertical = spacing.xs)
@@ -479,13 +459,13 @@ private fun Etapa2HomeBalancedScreen(
             }
         }
 
-        // Sibling 2: Floating concentric organic-glass Mini Player 8.dp above Bottom Bar
+        // Sibling 2: Floating concentric organic-crystal Mini Player 8.dp above Bottom Bar
         AuroDsMiniPlayer(
             title = active.title,
             artist = active.artist,
             isPlaying = isPlaying,
             backdropState = backdropState,
-            glassSpec = activeGlass,
+            glassSpec = AuroDsOrganicGlassSpec.Crystal,
             horizontalMargin = spacing.itemGap,
             onClick = onOpenPlayer,
             onPlayPause = onTogglePlay,
@@ -496,6 +476,283 @@ private fun Etapa2HomeBalancedScreen(
         ) {
             FullBleedAlbumArtwork(album = active)
         }
+    }
+}
+
+/**
+ * Side-by-side 10-second live optical lab matching `pin_ref.mp4`:
+ * - Mode 0 ("Vídeo Ref (P&B)"): sweeping pure-white/silver organic arcs over #000000 black.
+ * - Mode 1 ("Capas Coloridas"): drifting high-contrast album covers passing behind both glass pills.
+ */
+@Composable
+private fun Etapa3GlassVideoLabScreen(
+    albums: List<SampleAlbum>,
+    selectedIndex: Int,
+    isPlaying: Boolean,
+    animateLab: Boolean,
+    onTogglePlay: () -> Unit,
+    onNext: () -> Unit,
+    onOpenPlayer: () -> Unit
+) {
+    val active = albums[selectedIndex]
+    var mode by remember { mutableIntStateOf(0) }
+    val phaseState: State<Float> = if (animateLab) {
+        val transition = rememberInfiniteTransition(label = "glass_lab_loop")
+        transition.animateFloat(
+            initialValue = 0f,
+            targetValue = 1f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 10_000, easing = LinearEasing),
+                repeatMode = RepeatMode.Restart
+            ),
+            label = "glass_lab_phase"
+        )
+    } else {
+        remember { mutableFloatStateOf(0.12f) }
+    }
+
+    val backdropState = rememberAuroBackdropState(
+        backgroundColor = Color.Black
+    ) {
+        phaseState.value
+    }
+
+    Box(modifier = Modifier.fillMaxSize().background(Color.Black)) {
+        // Sibling 1: Full-bleed live animated backdrop recorded for real crystal optics
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(Color.Black)
+                .auroBackdropSource(backdropState, Color.Black)
+        ) {
+            if (mode == 0) {
+                Canvas(modifier = Modifier.fillMaxSize()) {
+                    val t = phaseState.value * 2.0 * PI
+                    val w = size.width
+                    val h = size.height
+
+                    // Pure black base
+                    drawRect(Color.Black)
+
+                    // Sweeping curved silver-white light arc #1 (right/top sweep matching frames 00:01–00:02 & 00:06)
+                    val cx1 = w * (0.78f + 0.56f * cos(t).toFloat())
+                    val cy1 = h * (0.28f + 0.34f * sin(t).toFloat())
+                    val r1 = size.minDimension * 0.62f
+                    drawCircle(
+                        brush = Brush.radialGradient(
+                            0.00f to Color(0xFFDCDCDC),
+                            0.55f to Color(0xFF9C9C9C),
+                            0.84f to Color(0xFF525252),
+                            0.94f to Color(0xFF1A1A1A),
+                            1.00f to Color.Transparent,
+                            center = Offset(cx1, cy1),
+                            radius = r1
+                        ),
+                        radius = r1,
+                        center = Offset(cx1, cy1)
+                    )
+
+                    // Sharp crisp crescent edge matching the stark liquid border from frame 00:00 & 00:08
+                    val cx2 = w * (0.22f + 0.52f * sin(t + 1.1).toFloat())
+                    val cy2 = h * (0.62f + 0.28f * cos(t * 1.0 + 0.6).toFloat())
+                    val r2 = size.minDimension * 0.44f
+                    drawCircle(
+                        brush = Brush.radialGradient(
+                            0.00f to Color(0xFFE6E6E6),
+                            0.72f to Color(0xFFACACAC),
+                            0.88f to Color(0xFF686868),
+                            0.96f to Color(0xFF202020),
+                            1.00f to Color.Transparent,
+                            center = Offset(cx2, cy2),
+                            radius = r2
+                        ),
+                        radius = r2,
+                        center = Offset(cx2, cy2)
+                    )
+
+                    // Soft dark shadow mask passing over to produce the deep pure-black frame (00:03)
+                    val cx3 = w * (0.50f + 0.65f * sin(t - 0.5).toFloat())
+                    val cy3 = h * (0.46f + 0.30f * cos(t + 2.2).toFloat())
+                    val r3 = size.minDimension * 0.50f
+                    drawCircle(
+                        brush = Brush.radialGradient(
+                            0.00f to Color.Black,
+                            0.64f to Color.Black.copy(alpha = 0.92f),
+                            0.88f to Color.Black.copy(alpha = 0.38f),
+                            1.00f to Color.Transparent,
+                            center = Offset(cx3, cy3),
+                            radius = r3
+                        ),
+                        radius = r3,
+                        center = Offset(cx3, cy3)
+                    )
+                }
+            } else {
+                // High-contrast drifting album cover grid for colorful crystal refraction check
+                val drift = (sin(phaseState.value * 2.0 * PI).toFloat() * 0.5f + 0.5f)
+                Column(
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(horizontal = 8.dp, vertical = 12.dp)
+                ) {
+                    val shiftIdx = (drift * 2f).toInt()
+                    val ordered = listOf(
+                        albums[(0 + shiftIdx) % albums.size],
+                        albums[(1 + shiftIdx) % albums.size],
+                        albums[(2 + shiftIdx) % albums.size],
+                        albums[(3 + shiftIdx) % albums.size]
+                    )
+                    ordered.chunked(2).forEach { pair ->
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            modifier = Modifier.weight(1f).fillMaxWidth()
+                        ) {
+                            pair.forEach { alb ->
+                                Box(modifier = Modifier.weight(1f).fillMaxSize()) {
+                                    FullBleedAlbumArtwork(album = alb)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // Top mode toggle & label
+        Column(
+            modifier = Modifier
+                .align(Alignment.TopStart)
+                .fillMaxWidth()
+                .padding(horizontal = AuroDs.spacing.screenHorizontal, vertical = AuroDs.spacing.md)
+        ) {
+            Text(
+                text = "Lab · Vidro Orgânico",
+                style = AuroDs.typography.title,
+                color = Color.White
+            )
+            Spacer(Modifier.height(2.dp))
+            Text(
+                text = "Física óptica do vídeo de referência (10s loop)",
+                style = AuroDs.typography.caption,
+                color = Color.White.copy(alpha = 0.72f)
+            )
+            Spacer(Modifier.height(10.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                LabModePill(
+                    label = "Vídeo Ref (P&B)",
+                    selected = mode == 0,
+                    onClick = { mode = 0 }
+                )
+                LabModePill(
+                    label = "Capas Coloridas",
+                    selected = mode == 1,
+                    onClick = { mode = 1 }
+                )
+            }
+        }
+
+        // Exact + ○ □ capsule from `pin_ref.mp4` centered over the sweeping light field
+        AuroDsOrganicGlassBox(
+            backdropState = backdropState,
+            cornerRadius = 38.dp,
+            spec = AuroDsOrganicGlassSpec.Crystal,
+            modifier = Modifier
+                .align(Alignment.Center)
+                .padding(bottom = 44.dp)
+                .width(236.dp)
+                .height(76.dp)
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(26.dp),
+                modifier = Modifier.align(Alignment.Center)
+            ) {
+                RefCapsuleIcons()
+            }
+        }
+
+        // Same Crystal Glass Mini Player floating underneath over the exact same light field
+        AuroDsMiniPlayer(
+            title = active.title,
+            artist = active.artist,
+            isPlaying = isPlaying,
+            backdropState = backdropState,
+            glassSpec = AuroDsOrganicGlassSpec.Crystal,
+            horizontalMargin = AuroDs.spacing.itemGap,
+            onClick = onOpenPlayer,
+            onPlayPause = onTogglePlay,
+            onNext = onNext,
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .padding(bottom = 14.dp)
+        ) {
+            FullBleedAlbumArtwork(album = active)
+        }
+    }
+}
+
+@Composable
+private fun LabModePill(
+    label: String,
+    selected: Boolean,
+    onClick: () -> Unit
+) {
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = Modifier
+            .clip(AuroDs.shapes.pill)
+            .background(
+                if (selected) Color.White else Color.Black.copy(alpha = 0.56f)
+            )
+            .border(
+                width = 1.dp,
+                color = if (selected) Color.White else Color.White.copy(alpha = 0.24f),
+                shape = AuroDs.shapes.pill
+            )
+            .clickable(onClick = onClick)
+            .padding(horizontal = 14.dp, vertical = 7.dp)
+    ) {
+        Text(
+            text = label,
+            style = AuroDs.typography.caption.copy(fontWeight = FontWeight.Medium),
+            color = if (selected) Color.Black else Color.White
+        )
+    }
+}
+
+@Composable
+private fun RefCapsuleIcons() {
+    val strokePx = 2.2.dp
+    // +
+    Canvas(modifier = Modifier.size(28.dp)) {
+        val w = strokePx.toPx()
+        val half = size.minDimension * 0.42f
+        val c = center
+        drawLine(Color.White, Offset(c.x - half, c.y), Offset(c.x + half, c.y), strokeWidth = w, cap = StrokeCap.Round)
+        drawLine(Color.White, Offset(c.x, c.y - half), Offset(c.x, c.y + half), strokeWidth = w, cap = StrokeCap.Round)
+    }
+    // ○
+    Canvas(modifier = Modifier.size(28.dp)) {
+        val w = strokePx.toPx()
+        drawCircle(
+            color = Color.White,
+            radius = size.minDimension * 0.40f,
+            style = Stroke(width = w)
+        )
+    }
+    // Rounded □
+    Canvas(modifier = Modifier.size(28.dp)) {
+        val w = strokePx.toPx()
+        val side = size.minDimension * 0.78f
+        val inset = (size.minDimension - side) * 0.5f
+        drawRoundRect(
+            color = Color.White,
+            topLeft = Offset(inset, inset),
+            size = Size(side, side),
+            cornerRadius = CornerRadius(6.dp.toPx(), 6.dp.toPx()),
+            style = Stroke(width = w)
+        )
     }
 }
 
@@ -519,7 +776,7 @@ private fun Etapa2TokensScreen(
             Spacer(Modifier.height(spacing.md))
             Text("Aurō DS · Etapa 2", style = AuroDs.typography.display, color = AuroDs.colors.textPrimary)
             Text(
-                "Instrument Sans · Superfície plana translúcida · Densidade equilibrada.",
+                "Instrument Sans · Cristal Orgânico · Densidade equilibrada.",
                 style = AuroDs.typography.caption,
                 color = AuroDs.colors.textSecondary
             )
@@ -611,57 +868,6 @@ private fun Etapa2TokensScreen(
                 }
             }
             Spacer(Modifier.height(spacing.lg))
-        }
-    }
-}
-
-@Composable
-private fun Etapa1ShapesScreen(album: SampleAlbum, screenRadius: Dp) {
-    val outerPad = AuroDs.spacing.screenHorizontal
-    val concentric = concentricCornerRadius(screenRadius, outerPad, 12.dp)
-    val deeper = concentricCornerRadius(concentric, 12.dp, 8.dp)
-
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(outerPad),
-        verticalArrangement = Arrangement.spacedBy(AuroDs.spacing.md)
-    ) {
-        Text("Geometria Concêntrica", style = AuroDs.typography.headline)
-        Text(
-            "Raio da tela: ${screenRadius.value.toInt()}dp → Externo: ${concentric.value.toInt()}dp → Interno: ${deeper.value.toInt()}dp",
-            style = AuroDs.typography.caption,
-            color = AuroDs.colors.textSecondary
-        )
-
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(170.dp)
-                .clip(ContinuousRoundedCornerShape(concentric, 0.6f))
-                .background(AuroDs.colors.surface)
-                .border(1.dp, AuroDs.colors.border, ContinuousRoundedCornerShape(concentric, 0.6f))
-                .padding(12.dp)
-        ) {
-            Box(
-                contentAlignment = Alignment.Center,
-                modifier = Modifier
-                    .fillMaxSize()
-                    .clip(ContinuousRoundedCornerShape(deeper, 0.6f))
-                    .background(AuroDs.albumAccent.dominant.copy(alpha = 0.35f))
-                    .border(1.dp, AuroDs.albumAccent.vibrant, ContinuousRoundedCornerShape(deeper, 0.6f))
-            ) {
-                Text("Squircle G2 · smoothing = 0.6", style = AuroDs.typography.label)
-            }
-        }
-
-        Row(horizontalArrangement = Arrangement.spacedBy(AuroDs.spacing.md), verticalAlignment = Alignment.CenterVertically) {
-            SquareAlbumArtwork(album = album, modifier = Modifier.size(96.dp))
-            Column {
-                Text("Capas sempre quadradas", style = AuroDs.typography.label)
-                Text("AuroDs.shapes.artwork = 0.dp", style = AuroDs.typography.caption, color = AuroDs.colors.textSecondary)
-                Text("Controles e containers usam squircle concêntrico.", style = AuroDs.typography.caption, color = AuroDs.colors.textSecondary)
-            }
         }
     }
 }
