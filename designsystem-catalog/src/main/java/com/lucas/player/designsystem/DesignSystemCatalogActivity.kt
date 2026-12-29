@@ -783,7 +783,7 @@ private fun Etapa3GlassVideoLabScreen(
                         }
                     }
                     else -> {
-                        val autoSpec = remember(glassSpec) { glassSpec.withAutoProtect() }
+                        val rawSpec = remember(glassSpec) { glassSpec.withoutAutoProtect() }
                         Column(
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -801,7 +801,7 @@ private fun Etapa3GlassVideoLabScreen(
                                         .padding(horizontal = 10.dp, vertical = 3.dp)
                                 ) {
                                     Text(
-                                        text = "Seu preset (darken ${"%.2f".format(Locale.US, glassSpec.adaptiveDarken)})",
+                                        text = "Sem proteção (darken 0.21)",
                                         style = AuroDs.typography.caption.copy(fontWeight = FontWeight.Medium),
                                         color = Color.White
                                     )
@@ -811,7 +811,7 @@ private fun Etapa3GlassVideoLabScreen(
                                     artist = active.artist,
                                     isPlaying = isPlaying,
                                     backdropState = backdropState,
-                                    glassSpec = glassSpec,
+                                    glassSpec = rawSpec,
                                     shadowSpec = shadowSpec,
                                     reducedTransparency = reducedTransparency,
                                     horizontalMargin = 16.dp,
@@ -833,14 +833,10 @@ private fun Etapa3GlassVideoLabScreen(
                                         .clip(AuroDs.shapes.pill)
                                         .background(Color.Black.copy(alpha = 0.72f))
                                         .border(1.dp, AuroDs.albumAccent.vibrant, AuroDs.shapes.pill)
-                                        .clickable {
-                                            copiedFeedback = false
-                                            onGlassSpecChange(autoSpec)
-                                        }
                                         .padding(horizontal = 10.dp, vertical = 3.dp)
                                 ) {
                                     Text(
-                                        text = "Proteção automática (só no claro) · tocar p/ aplicar",
+                                        text = "Padrão · Proteção automática (darken ${"%.2f".format(Locale.US, glassSpec.adaptiveDarken)})",
                                         style = AuroDs.typography.caption.copy(fontWeight = FontWeight.Medium),
                                         color = Color.White
                                     )
@@ -850,7 +846,7 @@ private fun Etapa3GlassVideoLabScreen(
                                     artist = active.artist,
                                     isPlaying = isPlaying,
                                     backdropState = backdropState,
-                                    glassSpec = autoSpec,
+                                    glassSpec = glassSpec,
                                     shadowSpec = shadowSpec,
                                     reducedTransparency = reducedTransparency,
                                     horizontalMargin = 16.dp,

@@ -61,12 +61,18 @@ data class AuroDsOrganicGlassSpec(
     val glassLift: Float,
     val saturation: Float,
     val adaptiveDarken: Float,
-    val adaptiveStartLuma: Float = 0.68f
+    val adaptiveStartLuma: Float = 0.42f
 ) {
     fun withAutoProtect(): AuroDsOrganicGlassSpec = copy(
         name = "Cristal · Proteção Auto",
         adaptiveDarken = 0.56f,
         adaptiveStartLuma = 0.42f
+    )
+
+    fun withoutAutoProtect(): AuroDsOrganicGlassSpec = copy(
+        name = "Cristal · Sem Proteção",
+        adaptiveDarken = 0.21f,
+        adaptiveStartLuma = 0.68f
     )
 
     fun toClipboardSummary(): String = buildString {
@@ -84,7 +90,7 @@ data class AuroDsOrganicGlassSpec(
     }
 
     companion object {
-        /** User-calibrated organic crystal preset (sat=0.80 editorial neutral). */
+        /** User-calibrated organic crystal preset with automatic bright-cover protection enabled by default. */
         val Crystal = AuroDsOrganicGlassSpec(
             name = "Cristal Orgânico",
             blur = 5.0.dp,
@@ -96,11 +102,12 @@ data class AuroDsOrganicGlassSpec(
             smokeAlpha = 0.10f,
             glassLift = 0.062f,
             saturation = 0.80f,
-            adaptiveDarken = 0.21f
+            adaptiveDarken = 0.56f,
+            adaptiveStartLuma = 0.42f
         )
 
-        /** Same calibrated crystal look on dark scenes with automatic bright-cover protection. */
-        val CrystalAuto = Crystal.withAutoProtect()
+        /** Alias kept for source compatibility — automatic protection is now the default [Crystal] preset. */
+        val CrystalAuto = Crystal
     }
 }
 
