@@ -281,4 +281,76 @@ class AuroDsScreenshotTest {
         composeRule.waitForIdle()
         composeRule.onRoot().captureRoboImage("build/outputs/roborazzi/ds_etapa4_lyrics_ocean.png")
     }
+
+    @Test
+    fun ds_etapa5_library() {
+        composeRule.setContent {
+            CatalogRoot(
+                initialTab = 0,
+                initialAlbumIndex = 0,
+                animateBackdrop = false,
+                initialHomeRoute = CatalogHomeRoute.LIBRARY
+            )
+        }
+        composeRule.waitForIdle()
+        composeRule.onRoot().captureRoboImage("build/outputs/roborazzi/ds_etapa5_library.png")
+    }
+
+    @Test
+    fun ds_etapa5_search_idle() {
+        composeRule.setContent {
+            CatalogRoot(
+                initialTab = 0,
+                initialAlbumIndex = 0,
+                animateBackdrop = false,
+                initialHomeRoute = CatalogHomeRoute.SEARCH,
+                initialSearchQuery = ""
+            )
+        }
+        composeRule.waitForIdle()
+        composeRule.onRoot().captureRoboImage("build/outputs/roborazzi/ds_etapa5_search_idle.png")
+    }
+
+    @Test
+    fun ds_etapa5_search_results() {
+        composeRule.setContent {
+            CatalogRoot(
+                initialTab = 0,
+                initialAlbumIndex = 0,
+                animateBackdrop = false,
+                initialHomeRoute = CatalogHomeRoute.SEARCH,
+                initialSearchQuery = "s"
+            )
+        }
+        composeRule.waitForIdle()
+        composeRule.onRoot().captureRoboImage("build/outputs/roborazzi/ds_etapa5_search_results.png")
+    }
+
+    @Test
+    fun ds_etapa5_equalizer() {
+        composeRule.setContent {
+            CatalogRoot(
+                initialTab = 0,
+                initialAlbumIndex = 0,
+                animateBackdrop = false,
+                initialHomeRoute = CatalogHomeRoute.EQUALIZER
+            )
+        }
+        composeRule.waitForIdle()
+        composeRule.onRoot().captureRoboImage("build/outputs/roborazzi/ds_etapa5_equalizer.png")
+    }
+
+    @Test
+    fun ds_etapa5_settings() {
+        composeRule.setContent {
+            CatalogRoot(
+                initialTab = 0,
+                initialAlbumIndex = 0,
+                animateBackdrop = false,
+                initialHomeRoute = CatalogHomeRoute.SETTINGS
+            )
+        }
+        composeRule.waitForIdle()
+        composeRule.onRoot().captureRoboImage("build/outputs/roborazzi/ds_etapa5_settings.png")
+    }
 }

@@ -1,5 +1,9 @@
 package com.lucas.auro.designsystem.player
 
+import android.graphics.Bitmap
+import android.graphics.BitmapShader
+import android.graphics.Matrix
+import android.graphics.Shader
 import android.os.Build
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.RepeatMode
@@ -21,15 +25,20 @@ import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.Paint
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.lucas.auro.designsystem.theme.AuroDsAlbumAccent
+import kotlin.math.floor
+import kotlin.math.pow
 
 /**
  * Full-bleed atmospheric Player backdrop with an organic 4-band Progressive Blur
@@ -160,6 +169,92 @@ fun AuroDsPlayerHeroMelt(
                 maskStops = LEGACY_FALLBACK_MASK,
                 artwork = artwork
             )
+        }
+    }
+}
+
+/**
+ * Portrait-tuned 4-band Progressive Blur melt for contextual Artist heroes.
+ * Separates optical blur progression (`0.dp -> 10.dp -> 22.dp -> 38.dp` over an unmasked
+ * heavy-blur base) from one smooth master alpha dissolve (`ARTIST_MASTER_FADE_MASK`) so the
+ * portrait stays compactly crisp through the upper shoulders while dissolving seamlessly with
+ * zero double-alpha cliffs or cutoff bands.
+ */
+@Composable
+fun AuroDsArtistHeroMelt(
+    modifier: Modifier = Modifier,
+    artwork: @Composable () -> Unit
+) {
+    Box(
+        modifier = modifier
+            .clipToBounds()
+            .graphicsLayer {
+                compositingStrategy = CompositingStrategy.Offscreen
+            }
+            .drawWithCache {
+                val shader = BitmapShader(
+                    ARTIST_DITHERED_FADE_BITMAP,
+                    Shader.TileMode.REPEAT,
+                    Shader.TileMode.CLAMP
+                ).apply {
+                    val matrix = Matrix().apply {
+                        setScale(1f, size.height / ARTIST_DITHERED_FADE_BITMAP.height.toFloat())
+                    }
+                    setLocalMatrix(matrix)
+                }
+                val maskPaint = Paint().apply {
+                    blendMode = BlendMode.DstIn
+                    asFrameworkPaint().apply {
+                        this.shader = shader
+                        isFilterBitmap = false
+                        isDither = false
+                    }
+                }
+                val bounds = Rect(Offset.Zero, size)
+                onDrawWithContent {
+                    drawContent()
+                    drawIntoCanvas { canvas ->
+                        canvas.drawRect(bounds, maskPaint)
+                    }
+                }
+            }
+    ) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            // Base layer: full-coverage 38.dp heavy blur ensuring creamy continuity underneath
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .blur(38.dp, BlurredEdgeTreatment.Unbounded)
+            ) {
+                artwork()
+            }
+            // Band 3: Medium blur bridging soft transition into heavy base
+            MaskedBlurBand(
+                blurRadius = 22.dp,
+                maskStops = ARTIST_MID_BLUR_MASK,
+                artwork = artwork
+            )
+            // Band 2: Soft blur easing shoulders into atmospheric mist
+            MaskedBlurBand(
+                blurRadius = 10.dp,
+                maskStops = ARTIST_SOFT_BLUR_MASK,
+                artwork = artwork
+            )
+            // Band 1: Crisp upper portrait through face, neck, collar, and top shoulders
+            MaskedBlurBand(
+                blurRadius = 0.dp,
+                maskStops = ARTIST_CRISP_MASK,
+                artwork = artwork
+            )
+            // Band 0: Subtle top edge feather behind floating bar buttons
+            MaskedBlurBand(
+                blurRadius = 8.dp,
+                maskStops = ARTIST_TOP_FEATHER_MASK,
+                artwork = artwork
+            )
+        } else {
+            // API 26–30 graceful fallback: inherits smooth master alpha dissolve
+            artwork()
         }
     }
 }
@@ -347,5 +442,84 @@ private val LEGACY_FALLBACK_MASK: Array<Pair<Float, Color>> = arrayOf(
     0.64f to Color.White.copy(alpha = 0.72f),
     0.78f to Color.White.copy(alpha = 0.34f),
     0.90f to Color.White.copy(alpha = 0.10f),
+    1.00f to Color.Transparent
+)
+
+private val BAYER_8X8: Array<IntArray> = arrayOf(
+    intArrayOf(0, 32, 8, 40, 2, 34, 10, 42),
+    intArrayOf(48, 16, 56, 24, 50, 18, 58, 26),
+    intArrayOf(12, 44, 4, 36, 14, 46, 6, 38),
+    intArrayOf(60, 28, 52, 20, 62, 30, 54, 22),
+    intArrayOf(3, 35, 11, 43, 1, 33, 9, 41),
+    intArrayOf(51, 19, 59, 27, 49, 17, 57, 25),
+    intArrayOf(15, 47, 7, 39, 13, 45, 5, 37),
+    intArrayOf(63, 31, 55, 23, 61, 29, 53, 21)
+)
+
+private val ARTIST_DITHERED_FADE_BITMAP: Bitmap by lazy {
+    createArtistDitheredFadeBitmap()
+}
+
+private fun createArtistDitheredFadeBitmap(): Bitmap {
+    val width = 8
+    val height = 512
+    val pixels = IntArray(width * height)
+    for (y in 0 until height) {
+        val t = y / (height - 1).toFloat()
+        val a = when {
+            t <= 0.50f -> 1f
+            t >= 0.98f -> 0f
+            else -> {
+                val u = (t - 0.50f) / 0.48f
+                val s = u * u * (3f - 2f * u)
+                (1f - s).pow(1.65f)
+            }
+        }
+        val bayerRow = BAYER_8X8[y and 7]
+        val rowOffset = y * width
+        for (x in 0 until width) {
+            val threshold = (bayerRow[x and 7] + 0.5f) / 64f
+            val alphaByte = if (a <= 0f) {
+                0
+            } else {
+                floor(a * 255f + threshold).toInt().coerceIn(0, 255)
+            }
+            pixels[rowOffset + x] = (alphaByte shl 24) or 0x00FFFFFF
+        }
+    }
+    return Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888).apply {
+        setPixels(pixels, 0, width, 0, 0, width, height)
+    }
+}
+
+private val ARTIST_CRISP_MASK: Array<Pair<Float, Color>> = arrayOf(
+    0.00f to Color.White,
+    0.50f to Color.White,
+    0.57f to Color.White.copy(alpha = 0.56f),
+    0.63f to Color.White.copy(alpha = 0.16f),
+    0.68f to Color.Transparent,
+    1.00f to Color.Transparent
+)
+
+private val ARTIST_TOP_FEATHER_MASK: Array<Pair<Float, Color>> = arrayOf(
+    0.00f to Color.White.copy(alpha = 0.65f),
+    0.07f to Color.White.copy(alpha = 0.28f),
+    0.13f to Color.Transparent,
+    1.00f to Color.Transparent
+)
+
+private val ARTIST_SOFT_BLUR_MASK: Array<Pair<Float, Color>> = arrayOf(
+    0.00f to Color.White,
+    0.56f to Color.White,
+    0.66f to Color.White.copy(alpha = 0.42f),
+    0.75f to Color.Transparent,
+    1.00f to Color.Transparent
+)
+
+private val ARTIST_MID_BLUR_MASK: Array<Pair<Float, Color>> = arrayOf(
+    0.00f to Color.White,
+    0.62f to Color.White,
+    0.74f to Color.White.copy(alpha = 0.45f),
+    0.84f to Color.Transparent,
     1.00f to Color.Transparent
 )

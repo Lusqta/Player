@@ -29,7 +29,6 @@ import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.GraphicEq
-import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Shuffle
@@ -43,9 +42,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Paint
+import androidx.compose.ui.graphics.ShaderBrush
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.text.font.FontWeight
@@ -54,7 +58,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.lucas.auro.designsystem.player.AuroDsPlayerHeroMelt
+import com.lucas.auro.designsystem.player.AuroDsArtistHeroMelt
 import com.lucas.auro.designsystem.shape.ContinuousRoundedCornerShape
 import com.lucas.auro.designsystem.theme.AuroDs
 import com.lucas.auro.designsystem.theme.AuroDsAlbumAccent
@@ -78,8 +82,8 @@ data class AuroDsArtistAlbumItem(
 )
 
 /**
- * Contextual Album screen (Etapa 4 — Options 1A + 2B):
- * - Full-bleed Progressive Blur hero dissolving into a continuous deep album-tinted canvas.
+ * Contextual Album screen (Etapa 4 — Crisp 1:1 square cover without Progressive Blur):
+ * - Razor-sharp 1:1 square (`0.dp`) album artwork framed cleanly over a continuous deep album-tinted canvas.
  * - Editorial header with Play/Shuffle primary actions and Favorite toggle.
  * - Tabular track numbers & durations (`tnum`) with collapsing floating top bar.
  */
@@ -109,7 +113,7 @@ fun AuroDsAlbumScreen(
     val deepBase = albumAccent.deepBackdrop
 
     BoxWithConstraints(modifier = modifier.fillMaxSize()) {
-        val heroHeight = (maxHeight - 146.dp).coerceAtLeast(520.dp)
+        val availableWidth = maxWidth
 
         // 1. Continuous deep album-tinted atmospheric background (2B)
         DeepContextualCanvas(albumAccent = albumAccent)
@@ -121,14 +125,12 @@ fun AuroDsAlbumScreen(
             modifier = Modifier.fillMaxSize()
         ) {
             item(key = "album_hero", contentType = "hero") {
-                ProgressiveHeroHeader(
-                    height = heroHeight,
+                SquareAlbumHeroHeader(
+                    maxWidth = availableWidth,
                     title = title,
                     subtitle = "$artist · $year · $summaryLabel",
                     onSubtitleClick = onArtistClick,
-                    showScrollCue = true,
                     albumAccent = albumAccent,
-                    listState = listState,
                     isFavorite = isFavorite,
                     onPlay = onPlayAll,
                     onShuffle = onShuffle,
@@ -323,11 +325,10 @@ fun AuroDsArtistScreen(
         ) {
             item(key = "artist_hero", contentType = "hero") {
                 ProgressiveHeroHeader(
-                    height = 424.dp,
+                    height = 468.dp,
                     title = name,
                     subtitle = subtitle.takeIf { it.isNotBlank() },
                     onSubtitleClick = null,
-                    showScrollCue = false,
                     albumAccent = albumAccent,
                     listState = listState,
                     isFavorite = isFavorite,
@@ -503,7 +504,7 @@ private fun DeepContextualCanvas(albumAccent: AuroDsAlbumAccent) {
                     0.46f to deepBase,
                     0.82f to deepBase,
                     1.00f to floorTint
-                )
+                ) as ShaderBrush
                 val radial = Brush.radialGradient(
                     colors = listOf(
                         albumAccent.dominant.copy(alpha = 0.28f),
@@ -512,10 +513,21 @@ private fun DeepContextualCanvas(albumAccent: AuroDsAlbumAccent) {
                     ),
                     center = Offset(size.width * 0.50f, size.height * 0.28f),
                     radius = size.maxDimension * 0.65f
-                )
+                ) as ShaderBrush
+                val verticalPaint = Paint().apply {
+                    asFrameworkPaint().isDither = true
+                }
+                val radialPaint = Paint().apply {
+                    asFrameworkPaint().isDither = true
+                }
+                vertical.applyTo(size, verticalPaint, 1f)
+                radial.applyTo(size, radialPaint, 1f)
+                val bounds = Rect(Offset.Zero, size)
                 onDrawBehind {
-                    drawRect(vertical)
-                    drawRect(radial)
+                    drawIntoCanvas { canvas ->
+                        canvas.drawRect(bounds, verticalPaint)
+                        canvas.drawRect(bounds, radialPaint)
+                    }
                 }
             }
     )
@@ -584,12 +596,92 @@ private fun CircularActionTrio(
 }
 
 @Composable
+private fun SquareAlbumHeroHeader(
+    maxWidth: Dp,
+    title: String,
+    subtitle: String,
+    onSubtitleClick: () -> Unit,
+    albumAccent: AuroDsAlbumAccent,
+    isFavorite: Boolean,
+    onPlay: () -> Unit,
+    onShuffle: () -> Unit,
+    onFavoriteClick: () -> Unit,
+    artwork: @Composable () -> Unit
+) {
+    val coverSize = (maxWidth - 108.dp).coerceIn(220.dp, 292.dp)
+
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        modifier = Modifier
+            .fillMaxWidth()
+            .statusBarsPadding()
+            .padding(top = 64.dp, start = 24.dp, end = 24.dp, bottom = 20.dp)
+    ) {
+        Box(
+            contentAlignment = Alignment.Center,
+            modifier = Modifier
+                .size(coverSize)
+                .shadow(
+                    elevation = 28.dp,
+                    shape = AuroDs.shapes.artwork,
+                    ambientColor = Color.Black,
+                    spotColor = Color.Black.copy(alpha = 0.65f)
+                )
+                .clip(AuroDs.shapes.artwork)
+        ) {
+            artwork()
+        }
+
+        Spacer(Modifier.height(24.dp))
+
+        Text(
+            text = title,
+            style = AuroDs.typography.display.copy(
+                fontSize = 32.sp,
+                lineHeight = 36.sp,
+                letterSpacing = (-0.6).sp
+            ),
+            color = Color.White,
+            textAlign = TextAlign.Center,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis
+        )
+
+        Spacer(Modifier.height(6.dp))
+
+        Text(
+            text = subtitle,
+            style = AuroDs.typography.numeric.copy(
+                fontSize = 13.sp,
+                color = Color.White.copy(alpha = 0.78f)
+            ),
+            textAlign = TextAlign.Center,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier
+                .clip(AuroDs.shapes.small)
+                .clickable(onClick = onSubtitleClick)
+                .padding(horizontal = 6.dp, vertical = 2.dp)
+        )
+
+        Spacer(Modifier.height(20.dp))
+
+        CircularActionTrio(
+            isFavorite = isFavorite,
+            albumAccent = albumAccent,
+            onPlay = onPlay,
+            onShuffle = onShuffle,
+            onFavorite = onFavoriteClick
+        )
+    }
+}
+
+@Composable
 private fun ProgressiveHeroHeader(
     height: Dp,
     title: String,
     subtitle: String?,
     onSubtitleClick: (() -> Unit)?,
-    showScrollCue: Boolean,
     albumAccent: AuroDsAlbumAccent,
     listState: LazyListState,
     isFavorite: Boolean,
@@ -599,48 +691,52 @@ private fun ProgressiveHeroHeader(
     artwork: @Composable () -> Unit
 ) {
     val deepBase = albumAccent.deepBackdrop
-
     Box(
         modifier = Modifier
             .fillMaxWidth()
             .height(height)
             .clipToBounds()
     ) {
-        // Scroll-linked parallax hero artwork read strictly inside graphicsLayer
-        AuroDsPlayerHeroMelt(
-            modifier = Modifier
-                .fillMaxSize()
-                .graphicsLayer {
-                    val scroll = if (listState.firstVisibleItemIndex == 0) {
-                        listState.firstVisibleItemScrollOffset.toFloat()
-                    } else {
-                        1200f
-                    }
-                    translationY = scroll * 0.22f
-                },
-            artwork = artwork
+        // Scroll-linked parallax inside artwork so the bottom alpha fade mask remains pinned to hero edge
+        AuroDsArtistHeroMelt(
+            modifier = Modifier.fillMaxSize(),
+            artwork = {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .graphicsLayer {
+                            val scroll = if (listState.firstVisibleItemIndex == 0) {
+                                listState.firstVisibleItemScrollOffset.toFloat()
+                            } else {
+                                1200f
+                            }
+                            translationY = scroll * 0.22f
+                        }
+                ) {
+                    artwork()
+                }
+            }
         )
 
-        // Top veil for floating icons & bottom atmospheric melt veil
+        // Subtle dithered top veil for floating icons (no bottom dark layer above "Músicas")
         Box(
             modifier = Modifier
                 .fillMaxSize()
                 .drawWithCache {
                     val topVeil = Brush.verticalGradient(
-                        0.00f to deepBase.copy(alpha = 0.44f),
-                        0.16f to deepBase.copy(alpha = 0.14f),
-                        0.30f to Color.Transparent
-                    )
-                    val bottomMelt = Brush.verticalGradient(
-                        0.00f to Color.Transparent,
-                        0.48f to Color.Transparent,
-                        0.72f to deepBase.copy(alpha = 0.46f),
-                        0.88f to deepBase.copy(alpha = 0.80f),
-                        1.00f to deepBase
-                    )
+                        0.00f to deepBase.copy(alpha = 0.36f),
+                        0.14f to deepBase.copy(alpha = 0.10f),
+                        0.26f to Color.Transparent
+                    ) as ShaderBrush
+                    val topVeilPaint = Paint().apply {
+                        asFrameworkPaint().isDither = true
+                    }
+                    topVeil.applyTo(size, topVeilPaint, 1f)
+                    val bounds = Rect(Offset.Zero, size)
                     onDrawBehind {
-                        drawRect(topVeil)
-                        drawRect(bottomMelt)
+                        drawIntoCanvas { canvas ->
+                            canvas.drawRect(bounds, topVeilPaint)
+                        }
                     }
                 }
         )
@@ -651,7 +747,7 @@ private fun ProgressiveHeroHeader(
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .fillMaxWidth()
-                .padding(horizontal = 24.dp, vertical = 18.dp)
+                .padding(horizontal = 24.dp, vertical = 20.dp)
         ) {
             Text(
                 text = title,
@@ -697,25 +793,6 @@ private fun ProgressiveHeroHeader(
                 onShuffle = onShuffle,
                 onFavorite = onFavoriteClick
             )
-
-            if (showScrollCue) {
-                Spacer(Modifier.height(12.dp))
-                Icon(
-                    imageVector = Icons.Rounded.KeyboardArrowDown,
-                    contentDescription = "Rolar para ver faixas",
-                    tint = Color.White,
-                    modifier = Modifier
-                        .size(20.dp)
-                        .graphicsLayer {
-                            val scroll = if (listState.firstVisibleItemIndex == 0) {
-                                listState.firstVisibleItemScrollOffset.toFloat()
-                            } else {
-                                200f
-                            }
-                            alpha = (1f - scroll / 80f).coerceIn(0f, 0.44f)
-                        }
-                )
-            }
         }
     }
 }

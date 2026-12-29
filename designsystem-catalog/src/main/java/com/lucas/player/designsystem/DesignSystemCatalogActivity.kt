@@ -30,8 +30,21 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.Label
+import androidx.compose.material.icons.automirrored.outlined.QueueMusic
+import androidx.compose.material.icons.automirrored.outlined.TrendingUp
 import androidx.compose.material.icons.automirrored.rounded.PlaylistAdd
 import androidx.compose.material.icons.automirrored.rounded.QueueMusic
+import androidx.compose.material.icons.outlined.Album
+import androidx.compose.material.icons.outlined.CalendarToday
+import androidx.compose.material.icons.outlined.Folder
+import androidx.compose.material.icons.outlined.Group
+import androidx.compose.material.icons.outlined.History
+import androidx.compose.material.icons.outlined.MusicNote
+import androidx.compose.material.icons.outlined.Person
+import androidx.compose.material.icons.outlined.Piano
+import androidx.compose.material.icons.outlined.Schedule
+import androidx.compose.material.icons.outlined.StarOutline
 import androidx.compose.material.icons.rounded.Album
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.GraphicEq
@@ -108,6 +121,20 @@ import com.lucas.auro.designsystem.screens.AuroDsAlbumScreen
 import com.lucas.auro.designsystem.screens.AuroDsAlbumTrack
 import com.lucas.auro.designsystem.screens.AuroDsArtistAlbumItem
 import com.lucas.auro.designsystem.screens.AuroDsArtistScreen
+import com.lucas.auro.designsystem.screens.AuroDsBackupState
+import com.lucas.auro.designsystem.screens.AuroDsEqPreset
+import com.lucas.auro.designsystem.screens.AuroDsEqualizerScreen
+import com.lucas.auro.designsystem.screens.AuroDsLibraryCategoryItem
+import com.lucas.auro.designsystem.screens.AuroDsLibraryPinItem
+import com.lucas.auro.designsystem.screens.AuroDsLibraryRecentItem
+import com.lucas.auro.designsystem.screens.AuroDsLibraryScreen
+import com.lucas.auro.designsystem.screens.AuroDsSearchAlbumHit
+import com.lucas.auro.designsystem.screens.AuroDsSearchArtistHit
+import com.lucas.auro.designsystem.screens.AuroDsSearchFilter
+import com.lucas.auro.designsystem.screens.AuroDsSearchScreen
+import com.lucas.auro.designsystem.screens.AuroDsSearchTrackHit
+import com.lucas.auro.designsystem.screens.AuroDsSettingsFolder
+import com.lucas.auro.designsystem.screens.AuroDsSettingsScreen
 import com.lucas.auro.designsystem.surface.AuroDsSurface
 import com.lucas.auro.designsystem.theme.AuroDs
 import com.lucas.auro.designsystem.theme.AuroDsAlbumAccent
@@ -204,7 +231,11 @@ internal val SAMPLE_ALBUMS = listOf(
 internal enum class CatalogHomeRoute {
     FEED,
     ALBUM,
-    ARTIST
+    ARTIST,
+    LIBRARY,
+    SEARCH,
+    EQUALIZER,
+    SETTINGS
 }
 
 internal enum class CatalogOverlaySheet {
@@ -363,7 +394,8 @@ internal fun CatalogRoot(
     initialPlayerProgress: Float = 0f,
     initialHomeRoute: CatalogHomeRoute = CatalogHomeRoute.FEED,
     initialOverlaySheet: CatalogOverlaySheet = CatalogOverlaySheet.NONE,
-    initialShowLyrics: Boolean = false
+    initialShowLyrics: Boolean = false,
+    initialSearchQuery: String = ""
 ) {
     val startAsPlayer = initialTab == CatalogTab.PLAYER.ordinal
     var selectedTab by remember {
@@ -385,6 +417,28 @@ internal fun CatalogRoot(
     var reducedTransparency by remember { mutableStateOf(false) }
     var bottomBarSpec by remember { mutableStateOf(initialBottomBarSpec) }
     var motionPreset by remember { mutableStateOf(initialMotionPreset) }
+
+    // Etapa 5 interactive state
+    var searchQuery by remember { mutableStateOf(initialSearchQuery) }
+    var searchFilter by remember { mutableStateOf(AuroDsSearchFilter.ALL) }
+    var recentQueries by remember { mutableStateOf(listOf("SZA", "Midnight City", "Daft Punk", "FLAC")) }
+    val eqPresets = remember { sampleEqPresets() }
+    var activePresetId by remember { mutableStateOf("studio") }
+    var eqEnabled by remember { mutableStateOf(true) }
+    var eqBandGains by remember { mutableStateOf(eqPresets.first { it.id == "studio" }.gains) }
+    var eqPreampDb by remember { mutableFloatStateOf(1.0f) }
+    var eqToneEnabled by remember { mutableStateOf(true) }
+    var eqBassDb by remember { mutableFloatStateOf(2.0f) }
+    var eqTrebleDb by remember { mutableFloatStateOf(1.5f) }
+    var eqBalance by remember { mutableFloatStateOf(0f) }
+    var eqMono by remember { mutableStateOf(false) }
+    var settingsFolders by remember { mutableStateOf(sampleSettingsFolders()) }
+    var gaplessEnabled by remember { mutableStateOf(true) }
+    var pauseOnDisconnect by remember { mutableStateOf(true) }
+    var resumeOnConnect by remember { mutableStateOf(false) }
+    var showFileFormat by remember { mutableStateOf(true) }
+    var pauseGifs by remember { mutableStateOf(false) }
+    val backupState by remember { mutableStateOf(AuroDsBackupState.IDLE) }
 
     val sheetState = rememberAuroPlayerSheetState(
         initialProgress = if (startAsPlayer) 1f else initialPlayerProgress
@@ -418,6 +472,8 @@ internal fun CatalogRoot(
     val homeListState = rememberLazyListState()
     val albumListState = rememberLazyListState()
     val artistListState = rememberLazyListState()
+    val libraryListState = rememberLazyListState()
+    val searchListState = rememberLazyListState()
     val homeBackdropState = rememberAuroBackdropState(
         backgroundColor = Color.Black
     ) {
@@ -434,6 +490,16 @@ internal fun CatalogRoot(
                 artistListState.firstVisibleItemIndex
                 artistListState.firstVisibleItemScrollOffset
             }
+            CatalogHomeRoute.LIBRARY -> {
+                libraryListState.firstVisibleItemIndex
+                libraryListState.firstVisibleItemScrollOffset
+            }
+            CatalogHomeRoute.SEARCH -> {
+                searchListState.firstVisibleItemIndex
+                searchListState.firstVisibleItemScrollOffset
+            }
+            CatalogHomeRoute.EQUALIZER,
+            CatalogHomeRoute.SETTINGS -> Unit
         }
     }
     val sheetBackdropState = rememberAuroBackdropState(
@@ -487,30 +553,36 @@ internal fun CatalogRoot(
                     reducedTransparency = reducedTransparency,
                     animateBackdrop = animateBackdrop,
                     backdropState = homeBackdropState,
-                    showMiniPlayer = tabs[selectedTab] == CatalogTab.HOME,
+                    showMiniPlayer = tabs[selectedTab] == CatalogTab.HOME &&
+                        homeRoute != CatalogHomeRoute.EQUALIZER &&
+                        homeRoute != CatalogHomeRoute.SETTINGS,
                     bottomBar = {
-                        AuroDsBottomBar(
-                            destinations = destinations,
-                            selectedIndex = if (sheetState.isExpanded) CatalogTab.PLAYER.ordinal else selectedTab,
-                            onSelect = { idx ->
-                                activeSheet = CatalogOverlaySheet.NONE
-                                showLyrics = false
-                                if (tabs[idx] == CatalogTab.PLAYER) {
-                                    scope.launch { sheetState.expand(motionPreset, reduceMotion) }
-                                } else {
-                                    if (tabs[idx] == CatalogTab.HOME && selectedTab == CatalogTab.HOME.ordinal) {
-                                        homeRoute = CatalogHomeRoute.FEED
+                        if (tabs[selectedTab] != CatalogTab.HOME ||
+                            (homeRoute != CatalogHomeRoute.EQUALIZER && homeRoute != CatalogHomeRoute.SETTINGS)
+                        ) {
+                            AuroDsBottomBar(
+                                destinations = destinations,
+                                selectedIndex = if (sheetState.isExpanded) CatalogTab.PLAYER.ordinal else selectedTab,
+                                onSelect = { idx ->
+                                    activeSheet = CatalogOverlaySheet.NONE
+                                    showLyrics = false
+                                    if (tabs[idx] == CatalogTab.PLAYER) {
+                                        scope.launch { sheetState.expand(motionPreset, reduceMotion) }
+                                    } else {
+                                        if (tabs[idx] == CatalogTab.HOME && selectedTab == CatalogTab.HOME.ordinal) {
+                                            homeRoute = CatalogHomeRoute.FEED
+                                        }
+                                        selectedTab = idx
+                                        if (sheetState.isOverlayActive) {
+                                            scope.launch { sheetState.collapse(motionPreset, reduceMotion) }
+                                        }
                                     }
-                                    selectedTab = idx
-                                    if (sheetState.isOverlayActive) {
-                                        scope.launch { sheetState.collapse(motionPreset, reduceMotion) }
-                                    }
-                                }
-                            },
-                            backdropState = if (tabs[selectedTab] == CatalogTab.HOME) homeBackdropState else null,
-                            spec = bottomBarSpec,
-                            reducedTransparency = reducedTransparency
-                        )
+                                },
+                                backdropState = if (tabs[selectedTab] == CatalogTab.HOME) homeBackdropState else null,
+                                spec = bottomBarSpec,
+                                reducedTransparency = reducedTransparency
+                            )
+                        }
                     },
                     onMenuClick = { activeSheet = CatalogOverlaySheet.TRACK_MENU },
                     onFavoriteClick = { isFavorite = !isFavorite },
@@ -572,7 +644,179 @@ internal fun CatalogRoot(
                                         showLyrics = true
                                         scope.launch { sheetState.expand(motionPreset, reduceMotion) }
                                     },
-                                    onOpenAudioInfo = { activeSheet = CatalogOverlaySheet.AUDIO_INFO }
+                                    onOpenAudioInfo = { activeSheet = CatalogOverlaySheet.AUDIO_INFO },
+                                    onOpenLibrary = { homeRoute = CatalogHomeRoute.LIBRARY },
+                                    onOpenSearch = { homeRoute = CatalogHomeRoute.SEARCH },
+                                    onOpenEqualizer = { homeRoute = CatalogHomeRoute.EQUALIZER },
+                                    onOpenSettings = { homeRoute = CatalogHomeRoute.SETTINGS }
+                                )
+
+                                CatalogHomeRoute.LIBRARY -> AuroDsLibraryScreen(
+                                    totalTracksCount = 1284,
+                                    folderSummary = "Música · FLAC",
+                                    categories = remember { sampleLibraryCategories() },
+                                    pinnedItems = remember { sampleLibraryPins() },
+                                    recentItems = remember { sampleLibraryRecents() },
+                                    listState = libraryListState,
+                                    onShuffleAll = {
+                                        isPlaying = true
+                                        scope.launch { sheetState.expand(motionPreset, reduceMotion) }
+                                    },
+                                    onSettingsClick = { homeRoute = CatalogHomeRoute.SETTINGS },
+                                    onCategoryClick = { cat ->
+                                        when (cat.id) {
+                                            "albums" -> homeRoute = CatalogHomeRoute.ALBUM
+                                            "artists" -> homeRoute = CatalogHomeRoute.ARTIST
+                                            else -> homeRoute = CatalogHomeRoute.ALBUM
+                                        }
+                                    },
+                                    onPinClick = { pin ->
+                                        selectedAlbum = pin.albumIndex.coerceIn(0, SAMPLE_ALBUMS.lastIndex)
+                                        homeRoute = CatalogHomeRoute.ALBUM
+                                    },
+                                    onRecentClick = { recent ->
+                                        selectedAlbum = recent.albumIndex.coerceIn(0, SAMPLE_ALBUMS.lastIndex)
+                                        homeRoute = CatalogHomeRoute.ALBUM
+                                    },
+                                    pinArtwork = { pin ->
+                                        FullBleedAlbumArtwork(album = SAMPLE_ALBUMS[pin.albumIndex.coerceIn(0, SAMPLE_ALBUMS.lastIndex)])
+                                    },
+                                    recentArtwork = { recent ->
+                                        FullBleedAlbumArtwork(album = SAMPLE_ALBUMS[recent.albumIndex.coerceIn(0, SAMPLE_ALBUMS.lastIndex)])
+                                    }
+                                )
+
+                                CatalogHomeRoute.SEARCH -> {
+                                    val q = searchQuery.trim().lowercase()
+                                    val allSearchArtists = remember { sampleSearchArtists() }
+                                    val allSearchAlbums = remember { sampleSearchAlbums() }
+                                    val allSearchTracks = remember { sampleSearchTracks() }
+                                    val matchedArtists = remember(q) {
+                                        if (q.isEmpty()) emptyList()
+                                        else allSearchArtists.filter { it.name.lowercase().contains(q) }
+                                    }
+                                    val matchedAlbums = remember(q) {
+                                        if (q.isEmpty()) emptyList()
+                                        else allSearchAlbums.filter {
+                                            it.title.lowercase().contains(q) || it.artist.lowercase().contains(q)
+                                        }
+                                    }
+                                    val matchedTracks = remember(q) {
+                                        if (q.isEmpty()) emptyList()
+                                        else allSearchTracks.filter {
+                                            it.title.lowercase().contains(q) || it.artist.lowercase().contains(q)
+                                        }
+                                    }
+                                    AuroDsSearchScreen(
+                                        query = searchQuery,
+                                        onQueryChange = { searchQuery = it },
+                                        selectedFilter = searchFilter,
+                                        onFilterChange = { searchFilter = it },
+                                        recentQueries = recentQueries,
+                                        onRecentQueryClick = { searchQuery = it },
+                                        onRemoveRecentQuery = { term ->
+                                            recentQueries = recentQueries.filterNot { it == term }
+                                        },
+                                        onClearRecentQueries = { recentQueries = emptyList() },
+                                        recentAlbums = allSearchAlbums,
+                                        matchedArtists = matchedArtists,
+                                        matchedAlbums = matchedAlbums,
+                                        matchedTracks = matchedTracks,
+                                        activeTrackId = activeTrackId,
+                                        listState = searchListState,
+                                        onBack = { homeRoute = CatalogHomeRoute.FEED },
+                                        onArtistClick = { hit ->
+                                            selectedAlbum = hit.albumIndex.coerceIn(0, SAMPLE_ALBUMS.lastIndex)
+                                            homeRoute = CatalogHomeRoute.ARTIST
+                                        },
+                                        onAlbumClick = { hit ->
+                                            selectedAlbum = hit.albumIndex.coerceIn(0, SAMPLE_ALBUMS.lastIndex)
+                                            homeRoute = CatalogHomeRoute.ALBUM
+                                        },
+                                        onTrackClick = { hit ->
+                                            selectedAlbum = hit.albumIndex.coerceIn(0, SAMPLE_ALBUMS.lastIndex)
+                                            isPlaying = true
+                                            scope.launch { sheetState.expand(motionPreset, reduceMotion) }
+                                        },
+                                        onTrackMenuClick = { activeSheet = CatalogOverlaySheet.TRACK_MENU },
+                                        artwork = { idx ->
+                                            FullBleedAlbumArtwork(album = SAMPLE_ALBUMS[idx.coerceIn(0, SAMPLE_ALBUMS.lastIndex)])
+                                        },
+                                        artistArtwork = { hit ->
+                                            if (hit.albumIndex == 1) {
+                                                Image(
+                                                    painter = painterResource(R.drawable.sample_artist_portrait),
+                                                    contentDescription = hit.name,
+                                                    contentScale = ContentScale.Crop,
+                                                    alignment = Alignment.TopCenter,
+                                                    modifier = Modifier.fillMaxSize()
+                                                )
+                                            } else {
+                                                FullBleedAlbumArtwork(album = SAMPLE_ALBUMS[hit.albumIndex.coerceIn(0, SAMPLE_ALBUMS.lastIndex)])
+                                            }
+                                        }
+                                    )
+                                }
+
+                                CatalogHomeRoute.EQUALIZER -> AuroDsEqualizerScreen(
+                                    eqEnabled = eqEnabled,
+                                    onToggleEq = { eqEnabled = it },
+                                    bandGains = eqBandGains,
+                                    onBandGainChange = { idx, gain ->
+                                        activePresetId = "custom"
+                                        eqBandGains = eqBandGains.toMutableList().also { it[idx] = gain }
+                                    },
+                                    presets = eqPresets,
+                                    activePresetId = activePresetId,
+                                    onSelectPreset = { preset ->
+                                        activePresetId = preset.id
+                                        eqBandGains = preset.gains
+                                    },
+                                    preampDb = eqPreampDb,
+                                    onPreampChange = { eqPreampDb = it },
+                                    toneEnabled = eqToneEnabled,
+                                    onToggleTone = { eqToneEnabled = it },
+                                    bassDb = eqBassDb,
+                                    onBassChange = { eqBassDb = it },
+                                    trebleDb = eqTrebleDb,
+                                    onTrebleChange = { eqTrebleDb = it },
+                                    balance = eqBalance,
+                                    onBalanceChange = { eqBalance = it },
+                                    isMono = eqMono,
+                                    onToggleMono = { eqMono = it },
+                                    onSavePreset = { activePresetId = "studio" },
+                                    onResetEq = {
+                                        activePresetId = "flat"
+                                        eqBandGains = List(10) { 0f }
+                                        eqPreampDb = 0f
+                                        eqBassDb = 0f
+                                        eqTrebleDb = 0f
+                                        eqBalance = 0f
+                                    },
+                                    onBack = { homeRoute = CatalogHomeRoute.FEED }
+                                )
+
+                                CatalogHomeRoute.SETTINGS -> AuroDsSettingsScreen(
+                                    folders = settingsFolders,
+                                    onAddFolder = {},
+                                    onRemoveFolder = { removed ->
+                                        settingsFolders = settingsFolders.filterNot { it.id == removed.id }
+                                    },
+                                    onRescanLibrary = {},
+                                    gaplessEnabled = gaplessEnabled,
+                                    onGaplessChange = { gaplessEnabled = it },
+                                    pauseOnDisconnect = pauseOnDisconnect,
+                                    onPauseOnDisconnectChange = { pauseOnDisconnect = it },
+                                    resumeOnConnect = resumeOnConnect,
+                                    onResumeOnConnectChange = { resumeOnConnect = it },
+                                    showFileFormat = showFileFormat,
+                                    onShowFileFormatChange = { showFileFormat = it },
+                                    pauseGifs = pauseGifs,
+                                    onPauseGifsChange = { pauseGifs = it },
+                                    backupState = backupState,
+                                    onExportBackup = {},
+                                    onRestoreBackup = {},
+                                    onBack = { homeRoute = CatalogHomeRoute.FEED }
                                 )
 
                                 CatalogHomeRoute.ALBUM -> AuroDsAlbumScreen(
@@ -648,7 +892,15 @@ internal fun CatalogRoot(
                                             selectedAlbum = item.albumIndex
                                             homeRoute = CatalogHomeRoute.ALBUM
                                         },
-                                        heroArtwork = { FullBleedAlbumArtwork(album = currentAlbum) },
+                                        heroArtwork = {
+                                            Image(
+                                                painter = painterResource(R.drawable.sample_artist_portrait),
+                                                contentDescription = currentAlbum.artist,
+                                                contentScale = ContentScale.Crop,
+                                                alignment = Alignment.TopCenter,
+                                                modifier = Modifier.fillMaxSize()
+                                            )
+                                        },
                                         trackArtwork = { FullBleedAlbumArtwork(album = currentAlbum) },
                                         albumTileArtwork = { item ->
                                             FullBleedAlbumArtwork(album = SAMPLE_ALBUMS[item.albumIndex])
@@ -826,6 +1078,75 @@ private fun formatTime(totalSeconds: Int): String {
     return "%d:%02d".format(mins, secs)
 }
 
+private fun sampleLibraryCategories(): List<AuroDsLibraryCategoryItem> = listOf(
+    AuroDsLibraryCategoryItem("all_songs", "Todas as músicas", 1284, Icons.Outlined.MusicNote),
+    AuroDsLibraryCategoryItem("folders", "Pastas", 18, Icons.Outlined.Folder),
+    AuroDsLibraryCategoryItem("albums", "Álbuns", 142, Icons.Outlined.Album),
+    AuroDsLibraryCategoryItem("artists", "Artistas", 86, Icons.Outlined.Person),
+    AuroDsLibraryCategoryItem("album_artists", "Artistas do álbum", 74, Icons.Outlined.Group),
+    AuroDsLibraryCategoryItem("genres", "Gêneros", 19, Icons.AutoMirrored.Outlined.Label),
+    AuroDsLibraryCategoryItem("playlists", "Playlists", 12, Icons.AutoMirrored.Outlined.QueueMusic),
+    AuroDsLibraryCategoryItem("years", "Anos", 27, Icons.Outlined.CalendarToday),
+    AuroDsLibraryCategoryItem("composers", "Compositores", 43, Icons.Outlined.Piano),
+    AuroDsLibraryCategoryItem("most_played", "Mais tocadas", 50, Icons.AutoMirrored.Outlined.TrendingUp),
+    AuroDsLibraryCategoryItem("recently_added", "Adicionadas recentemente", 36, Icons.Outlined.Schedule),
+    AuroDsLibraryCategoryItem("recently_played", "Tocadas recentemente", 24, Icons.Outlined.History),
+    AuroDsLibraryCategoryItem("top_rated", "Favoritas", 68, Icons.Outlined.StarOutline)
+)
+
+private fun sampleLibraryPins(): List<AuroDsLibraryPinItem> = listOf(
+    AuroDsLibraryPinItem("pin_0", "SOS", "SZA · Álbum", 0),
+    AuroDsLibraryPinItem("pin_1", "Hurry Up, We're Dreaming", "M83 · Álbum", 1),
+    AuroDsLibraryPinItem("pin_2", "Random Access Memories", "Daft Punk · Álbum", 2)
+)
+
+private fun sampleLibraryRecents(): List<AuroDsLibraryRecentItem> = listOf(
+    AuroDsLibraryRecentItem("rec_0", "SOS", "SZA", 0),
+    AuroDsLibraryRecentItem("rec_1", "Hurry Up, We're Dreaming", "M83", 1),
+    AuroDsLibraryRecentItem("rec_2", "Random Access Memories", "Daft Punk", 2),
+    AuroDsLibraryRecentItem("rec_3", "Currents", "Tame Impala", 3)
+)
+
+private fun sampleSearchArtists(): List<AuroDsSearchArtistHit> = listOf(
+    AuroDsSearchArtistHit("sa_0", "SZA", "Artista · 1 álbum", 0),
+    AuroDsSearchArtistHit("sa_1", "M83", "Artista · 1 álbum", 1),
+    AuroDsSearchArtistHit("sa_2", "Daft Punk", "Artista · 1 álbum", 2),
+    AuroDsSearchArtistHit("sa_3", "Tame Impala", "Artista · 1 álbum", 3)
+)
+
+private fun sampleSearchAlbums(): List<AuroDsSearchAlbumHit> = listOf(
+    AuroDsSearchAlbumHit("salb_0", "SOS", "SZA", "2022", 0),
+    AuroDsSearchAlbumHit("salb_1", "Hurry Up, We're Dreaming", "M83", "2011", 1),
+    AuroDsSearchAlbumHit("salb_2", "Random Access Memories", "Daft Punk", "2013", 2),
+    AuroDsSearchAlbumHit("salb_3", "Currents", "Tame Impala", "2015", 3)
+)
+
+private fun sampleSearchTracks(): List<AuroDsSearchTrackHit> = listOf(
+    AuroDsSearchTrackHit("sza_1", "SOS", "SZA", "1:57", 0),
+    AuroDsSearchTrackHit("sza_3", "Seek & Destroy", "SZA", "3:23", 0),
+    AuroDsSearchTrackHit("sza_8", "Snooze", "SZA", "3:21", 0),
+    AuroDsSearchTrackHit("sza_7", "Used ft. Don Toliver", "SZA, Don Toliver", "2:26", 0),
+    AuroDsSearchTrackHit("m83_2", "Midnight City", "M83", "4:03", 1),
+    AuroDsSearchTrackHit("m83_5", "Raconte-moi une histoire", "M83", "4:04", 1),
+    AuroDsSearchTrackHit("dp_4", "Get Lucky", "Daft Punk, Pharrell", "6:09", 2),
+    AuroDsSearchTrackHit("ti_5", "The Less I Know The Better", "Tame Impala", "3:36", 3)
+)
+
+private fun sampleEqPresets(): List<AuroDsEqPreset> = listOf(
+    AuroDsEqPreset("flat", "Flat", List(10) { 0f }),
+    AuroDsEqPreset("studio", "Estúdio", listOf(3.5f, 2.5f, 1.0f, -0.5f, 0.5f, 1.5f, 2.5f, 3.0f, 2.0f, 1.0f)),
+    AuroDsEqPreset("bass", "Graves+", listOf(6.0f, 5.0f, 3.5f, 1.5f, 0.0f, -0.5f, 0.0f, 0.5f, 1.0f, 0.5f)),
+    AuroDsEqPreset("vocal", "Vocal", listOf(-2.0f, -1.5f, 0.0f, 2.0f, 3.5f, 4.0f, 3.0f, 1.5f, 0.0f, -1.0f)),
+    AuroDsEqPreset("rock", "Rock", listOf(4.5f, 3.5f, 2.0f, 0.0f, -1.0f, 0.5f, 2.5f, 3.5f, 4.0f, 3.0f)),
+    AuroDsEqPreset("elec", "Eletrônica", listOf(5.0f, 4.0f, 1.5f, -1.0f, -1.5f, 0.5f, 2.0f, 3.5f, 4.5f, 4.0f)),
+    AuroDsEqPreset("late", "Noturno", listOf(2.0f, 1.5f, 0.5f, 0.0f, 1.0f, 1.0f, 0.0f, -1.5f, -2.5f, -3.0f))
+)
+
+private fun sampleSettingsFolders(): List<AuroDsSettingsFolder> = listOf(
+    AuroDsSettingsFolder("f1", "Música", "/storage/emulated/0/Music", "892 faixas"),
+    AuroDsSettingsFolder("f2", "FLAC Lossless", "/storage/emulated/0/Music/FLAC", "392 faixas")
+)
+
 @Composable
 private fun Etapa2HomeBalancedScreen(
     albums: List<SampleAlbum>,
@@ -842,7 +1163,11 @@ private fun Etapa2HomeBalancedScreen(
     onOpenMenu: () -> Unit,
     onOpenQueue: () -> Unit,
     onOpenLyrics: () -> Unit,
-    onOpenAudioInfo: () -> Unit
+    onOpenAudioInfo: () -> Unit,
+    onOpenLibrary: () -> Unit,
+    onOpenSearch: () -> Unit,
+    onOpenEqualizer: () -> Unit,
+    onOpenSettings: () -> Unit
 ) {
     val spacing = AuroDs.spacing
 
@@ -862,7 +1187,7 @@ private fun Etapa2HomeBalancedScreen(
                 Text("Início", style = AuroDs.typography.display, color = AuroDs.colors.textPrimary)
                 Spacer(Modifier.height(2.dp))
                 Text(
-                    "OLED puro · Cristal Orgânico · Etapa 4",
+                    "OLED puro · Cristal Orgânico · Etapa 5",
                     style = AuroDs.typography.caption,
                     color = AuroDs.colors.textSecondary
                 )
@@ -884,6 +1209,15 @@ private fun Etapa2HomeBalancedScreen(
                     CompactChip(text = "Fila", selected = false, onClick = onOpenQueue)
                     CompactChip(text = "Letras", selected = false, onClick = onOpenLyrics)
                     CompactChip(text = "Info", selected = false, onClick = onOpenAudioInfo)
+                }
+
+                Spacer(Modifier.height(spacing.xs))
+
+                OptionChipRow(label = "Etapa 5") {
+                    CompactChip(text = "Biblioteca", selected = false, onClick = onOpenLibrary)
+                    CompactChip(text = "Buscar", selected = false, onClick = onOpenSearch)
+                    CompactChip(text = "Equalizador", selected = false, onClick = onOpenEqualizer)
+                    CompactChip(text = "Ajustes", selected = false, onClick = onOpenSettings)
                 }
 
                 Spacer(Modifier.height(spacing.md))

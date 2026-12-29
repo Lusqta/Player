@@ -68,6 +68,7 @@ data class AuroDsLyricLine(
  * - Apple Music depth-of-field: active line crisp white; inactive lines softly faded & blurred (API 31+).
  * - Smooth `LaunchedEffect` auto-scroll on line change + tap-to-seek on any line.
  */
+@Suppress("UNUSED_PARAMETER")
 @Composable
 fun AuroDsLyricsScreen(
     title: String,
