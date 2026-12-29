@@ -61,17 +61,17 @@ data class AuroDsOrganicGlassSpec(
     val glassLift: Float,
     val saturation: Float,
     val adaptiveDarken: Float,
-    val adaptiveStartLuma: Float = 0.42f
+    val adaptiveStartLuma: Float = 0.58f
 ) {
     fun withAutoProtect(): AuroDsOrganicGlassSpec = copy(
-        name = "Cristal · Proteção Auto",
-        adaptiveDarken = 0.56f,
-        adaptiveStartLuma = 0.42f
+        name = "Cristal · Auto Sutil",
+        adaptiveDarken = 0.36f,
+        adaptiveStartLuma = 0.58f
     )
 
     fun withoutAutoProtect(): AuroDsOrganicGlassSpec = copy(
         name = "Cristal · Sem Proteção",
-        adaptiveDarken = 0.21f,
+        adaptiveDarken = 0.0f,
         adaptiveStartLuma = 0.68f
     )
 
@@ -90,7 +90,7 @@ data class AuroDsOrganicGlassSpec(
     }
 
     companion object {
-        /** User-calibrated organic crystal preset with automatic bright-cover protection enabled by default. */
+        /** User-calibrated organic crystal preset with subtle automatic bright-cover protection. */
         val Crystal = AuroDsOrganicGlassSpec(
             name = "Cristal Orgânico",
             blur = 5.0.dp,
@@ -102,8 +102,8 @@ data class AuroDsOrganicGlassSpec(
             smokeAlpha = 0.10f,
             glassLift = 0.062f,
             saturation = 0.80f,
-            adaptiveDarken = 0.56f,
-            adaptiveStartLuma = 0.42f
+            adaptiveDarken = 0.36f,
+            adaptiveStartLuma = 0.58f
         )
 
         /** Alias kept for source compatibility — automatic protection is now the default [Crystal] preset. */
@@ -214,7 +214,9 @@ half4 main(float2 coord) {
     col = mix(float3(luma), col, uSaturation);
     col = col * (1.0 - uSmokeAlpha) + float3(uGlassLift);
     float postLuma = dot(col, float3(0.2126, 0.7152, 0.0722));
-    col *= 1.0 - uAdaptiveDarken * smoothstep(uAdaptiveStart, 0.96, postLuma);
+    float brightMask = smoothstep(uAdaptiveStart, 0.98, postLuma);
+    float interiorWeight = mix(1.0, 0.52, t * t);
+    col *= 1.0 - uAdaptiveDarken * brightMask * interiorWeight;
 
     // Razor-thin light-reactive Fresnel hairline + whisper-soft top bevel catch (zero dark moat)
     float topGrazing = clamp(-n.y * 0.5 + 0.5, 0.0, 1.0);
@@ -467,9 +469,15 @@ private fun OrganicGlassApi31(
                 .drawWithCache {
                     val smokeColor = Color.Black.copy(alpha = spec.smokeAlpha.coerceIn(0f, 0.6f))
                     val liftColor = Color.White.copy(alpha = spec.glassLift.coerceIn(0f, 0.16f))
-                    val highlightCap = ((1f - spec.smokeAlpha + spec.glassLift) * (1f - spec.adaptiveDarken))
-                        .coerceIn(0.22f, 1f)
-                    val capColor = Color(highlightCap, highlightCap, highlightCap, 1f)
+                    val baseMax = (1f - spec.smokeAlpha + spec.glassLift).coerceAtMost(1f)
+                    val centerCap = (baseMax * (1f - spec.adaptiveDarken)).coerceIn(0.28f, 1f)
+                    val edgeCap = (baseMax * (1f - spec.adaptiveDarken * 0.52f)).coerceIn(0.35f, 1f)
+                    val capBrush = Brush.verticalGradient(
+                        0.00f to Color(edgeCap, edgeCap, edgeCap, 1f),
+                        0.24f to Color(centerCap, centerCap, centerCap, 1f),
+                        0.76f to Color(centerCap, centerCap, centerCap, 1f),
+                        1.00f to Color(edgeCap, edgeCap, edgeCap, 1f)
+                    )
                     val topSheen = Brush.verticalGradient(
                         0.00f to Color.White.copy(alpha = 0.055f),
                         0.26f to Color.White.copy(alpha = 0.01f),
@@ -488,7 +496,7 @@ private fun OrganicGlassApi31(
                         drawRect(smokeColor)
                         drawRect(liftColor)
                         if (spec.adaptiveDarken > 0.01f) {
-                            drawRect(color = capColor, blendMode = BlendMode.Darken)
+                            drawRect(brush = capBrush, blendMode = BlendMode.Darken)
                         }
                         drawRect(topSheen)
                         drawOutline(

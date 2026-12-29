@@ -801,7 +801,7 @@ private fun Etapa3GlassVideoLabScreen(
                                         .padding(horizontal = 10.dp, vertical = 3.dp)
                                 ) {
                                     Text(
-                                        text = "Sem proteção (darken 0.21)",
+                                        text = "Sem proteção (0.00)",
                                         style = AuroDs.typography.caption.copy(fontWeight = FontWeight.Medium),
                                         color = Color.White
                                     )
@@ -836,7 +836,7 @@ private fun Etapa3GlassVideoLabScreen(
                                         .padding(horizontal = 10.dp, vertical = 3.dp)
                                 ) {
                                     Text(
-                                        text = "Padrão · Proteção automática (darken ${"%.2f".format(Locale.US, glassSpec.adaptiveDarken)})",
+                                        text = "Padrão · Auto Sutil (darken ${"%.2f".format(Locale.US, glassSpec.adaptiveDarken)})",
                                         style = AuroDs.typography.caption.copy(fontWeight = FontWeight.Medium),
                                         color = Color.White
                                     )
