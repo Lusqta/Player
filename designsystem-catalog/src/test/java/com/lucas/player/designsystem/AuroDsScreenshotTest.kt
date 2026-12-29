@@ -197,4 +197,88 @@ class AuroDsScreenshotTest {
         composeRule.waitForIdle()
         composeRule.onRoot().captureRoboImage("build/outputs/roborazzi/ds_etapa3b_transition_mid.png")
     }
+
+    @Test
+    fun ds_etapa4_album_ocean() {
+        composeRule.setContent {
+            CatalogRoot(
+                initialTab = 0,
+                initialAlbumIndex = 0,
+                animateBackdrop = false,
+                initialHomeRoute = CatalogHomeRoute.ALBUM
+            )
+        }
+        composeRule.waitForIdle()
+        composeRule.onRoot().captureRoboImage("build/outputs/roborazzi/ds_etapa4_album_ocean.png")
+    }
+
+    @Test
+    fun ds_etapa4_artist_crimson() {
+        composeRule.setContent {
+            CatalogRoot(
+                initialTab = 0,
+                initialAlbumIndex = 1,
+                animateBackdrop = false,
+                initialHomeRoute = CatalogHomeRoute.ARTIST
+            )
+        }
+        composeRule.waitForIdle()
+        composeRule.onRoot().captureRoboImage("build/outputs/roborazzi/ds_etapa4_artist_crimson.png")
+    }
+
+    @Test
+    fun ds_etapa4_sheet_menu() {
+        composeRule.setContent {
+            CatalogRoot(
+                initialTab = 2,
+                initialAlbumIndex = 0,
+                animateBackdrop = false,
+                initialOverlaySheet = CatalogOverlaySheet.TRACK_MENU
+            )
+        }
+        composeRule.waitForIdle()
+        composeRule.onRoot().captureRoboImage("build/outputs/roborazzi/ds_etapa4_sheet_menu.png")
+    }
+
+    @Test
+    fun ds_etapa4_sheet_queue() {
+        composeRule.setContent {
+            CatalogRoot(
+                initialTab = 2,
+                initialAlbumIndex = 0,
+                animateBackdrop = false,
+                initialOverlaySheet = CatalogOverlaySheet.QUEUE
+            )
+        }
+        composeRule.waitForIdle()
+        composeRule.onRoot().captureRoboImage("build/outputs/roborazzi/ds_etapa4_sheet_queue.png")
+    }
+
+    @Test
+    fun ds_etapa4_sheet_audio_info() {
+        composeRule.setContent {
+            CatalogRoot(
+                initialTab = 2,
+                initialAlbumIndex = 0,
+                animateBackdrop = false,
+                initialOverlaySheet = CatalogOverlaySheet.AUDIO_INFO
+            )
+        }
+        composeRule.waitForIdle()
+        composeRule.onRoot().captureRoboImage("build/outputs/roborazzi/ds_etapa4_sheet_audio_info.png")
+    }
+
+    @Test
+    fun ds_etapa4_lyrics_ocean() {
+        composeRule.setContent {
+            CatalogRoot(
+                initialTab = 2,
+                initialAlbumIndex = 0,
+                animateBackdrop = false,
+                initialShowLyrics = true
+            )
+        }
+        composeRule.waitForIdle()
+        composeRule.onRoot().captureRoboImage("build/outputs/roborazzi/ds_etapa4_lyrics_ocean.png")
+    }
 }

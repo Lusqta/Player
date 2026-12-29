@@ -147,19 +147,24 @@ fun rememberAuroBackdropState(
  */
 fun Modifier.auroBackdropSource(
     state: AuroDsBackdropState,
-    backgroundColor: Color = state.backgroundColor
-): Modifier = this
-    .onGloballyPositioned { coords ->
-        state.originInRoot = coords.positionInRoot()
-    }
-    .drawWithContent {
-        state.layer.record {
-            drawRect(backgroundColor)
-            this@drawWithContent.drawContent()
+    backgroundColor: Color = state.backgroundColor,
+    enabled: Boolean = true
+): Modifier = if (!enabled) {
+    this
+} else {
+    this
+        .onGloballyPositioned { coords ->
+            state.originInRoot = coords.positionInRoot()
         }
-        state.hasRecorded = true
-        drawLayer(state.layer)
-    }
+        .drawWithContent {
+            state.layer.record {
+                drawRect(backgroundColor)
+                this@drawWithContent.drawContent()
+            }
+            state.hasRecorded = true
+            drawLayer(state.layer)
+        }
+}
 
 private class OriginHolder(var value: Offset = Offset.Zero)
 

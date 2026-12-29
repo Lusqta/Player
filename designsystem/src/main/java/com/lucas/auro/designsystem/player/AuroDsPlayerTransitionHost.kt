@@ -170,6 +170,8 @@ fun AuroDsPlayerTransitionHost(
     onNext: () -> Unit = {},
     onLyricsClick: () -> Unit = {},
     onQueueClick: () -> Unit = {},
+    onTitleClick: () -> Unit = {},
+    onArtistClick: () -> Unit = {},
     artwork: @Composable () -> Unit,
     modifier: Modifier = Modifier,
     showMiniPlayer: Boolean = true,
@@ -422,6 +424,8 @@ fun AuroDsPlayerTransitionHost(
                     onNext = onNext,
                     onLyricsClick = onLyricsClick,
                     onQueueClick = onQueueClick,
+                    onTitleClick = onTitleClick,
+                    onArtistClick = onArtistClick,
                     artwork = artwork
                 )
             }

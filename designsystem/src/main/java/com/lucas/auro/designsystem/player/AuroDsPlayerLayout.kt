@@ -93,6 +93,8 @@ fun AuroDsPlayerScreen(
     onNext: () -> Unit = {},
     onLyricsClick: () -> Unit = {},
     onQueueClick: () -> Unit = {},
+    onTitleClick: () -> Unit = {},
+    onArtistClick: () -> Unit = {},
     modifier: Modifier = Modifier,
     artwork: @Composable () -> Unit
 ) {
@@ -187,7 +189,11 @@ fun AuroDsPlayerScreen(
                         color = Color.White,
                         textAlign = TextAlign.Center,
                         maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier
+                            .clip(AuroDs.shapes.small)
+                            .clickable(onClick = onTitleClick)
+                            .padding(horizontal = 4.dp, vertical = 1.dp)
                     )
                     Spacer(Modifier.height(2.dp))
                     Text(
@@ -200,7 +206,11 @@ fun AuroDsPlayerScreen(
                         color = Color.White.copy(alpha = 0.72f),
                         textAlign = TextAlign.Center,
                         maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier
+                            .clip(AuroDs.shapes.small)
+                            .clickable(onClick = onArtistClick)
+                            .padding(horizontal = 4.dp, vertical = 1.dp)
                     )
                 }
 
