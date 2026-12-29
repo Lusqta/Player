@@ -4,6 +4,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -22,11 +23,13 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.GraphicEq
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Shuffle
@@ -105,7 +108,9 @@ fun AuroDsAlbumScreen(
 ) {
     val deepBase = albumAccent.deepBackdrop
 
-    Box(modifier = modifier.fillMaxSize()) {
+    BoxWithConstraints(modifier = modifier.fillMaxSize()) {
+        val heroHeight = (maxHeight - 146.dp).coerceAtLeast(520.dp)
+
         // 1. Continuous deep album-tinted atmospheric background (2B)
         DeepContextualCanvas(albumAccent = albumAccent)
 
@@ -117,32 +122,17 @@ fun AuroDsAlbumScreen(
         ) {
             item(key = "album_hero", contentType = "hero") {
                 ProgressiveHeroHeader(
-                    height = 408.dp,
-                    eyebrow = "ÁLBUM · $year",
+                    height = heroHeight,
                     title = title,
-                    subtitle = "$artist · $summaryLabel",
+                    subtitle = "$artist · $year · $summaryLabel",
                     onSubtitleClick = onArtistClick,
+                    showScrollCue = true,
                     albumAccent = albumAccent,
                     listState = listState,
+                    isFavorite = isFavorite,
                     onPlay = onPlayAll,
                     onShuffle = onShuffle,
-                    trailingIcon = {
-                        Box(
-                            contentAlignment = Alignment.Center,
-                            modifier = Modifier
-                                .size(48.dp)
-                                .clip(ContinuousRoundedCornerShape(16.dp, 0.6f))
-                                .background(AuroDs.controlMaterial.restingFill)
-                                .clickable(onClick = onFavoriteClick)
-                        ) {
-                            Icon(
-                                imageVector = if (isFavorite) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
-                                contentDescription = if (isFavorite) "Remover dos favoritos" else "Favoritar álbum",
-                                tint = if (isFavorite) albumAccent.vibrant else Color.White,
-                                modifier = Modifier.size(22.dp)
-                            )
-                        }
-                    },
+                    onFavoriteClick = onFavoriteClick,
                     artwork = artwork
                 )
             }
@@ -291,14 +281,15 @@ fun AuroDsAlbumScreen(
 }
 
 /**
- * Contextual Artist screen (Etapa 4 — Options 1A + 2B):
+ * Contextual Artist screen (Etapa 4 — refined offline layout):
  * - Full-bleed Progressive Blur hero dissolving into a continuous deep tinted canvas.
- * - "Populares" tracklist + horizontal square "Álbuns" carousel.
+ * - Clean centered name + circular action trio (zero streaming stats or album count labels).
+ * - "Músicas" tracklist + horizontal square "Álbuns" carousel.
  */
 @Composable
 fun AuroDsArtistScreen(
     name: String,
-    subtitle: String,
+    subtitle: String = "",
     popularTracks: List<AuroDsAlbumTrack>,
     albums: List<AuroDsArtistAlbumItem>,
     activeTrackId: String?,
@@ -311,6 +302,8 @@ fun AuroDsArtistScreen(
     onTrackMenuClick: (AuroDsAlbumTrack) -> Unit,
     onAlbumClick: (AuroDsArtistAlbumItem) -> Unit,
     modifier: Modifier = Modifier,
+    isFavorite: Boolean = false,
+    onFavoriteClick: () -> Unit = {},
     listState: LazyListState = rememberLazyListState(),
     heroArtwork: @Composable () -> Unit,
     trackArtwork: @Composable (AuroDsAlbumTrack) -> Unit,
@@ -322,7 +315,7 @@ fun AuroDsArtistScreen(
         // 1. Continuous deep tinted canvas (2B)
         DeepContextualCanvas(albumAccent = albumAccent)
 
-        // 2. Scrollable hero, popular tracks & albums carousel
+        // 2. Scrollable hero, tracks & albums carousel
         LazyColumn(
             state = listState,
             contentPadding = PaddingValues(bottom = 168.dp),
@@ -330,39 +323,24 @@ fun AuroDsArtistScreen(
         ) {
             item(key = "artist_hero", contentType = "hero") {
                 ProgressiveHeroHeader(
-                    height = 384.dp,
-                    eyebrow = "ARTISTA · ${albums.size} ${if (albums.size == 1) "ÁLBUM" else "ÁLBUNS"}",
+                    height = 424.dp,
                     title = name,
-                    subtitle = subtitle,
+                    subtitle = subtitle.takeIf { it.isNotBlank() },
                     onSubtitleClick = null,
+                    showScrollCue = false,
                     albumAccent = albumAccent,
                     listState = listState,
+                    isFavorite = isFavorite,
                     onPlay = onPlayPopular,
                     onShuffle = onShuffle,
-                    trailingIcon = {
-                        Box(
-                            contentAlignment = Alignment.Center,
-                            modifier = Modifier
-                                .size(48.dp)
-                                .clip(ContinuousRoundedCornerShape(16.dp, 0.6f))
-                                .background(AuroDs.controlMaterial.restingFill)
-                                .clickable(onClick = onMenuClick)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.MoreVert,
-                                contentDescription = "Mais opções do artista",
-                                tint = Color.White,
-                                modifier = Modifier.size(22.dp)
-                            )
-                        }
-                    },
+                    onFavoriteClick = onFavoriteClick,
                     artwork = heroArtwork
                 )
             }
 
             item(key = "popular_header", contentType = "section_header") {
                 Text(
-                    text = "Populares",
+                    text = "Músicas",
                     style = AuroDs.typography.title,
                     color = Color.White,
                     modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 8.dp)
@@ -544,21 +522,83 @@ private fun DeepContextualCanvas(albumAccent: AuroDsAlbumAccent) {
 }
 
 @Composable
-private fun ProgressiveHeroHeader(
-    height: Dp,
-    eyebrow: String,
-    title: String,
-    subtitle: String,
-    onSubtitleClick: (() -> Unit)?,
+private fun CircularActionTrio(
+    isFavorite: Boolean,
     albumAccent: AuroDsAlbumAccent,
-    listState: LazyListState,
     onPlay: () -> Unit,
     onShuffle: () -> Unit,
-    trailingIcon: @Composable () -> Unit,
+    onFavorite: () -> Unit
+) {
+    Row(
+        horizontalArrangement = Arrangement.spacedBy(20.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Box(
+            contentAlignment = Alignment.Center,
+            modifier = Modifier
+                .size(48.dp)
+                .clip(CircleShape)
+                .background(Color.White.copy(alpha = 0.16f))
+                .clickable(onClick = onShuffle)
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.Shuffle,
+                contentDescription = "Aleatório",
+                tint = Color.White,
+                modifier = Modifier.size(20.dp)
+            )
+        }
+
+        Box(
+            contentAlignment = Alignment.Center,
+            modifier = Modifier
+                .size(64.dp)
+                .clip(CircleShape)
+                .background(Color.White)
+                .clickable(onClick = onPlay)
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.PlayArrow,
+                contentDescription = "Reproduzir",
+                tint = Color.Black,
+                modifier = Modifier.size(32.dp)
+            )
+        }
+
+        Box(
+            contentAlignment = Alignment.Center,
+            modifier = Modifier
+                .size(48.dp)
+                .clip(CircleShape)
+                .background(Color.White.copy(alpha = 0.16f))
+                .clickable(onClick = onFavorite)
+        ) {
+            Icon(
+                imageVector = if (isFavorite) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
+                contentDescription = if (isFavorite) "Remover dos favoritos" else "Favoritar",
+                tint = if (isFavorite) albumAccent.vibrant else Color.White,
+                modifier = Modifier.size(22.dp)
+            )
+        }
+    }
+}
+
+@Composable
+private fun ProgressiveHeroHeader(
+    height: Dp,
+    title: String,
+    subtitle: String?,
+    onSubtitleClick: (() -> Unit)?,
+    showScrollCue: Boolean,
+    albumAccent: AuroDsAlbumAccent,
+    listState: LazyListState,
+    isFavorite: Boolean,
+    onPlay: () -> Unit,
+    onShuffle: () -> Unit,
+    onFavoriteClick: () -> Unit,
     artwork: @Composable () -> Unit
 ) {
     val deepBase = albumAccent.deepBackdrop
-    val actionShape = remember { ContinuousRoundedCornerShape(16.dp, 0.6f) }
 
     Box(
         modifier = Modifier
@@ -587,15 +627,15 @@ private fun ProgressiveHeroHeader(
                 .fillMaxSize()
                 .drawWithCache {
                     val topVeil = Brush.verticalGradient(
-                        0.00f to deepBase.copy(alpha = 0.46f),
-                        0.18f to deepBase.copy(alpha = 0.14f),
-                        0.32f to Color.Transparent
+                        0.00f to deepBase.copy(alpha = 0.44f),
+                        0.16f to deepBase.copy(alpha = 0.14f),
+                        0.30f to Color.Transparent
                     )
                     val bottomMelt = Brush.verticalGradient(
                         0.00f to Color.Transparent,
-                        0.40f to Color.Transparent,
-                        0.66f to deepBase.copy(alpha = 0.42f),
-                        0.84f to deepBase.copy(alpha = 0.78f),
+                        0.48f to Color.Transparent,
+                        0.72f to deepBase.copy(alpha = 0.46f),
+                        0.88f to deepBase.copy(alpha = 0.80f),
                         1.00f to deepBase
                     )
                     onDrawBehind {
@@ -605,104 +645,76 @@ private fun ProgressiveHeroHeader(
                 }
         )
 
-        // Editorial metadata + action row anchored over melted lower zone
+        // Centered editorial metadata + circular action trio anchored over melted lower zone
         Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
             modifier = Modifier
-                .align(Alignment.BottomStart)
+                .align(Alignment.BottomCenter)
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 18.dp)
+                .padding(horizontal = 24.dp, vertical = 18.dp)
         ) {
             Text(
-                text = eyebrow,
-                style = AuroDs.typography.numeric.copy(
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    letterSpacing = 0.8.sp,
-                    color = Color.White.copy(alpha = 0.76f)
-                )
-            )
-            Spacer(Modifier.height(4.dp))
-            Text(
                 text = title,
-                style = AuroDs.typography.display,
+                style = AuroDs.typography.display.copy(
+                    fontSize = 34.sp,
+                    lineHeight = 38.sp,
+                    letterSpacing = (-0.7).sp
+                ),
                 color = Color.White,
+                textAlign = TextAlign.Center,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis
             )
-            Spacer(Modifier.height(4.dp))
-            Text(
-                text = subtitle,
-                style = AuroDs.typography.numeric.copy(
-                    fontSize = 13.sp,
-                    color = Color.White.copy(alpha = 0.78f)
-                ),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = if (onSubtitleClick != null) {
-                    Modifier
-                        .clip(AuroDs.shapes.small)
-                        .clickable(onClick = onSubtitleClick)
-                        .padding(vertical = 2.dp)
-                } else {
-                    Modifier
-                }
+
+            if (!subtitle.isNullOrBlank()) {
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    text = subtitle,
+                    style = AuroDs.typography.numeric.copy(
+                        fontSize = 13.sp,
+                        color = Color.White.copy(alpha = 0.78f)
+                    ),
+                    textAlign = TextAlign.Center,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = if (onSubtitleClick != null) {
+                        Modifier
+                            .clip(AuroDs.shapes.small)
+                            .clickable(onClick = onSubtitleClick)
+                            .padding(horizontal = 6.dp, vertical = 2.dp)
+                    } else {
+                        Modifier
+                    }
+                )
+            }
+
+            Spacer(Modifier.height(20.dp))
+
+            CircularActionTrio(
+                isFavorite = isFavorite,
+                albumAccent = albumAccent,
+                onPlay = onPlay,
+                onShuffle = onShuffle,
+                onFavorite = onFavoriteClick
             )
-            Spacer(Modifier.height(16.dp))
 
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Row(
-                    horizontalArrangement = Arrangement.Center,
-                    verticalAlignment = Alignment.CenterVertically,
+            if (showScrollCue) {
+                Spacer(Modifier.height(12.dp))
+                Icon(
+                    imageVector = Icons.Rounded.KeyboardArrowDown,
+                    contentDescription = "Rolar para ver faixas",
+                    tint = Color.White,
                     modifier = Modifier
-                        .weight(1f)
-                        .height(48.dp)
-                        .clip(actionShape)
-                        .background(Color.White)
-                        .clickable(onClick = onPlay)
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.PlayArrow,
-                        contentDescription = null,
-                        tint = Color.Black,
-                        modifier = Modifier.size(22.dp)
-                    )
-                    Spacer(Modifier.width(6.dp))
-                    Text(
-                        text = "Reproduzir",
-                        style = AuroDs.typography.label.copy(fontWeight = FontWeight.SemiBold),
-                        color = Color.Black
-                    )
-                }
-
-                Row(
-                    horizontalArrangement = Arrangement.Center,
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier
-                        .weight(1f)
-                        .height(48.dp)
-                        .clip(actionShape)
-                        .background(AuroDs.controlMaterial.restingFill)
-                        .clickable(onClick = onShuffle)
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Shuffle,
-                        contentDescription = null,
-                        tint = Color.White,
-                        modifier = Modifier.size(19.dp)
-                    )
-                    Spacer(Modifier.width(6.dp))
-                    Text(
-                        text = "Aleatório",
-                        style = AuroDs.typography.label.copy(fontWeight = FontWeight.SemiBold),
-                        color = Color.White
-                    )
-                }
-
-                trailingIcon()
+                        .size(20.dp)
+                        .graphicsLayer {
+                            val scroll = if (listState.firstVisibleItemIndex == 0) {
+                                listState.firstVisibleItemScrollOffset.toFloat()
+                            } else {
+                                200f
+                            }
+                            alpha = (1f - scroll / 80f).coerceIn(0f, 0.44f)
+                        }
+                )
             }
         }
     }

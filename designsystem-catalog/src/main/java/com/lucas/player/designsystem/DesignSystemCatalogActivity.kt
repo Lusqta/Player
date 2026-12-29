@@ -439,12 +439,7 @@ internal fun CatalogRoot(
     val sheetBackdropState = rememberAuroBackdropState(
         backgroundColor = Color.Black
     ) {
-        selectedAlbum
-        selectedTab
-        homeRoute
-        showLyrics
-        progress
-        sheetState.progress
+        listOf(selectedAlbum, selectedTab, homeRoute, showLyrics, progress, sheetState.progress).size
     }
 
     val albumTracks = remember(selectedAlbum) { sampleAlbumTracks(selectedAlbum) }
@@ -584,7 +579,7 @@ internal fun CatalogRoot(
                                     title = if (selectedAlbum == 0) "SOS" else currentAlbum.title,
                                     artist = currentAlbum.artist,
                                     year = sampleAlbumYear(selectedAlbum),
-                                    summaryLabel = "${albumTracks.size} faixas · 26 min",
+                                    summaryLabel = "${albumTracks.size} faixas",
                                     footerLabel = "${albumTracks.size} faixas · 26 min · ${audioSpec.qualityTag} / ${audioSpec.sampleRate}",
                                     tracks = albumTracks,
                                     activeTrackId = activeTrackId,
@@ -626,10 +621,11 @@ internal fun CatalogRoot(
                                     }
                                     AuroDsArtistScreen(
                                         name = currentAlbum.artist,
-                                        subtitle = "18,4 mi ouvintes mensais",
+                                        subtitle = "",
                                         popularTracks = albumTracks.take(5),
                                         albums = artistAlbums,
                                         activeTrackId = activeTrackId,
+                                        isFavorite = isFavorite,
                                         albumAccent = currentAlbum.accent,
                                         listState = artistListState,
                                         onBack = { homeRoute = CatalogHomeRoute.FEED },
@@ -641,6 +637,7 @@ internal fun CatalogRoot(
                                             isPlaying = true
                                             scope.launch { sheetState.expand(motionPreset, reduceMotion) }
                                         },
+                                        onFavoriteClick = { isFavorite = !isFavorite },
                                         onMenuClick = { activeSheet = CatalogOverlaySheet.TRACK_MENU },
                                         onTrackClick = {
                                             isPlaying = true

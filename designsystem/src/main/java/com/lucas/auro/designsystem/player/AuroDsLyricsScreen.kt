@@ -1,5 +1,6 @@
 package com.lucas.auro.designsystem.player
 
+import android.os.Build
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
@@ -21,10 +22,9 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.ChatBubbleOutline
-import androidx.compose.material.icons.rounded.FastForward
-import androidx.compose.material.icons.rounded.FastRewind
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
@@ -34,9 +34,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.BlurredEdgeTreatment
+import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.graphics.BlendMode
@@ -50,7 +51,6 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.lucas.auro.designsystem.shape.ContinuousRoundedCornerShape
 import com.lucas.auro.designsystem.theme.AuroDs
 import com.lucas.auro.designsystem.theme.AuroDsAlbumAccent
 
@@ -62,11 +62,11 @@ data class AuroDsLyricLine(
 )
 
 /**
- * Full-screen synchronized `.lrc` lyrics view over the animated Player backdrop (Etapa 4 — Option 4A):
- * - Mini top header with flush artwork, title, artist, and collapse chevron.
- * - Soft vertical edge fade masking past and upcoming lines while the active line stands out in bold white.
+ * Minimal editorial full-screen synchronized `.lrc` lyrics view (Etapa 4 — refined):
+ * - Top bar only: artwork + title/artist, circular Play/Pause button, and collapse chevron.
+ * - Uninterrupted lyrics all the way to the bottom edge (zero bottom buttons/bars).
+ * - Apple Music depth-of-field: active line crisp white; inactive lines softly faded & blurred (API 31+).
  * - Smooth `LaunchedEffect` auto-scroll on line change + tap-to-seek on any line.
- * - Compact bottom transport bar with seekbar, tabular timestamps, and return-to-cover button.
  */
 @Composable
 fun AuroDsLyricsScreen(
@@ -74,9 +74,9 @@ fun AuroDsLyricsScreen(
     artist: String,
     lines: List<AuroDsLyricLine>,
     activeLineIndex: Int,
-    progress: Float,
-    elapsedLabel: String,
-    durationLabel: String,
+    progress: Float = 0f,
+    elapsedLabel: String = "",
+    durationLabel: String = "",
     isPlaying: Boolean,
     albumAccent: AuroDsAlbumAccent = AuroDs.albumAccent,
     animateBackdrop: Boolean = true,
@@ -116,64 +116,92 @@ fun AuroDsLyricsScreen(
                 .drawWithCache {
                     val veil = Brush.verticalGradient(
                         0.00f to Color.Black.copy(alpha = 0.24f),
-                        0.50f to Color.Black.copy(alpha = 0.16f),
-                        1.00f to Color.Black.copy(alpha = 0.34f)
+                        0.50f to Color.Black.copy(alpha = 0.14f),
+                        1.00f to Color.Black.copy(alpha = 0.30f)
                     )
                     onDrawBehind { drawRect(veil) }
                 }
         )
 
         Column(modifier = Modifier.fillMaxSize()) {
-            // 2. Top mini track header
+            // 2. Clean top bar: track header + circular Play/Pause + collapse chevron
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier
                     .fillMaxWidth()
                     .statusBarsPadding()
-                    .padding(start = 20.dp, end = 10.dp, top = 8.dp, bottom = 10.dp)
+                    .padding(start = 20.dp, end = 12.dp, top = 8.dp, bottom = 8.dp)
             ) {
-                Box(
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier
-                        .size(44.dp)
-                        .clip(AuroDs.shapes.artwork)
+                        .weight(1f)
+                        .clip(AuroDs.shapes.small)
+                        .clickable(onClick = onClose)
+                        .padding(end = 8.dp, top = 2.dp, bottom = 2.dp)
                 ) {
-                    artwork()
+                    Box(
+                        modifier = Modifier
+                            .size(42.dp)
+                            .clip(AuroDs.shapes.artwork)
+                    ) {
+                        artwork()
+                    }
+                    Spacer(Modifier.width(12.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = title,
+                            style = AuroDs.typography.title.copy(fontSize = 16.sp, lineHeight = 20.sp),
+                            color = Color.White,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Spacer(Modifier.height(1.dp))
+                        Text(
+                            text = artist,
+                            style = AuroDs.typography.caption.copy(fontSize = 13.sp),
+                            color = Color.White.copy(alpha = 0.70f),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
                 }
-                Spacer(Modifier.width(12.dp))
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = title,
-                        style = AuroDs.typography.title.copy(fontSize = 16.sp, lineHeight = 20.sp),
-                        color = Color.White,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    Spacer(Modifier.height(1.dp))
-                    Text(
-                        text = artist,
-                        style = AuroDs.typography.caption.copy(fontSize = 13.sp),
-                        color = Color.White.copy(alpha = 0.72f),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
+
                 Box(
                     contentAlignment = Alignment.Center,
                     modifier = Modifier
-                        .size(44.dp)
-                        .clip(AuroDs.shapes.pill)
+                        .size(42.dp)
+                        .clip(CircleShape)
+                        .background(Color.White.copy(alpha = 0.16f))
+                        .clickable(onClick = onPlayPause)
+                ) {
+                    Icon(
+                        imageVector = if (isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                        contentDescription = if (isPlaying) "Pausar" else "Reproduzir",
+                        tint = Color.White,
+                        modifier = Modifier.size(22.dp)
+                    )
+                }
+
+                Spacer(Modifier.width(6.dp))
+
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .size(42.dp)
+                        .clip(CircleShape)
                         .clickable(onClick = onClose)
                 ) {
                     Icon(
                         imageVector = Icons.Rounded.KeyboardArrowDown,
                         contentDescription = "Voltar ao player",
-                        tint = Color.White.copy(alpha = 0.92f),
-                        modifier = Modifier.size(28.dp)
+                        tint = Color.White.copy(alpha = 0.90f),
+                        modifier = Modifier.size(26.dp)
                     )
                 }
             }
 
-            // 3. Synchronized lyrics list with top/bottom edge fade
+            // 3. Uninterrupted editorial lyrics running cleanly to the bottom edge
             if (lines.isEmpty()) {
                 Column(
                     horizontalAlignment = Alignment.CenterHorizontally,
@@ -181,6 +209,7 @@ fun AuroDsLyricsScreen(
                     modifier = Modifier
                         .weight(1f)
                         .fillMaxWidth()
+                        .navigationBarsPadding()
                         .padding(horizontal = 32.dp)
                 ) {
                     Icon(
@@ -224,11 +253,12 @@ fun AuroDsLyricsScreen(
                     modifier = Modifier
                         .weight(1f)
                         .fillMaxWidth()
+                        .navigationBarsPadding()
                         .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
                         .drawWithCache {
                             val fadeMask = Brush.verticalGradient(
                                 0.00f to Color.Transparent,
-                                0.10f to Color.White,
+                                0.08f to Color.White,
                                 0.84f to Color.White,
                                 1.00f to Color.Transparent
                             )
@@ -240,12 +270,12 @@ fun AuroDsLyricsScreen(
                 ) {
                     LazyColumn(
                         state = listState,
-                        verticalArrangement = Arrangement.spacedBy(20.dp),
+                        verticalArrangement = Arrangement.spacedBy(24.dp),
                         contentPadding = PaddingValues(
                             start = 24.dp,
                             end = 24.dp,
-                            top = 48.dp,
-                            bottom = 140.dp
+                            top = 44.dp,
+                            bottom = 160.dp
                         ),
                         modifier = Modifier.fillMaxSize()
                     ) {
@@ -259,13 +289,9 @@ fun AuroDsLyricsScreen(
                             val targetAlpha = when {
                                 isActive -> 1f
                                 isPast -> 0.34f
-                                else -> 0.46f
+                                else -> 0.48f
                             }
-                            val targetScale = when {
-                                isActive -> 1f
-                                isPast -> 0.96f
-                                else -> 0.97f
-                            }
+                            val targetScale = if (isActive) 1f else 0.96f
                             val animatedAlpha by animateFloatAsState(
                                 targetValue = targetAlpha,
                                 animationSpec = spring(dampingRatio = 0.85f, stiffness = 360f),
@@ -277,13 +303,19 @@ fun AuroDsLyricsScreen(
                                 label = "lyricScale"
                             )
 
+                            val depthBlur = if (!isActive && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                                Modifier.blur(1.2.dp, BlurredEdgeTreatment.Unbounded)
+                            } else {
+                                Modifier
+                            }
+
                             Text(
                                 text = line.text,
                                 style = AuroDs.typography.display.copy(
-                                    fontSize = 26.sp,
-                                    lineHeight = 33.sp,
+                                    fontSize = 28.sp,
+                                    lineHeight = 36.sp,
                                     fontWeight = if (isActive) FontWeight.Bold else FontWeight.SemiBold,
-                                    letterSpacing = (-0.4).sp
+                                    letterSpacing = (-0.5).sp
                                 ),
                                 color = Color.White,
                                 modifier = Modifier
@@ -294,114 +326,12 @@ fun AuroDsLyricsScreen(
                                         scaleY = animatedScale
                                         transformOrigin = TransformOrigin(0f, 0.5f)
                                     }
+                                    .then(depthBlur)
                                     .clip(AuroDs.shapes.small)
                                     .clickable { onLineClick(line) }
                                     .padding(vertical = 2.dp)
                             )
                         }
-                    }
-                }
-            }
-
-            // 4. Compact bottom transport bar + "Capa" return button
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .navigationBarsPadding()
-                    .padding(horizontal = 16.dp)
-                    .padding(top = 6.dp, bottom = 14.dp)
-            ) {
-                AuroDsPlayerProgressBar(
-                    progress = progress,
-                    onSeek = onSeek,
-                    modifier = Modifier.fillMaxWidth()
-                )
-                Spacer(Modifier.height(3.dp))
-                Row(
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Text(
-                        text = elapsedLabel,
-                        style = AuroDs.typography.numeric,
-                        color = Color.White.copy(alpha = 0.68f)
-                    )
-                    Text(
-                        text = durationLabel,
-                        style = AuroDs.typography.numeric,
-                        color = Color.White.copy(alpha = 0.68f)
-                    )
-                }
-                Spacer(Modifier.height(12.dp))
-
-                val tileShape = remember { ContinuousRoundedCornerShape(18.dp, 0.6f) }
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Box(
-                        contentAlignment = Alignment.Center,
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(54.dp)
-                            .clip(tileShape)
-                            .background(AuroDs.controlMaterial.restingFill)
-                            .clickable(onClick = onPrevious)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.FastRewind,
-                            contentDescription = "Anterior",
-                            tint = Color.White,
-                            modifier = Modifier.size(24.dp)
-                        )
-                    }
-                    Box(
-                        contentAlignment = Alignment.Center,
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(54.dp)
-                            .clip(tileShape)
-                            .background(AuroDs.controlMaterial.restingFill)
-                            .clickable(onClick = onPlayPause)
-                    ) {
-                        Icon(
-                            imageVector = if (isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
-                            contentDescription = if (isPlaying) "Pausar" else "Reproduzir",
-                            tint = Color.White,
-                            modifier = Modifier.size(26.dp)
-                        )
-                    }
-                    Box(
-                        contentAlignment = Alignment.Center,
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(54.dp)
-                            .clip(tileShape)
-                            .background(AuroDs.controlMaterial.restingFill)
-                            .clickable(onClick = onNext)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.FastForward,
-                            contentDescription = "Próxima",
-                            tint = Color.White,
-                            modifier = Modifier.size(24.dp)
-                        )
-                    }
-                    Box(
-                        contentAlignment = Alignment.Center,
-                        modifier = Modifier
-                            .height(54.dp)
-                            .clip(tileShape)
-                            .background(Color.White.copy(alpha = 0.22f))
-                            .clickable(onClick = onClose)
-                            .padding(horizontal = 18.dp)
-                    ) {
-                        Text(
-                            text = "Capa",
-                            style = AuroDs.typography.label.copy(fontWeight = FontWeight.SemiBold),
-                            color = Color.White
-                        )
                     }
                 }
             }
