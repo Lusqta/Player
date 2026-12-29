@@ -49,11 +49,13 @@ import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -89,14 +91,15 @@ enum class AuroDsBottomBarActiveStyle(val label: String) {
 @Immutable
 data class AuroDsBottomBarSpec(
     val material: AuroDsBottomBarMaterial = AuroDsBottomBarMaterial.PROGRESSIVE_GLASS,
-    val topCurve: AuroDsBottomBarTopCurve = AuroDsBottomBarTopCurve.DEVICE_CURVED,
-    val topBorder: AuroDsBottomBarTopBorder = AuroDsBottomBarTopBorder.HAIRLINE,
+    val topCurve: AuroDsBottomBarTopCurve = AuroDsBottomBarTopCurve.STRAIGHT,
+    val topBorder: AuroDsBottomBarTopBorder = AuroDsBottomBarTopBorder.NONE,
     val activeStyle: AuroDsBottomBarActiveStyle = AuroDsBottomBarActiveStyle.AUTO
 ) {
     fun resolvedActiveStyle(): AuroDsBottomBarActiveStyle = when (activeStyle) {
-        AuroDsBottomBarActiveStyle.AUTO -> when (material) {
-            AuroDsBottomBarMaterial.PROGRESSIVE_GLASS -> AuroDsBottomBarActiveStyle.GLASS_PILL
-            AuroDsBottomBarMaterial.SOLID_OLED -> AuroDsBottomBarActiveStyle.PURE_WHITE
+        AuroDsBottomBarActiveStyle.AUTO -> when {
+            material == AuroDsBottomBarMaterial.SOLID_OLED -> AuroDsBottomBarActiveStyle.PURE_WHITE
+            topCurve == AuroDsBottomBarTopCurve.STRAIGHT && topBorder == AuroDsBottomBarTopBorder.NONE -> AuroDsBottomBarActiveStyle.PURE_WHITE
+            else -> AuroDsBottomBarActiveStyle.GLASS_PILL
         }
         else -> activeStyle
     }
@@ -155,22 +158,25 @@ fun AuroDsBottomBar(
         backdropState != null &&
         Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
 
+    val isSeamlessProgressive = useProgressiveGlass &&
+        spec.topCurve == AuroDsBottomBarTopCurve.STRAIGHT &&
+        spec.topBorder == AuroDsBottomBarTopBorder.NONE
+    val topFadeApron = if (isSeamlessProgressive) 12.dp else 0.dp
+
     val resolvedActive = spec.resolvedActiveStyle()
     val originHolder = remember { BarOriginHolder() }
 
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .clip(barShape)
-            .onGloballyPositioned { coords ->
-                originHolder.value = coords.positionInRoot()
-            }
+            .then(if (!isSeamlessProgressive) Modifier.clip(barShape) else Modifier)
     ) {
         // 1. Background layer (live progressive blur glass OR solid OLED)
         if (useProgressiveGlass && backdropState != null) {
             ProgressiveGlassBarBackdrop(
                 backdropState = backdropState,
                 originHolder = originHolder,
+                topFadeApron = topFadeApron,
                 modifier = Modifier.matchParentSize()
             )
         } else {
@@ -256,45 +262,70 @@ fun AuroDsBottomBar(
 private fun ProgressiveGlassBarBackdrop(
     backdropState: AuroDsBackdropState,
     originHolder: BarOriginHolder,
+    topFadeApron: Dp = 0.dp,
     modifier: Modifier = Modifier
 ) {
-    Box(modifier = modifier) {
-        // Band 1: Thin crisp glass at top (3.dp)
+    Box(
+        modifier = modifier
+            .layout { measurable, constraints ->
+                val apronPx = topFadeApron.roundToPx()
+                val w = constraints.maxWidth.coerceAtLeast(1)
+                val h = (constraints.maxHeight + apronPx).coerceAtLeast(1)
+                val placeable = measurable.measure(Constraints.fixed(w, h))
+                layout(constraints.maxWidth, constraints.maxHeight) {
+                    placeable.place(0, -apronPx)
+                }
+            }
+            .onGloballyPositioned { coords ->
+                originHolder.value = coords.positionInRoot()
+            }
+    ) {
+        // Band 1: Whisper-light blur fading in from 0% (completely invisible at top)
         ProgressiveBlurSlice(
             backdropState = backdropState,
             originHolder = originHolder,
             blurRadius = 3.dp,
-            maskStops = null,
+            maskStops = BAR_BLUR_LIGHT_MASK,
             modifier = Modifier.matchParentSize()
         )
-        // Band 2: Medium frosted transition (11.dp)
+        // Band 2: Soft frosted transition (9.dp)
         ProgressiveBlurSlice(
             backdropState = backdropState,
             originHolder = originHolder,
-            blurRadius = 11.dp,
-            maskStops = BAR_MID_BLUR_MASK,
+            blurRadius = 9.dp,
+            maskStops = BAR_BLUR_MID_MASK,
             modifier = Modifier.matchParentSize()
         )
-        // Band 3: Dense thick glass toward bottom & gesture bar (22.dp)
+        // Band 3: Creamy thick glass behind icons/labels (19.dp)
         ProgressiveBlurSlice(
             backdropState = backdropState,
             originHolder = originHolder,
-            blurRadius = 22.dp,
-            maskStops = BAR_DEEP_BLUR_MASK,
+            blurRadius = 19.dp,
+            maskStops = BAR_BLUR_DEEP_MASK,
+            modifier = Modifier.matchParentSize()
+        )
+        // Band 4: Deep dense glass anchoring gesture bar (32.dp)
+        ProgressiveBlurSlice(
+            backdropState = backdropState,
+            originHolder = originHolder,
+            blurRadius = 32.dp,
+            maskStops = BAR_BLUR_ULTRA_MASK,
             modifier = Modifier.matchParentSize()
         )
 
-        // Progressive thickness obsidian ramp (thin lit lip at top -> deep dark base at bottom)
+        // Progressive thickness obsidian ramp starting at 100% transparent (zero top edge/seam)
         Box(
             modifier = Modifier
                 .matchParentSize()
                 .drawWithCache {
                     val thicknessRamp = Brush.verticalGradient(
-                        0.00f to Color.White.copy(alpha = 0.06f),
-                        0.14f to Color.Black.copy(alpha = 0.08f),
-                        0.46f to Color.Black.copy(alpha = 0.26f),
-                        0.78f to Color.Black.copy(alpha = 0.50f),
-                        1.00f to Color.Black.copy(alpha = 0.74f)
+                        0.00f to Color.Transparent,
+                        0.16f to Color.Black.copy(alpha = 0.02f),
+                        0.34f to Color.Black.copy(alpha = 0.14f),
+                        0.56f to Color.Black.copy(alpha = 0.36f),
+                        0.78f to Color.Black.copy(alpha = 0.62f),
+                        0.92f to Color.Black.copy(alpha = 0.78f),
+                        1.00f to Color.Black.copy(alpha = 0.88f)
                     )
                     onDrawBehind {
                         drawRect(thicknessRamp)
@@ -423,7 +454,7 @@ private fun BottomBarItem(
                     contentDescription = destination.label,
                     tint = tint,
                     iconSize = 22.dp,
-                    enableShadow = selected || activeStyle != AuroDsBottomBarActiveStyle.PURE_WHITE
+                    enableShadow = true
                 )
             } else {
                 Icon(
@@ -456,16 +487,37 @@ private fun BottomBarItem(
     }
 }
 
-private val BAR_MID_BLUR_MASK: Array<Pair<Float, Color>> = arrayOf(
+private val BAR_BLUR_LIGHT_MASK: Array<Pair<Float, Color>> = arrayOf(
     0.00f to Color.Transparent,
-    0.16f to Color.Transparent,
-    0.50f to Color.White,
+    0.08f to Color.White.copy(alpha = 0.08f),
+    0.18f to Color.White.copy(alpha = 0.32f),
+    0.30f to Color.White.copy(alpha = 0.72f),
+    0.42f to Color.White,
     1.00f to Color.White
 )
 
-private val BAR_DEEP_BLUR_MASK: Array<Pair<Float, Color>> = arrayOf(
+private val BAR_BLUR_MID_MASK: Array<Pair<Float, Color>> = arrayOf(
+    0.00f to Color.Transparent,
+    0.20f to Color.Transparent,
+    0.34f to Color.White.copy(alpha = 0.28f),
+    0.50f to Color.White.copy(alpha = 0.74f),
+    0.66f to Color.White,
+    1.00f to Color.White
+)
+
+private val BAR_BLUR_DEEP_MASK: Array<Pair<Float, Color>> = arrayOf(
     0.00f to Color.Transparent,
     0.38f to Color.Transparent,
-    0.78f to Color.White,
+    0.54f to Color.White.copy(alpha = 0.34f),
+    0.72f to Color.White.copy(alpha = 0.80f),
+    0.86f to Color.White,
+    1.00f to Color.White
+)
+
+private val BAR_BLUR_ULTRA_MASK: Array<Pair<Float, Color>> = arrayOf(
+    0.00f to Color.Transparent,
+    0.58f to Color.Transparent,
+    0.76f to Color.White.copy(alpha = 0.42f),
+    0.94f to Color.White.copy(alpha = 0.92f),
     1.00f to Color.White
 )
