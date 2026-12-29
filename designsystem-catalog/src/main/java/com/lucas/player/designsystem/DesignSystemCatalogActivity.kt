@@ -2,6 +2,7 @@ package com.lucas.player.designsystem
 
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.annotation.DrawableRes
@@ -19,12 +20,12 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -34,7 +35,6 @@ import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.Layers
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
@@ -45,6 +45,7 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
@@ -67,16 +68,28 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import java.util.Locale
 import com.lucas.auro.designsystem.components.AuroDsAlbumGridTile
 import com.lucas.auro.designsystem.components.AuroDsTrackRow
+import com.lucas.auro.designsystem.glass.AuroDsBackdropState
 import com.lucas.auro.designsystem.glass.AuroDsGlassShadowSpec
 import com.lucas.auro.designsystem.glass.AuroDsOrganicGlassBox
 import com.lucas.auro.designsystem.glass.AuroDsOrganicGlassSpec
 import com.lucas.auro.designsystem.glass.auroBackdropSource
 import com.lucas.auro.designsystem.glass.rememberAuroBackdropState
+import com.lucas.auro.designsystem.navigation.AuroDsBottomBar
+import com.lucas.auro.designsystem.navigation.AuroDsBottomBarActiveStyle
+import com.lucas.auro.designsystem.navigation.AuroDsBottomBarMaterial
+import com.lucas.auro.designsystem.navigation.AuroDsBottomBarSpec
+import com.lucas.auro.designsystem.navigation.AuroDsBottomBarTopBorder
+import com.lucas.auro.designsystem.navigation.AuroDsBottomBarTopCurve
+import com.lucas.auro.designsystem.navigation.AuroDsNavDestination
 import com.lucas.auro.designsystem.player.AuroDsMiniPlayer
-import com.lucas.auro.designsystem.player.AuroDsPlayerScreen
+import com.lucas.auro.designsystem.player.AuroDsPlayerMotionPreset
+import com.lucas.auro.designsystem.player.AuroDsPlayerTransitionHost
+import com.lucas.auro.designsystem.player.rememberAuroPlayerSheetState
+import com.lucas.auro.designsystem.player.rememberSystemReduceMotion
 import com.lucas.auro.designsystem.surface.AuroDsSurface
 import com.lucas.auro.designsystem.theme.AuroDs
 import com.lucas.auro.designsystem.theme.AuroDsAlbumAccent
@@ -177,9 +190,18 @@ internal fun CatalogRoot(
     animateBackdrop: Boolean = true,
     initialLabMode: Int = 0,
     initialLabTarget: Int = 0,
-    initialTunerSection: Int = 0
+    initialTunerSection: Int = 0,
+    initialBottomBarSpec: AuroDsBottomBarSpec = AuroDsBottomBarSpec.Default,
+    initialMotionPreset: AuroDsPlayerMotionPreset = AuroDsPlayerMotionPreset.FLUID_IOS,
+    initialPlayerProgress: Float = 0f
 ) {
-    var selectedTab by remember { mutableIntStateOf(initialTab.coerceIn(0, CatalogTab.entries.lastIndex)) }
+    val startAsPlayer = initialTab == CatalogTab.PLAYER.ordinal
+    var selectedTab by remember {
+        mutableIntStateOf(
+            if (startAsPlayer) CatalogTab.HOME.ordinal
+            else initialTab.coerceIn(0, CatalogTab.entries.lastIndex)
+        )
+    }
     var selectedAlbum by remember { mutableIntStateOf(initialAlbumIndex.coerceIn(0, SAMPLE_ALBUMS.lastIndex)) }
     var isPlaying by remember { mutableStateOf(true) }
     var isFavorite by remember { mutableStateOf(false) }
@@ -187,112 +209,147 @@ internal fun CatalogRoot(
     var tunedGlassSpec by remember { mutableStateOf(AuroDsOrganicGlassSpec.Crystal) }
     var tunedShadowSpec by remember { mutableStateOf(AuroDsGlassShadowSpec.Default) }
     var reducedTransparency by remember { mutableStateOf(false) }
+    var bottomBarSpec by remember { mutableStateOf(initialBottomBarSpec) }
+    var motionPreset by remember { mutableStateOf(initialMotionPreset) }
+
+    val sheetState = rememberAuroPlayerSheetState(
+        initialProgress = if (startAsPlayer) 1f else initialPlayerProgress
+    )
+    val scope = rememberCoroutineScope()
+    val reduceMotion = rememberSystemReduceMotion()
+
+    BackHandler(enabled = sheetState.isExpanded) {
+        scope.launch { sheetState.collapse(motionPreset, reduceMotion) }
+    }
 
     val currentAlbum = SAMPLE_ALBUMS[selectedAlbum]
+    val elapsedSec = (currentAlbum.durationSec * progress).toInt()
+    val tabs = CatalogTab.entries
+    val destinations = remember {
+        tabs.map { tab ->
+            AuroDsNavDestination(id = tab.name, label = tab.label, icon = tab.icon)
+        }
+    }
+
+    val homeListState = rememberLazyListState()
+    val homeBackdropState = rememberAuroBackdropState(
+        backgroundColor = Color.Black
+    ) {
+        homeListState.firstVisibleItemIndex
+        homeListState.firstVisibleItemScrollOffset
+    }
 
     AuroDsTheme(albumAccent = currentAlbum.accent) {
-        val tabs = CatalogTab.entries
-
-        if (tabs[selectedTab] == CatalogTab.PLAYER) {
-            val elapsedSec = (currentAlbum.durationSec * progress).toInt()
-            AuroDsPlayerScreen(
-                title = currentAlbum.title,
-                artist = currentAlbum.artist,
-                progress = progress,
-                elapsedLabel = formatTime(elapsedSec),
-                durationLabel = formatTime(currentAlbum.durationSec),
-                isPlaying = isPlaying,
-                isFavorite = isFavorite,
-                albumAccent = currentAlbum.accent,
-                animateBackdrop = animateBackdrop,
-                onCollapse = { selectedTab = CatalogTab.HOME.ordinal },
-                onMenuClick = { selectedAlbum = (selectedAlbum + 1) % SAMPLE_ALBUMS.size },
-                onFavoriteClick = { isFavorite = !isFavorite },
-                onSeek = { progress = it },
-                onPrevious = {
-                    selectedAlbum = (selectedAlbum - 1 + SAMPLE_ALBUMS.size) % SAMPLE_ALBUMS.size
-                },
-                onPlayPause = { isPlaying = !isPlaying },
-                onNext = {
-                    selectedAlbum = (selectedAlbum + 1) % SAMPLE_ALBUMS.size
-                },
-                artwork = {
-                    FullBleedAlbumArtwork(album = currentAlbum)
-                }
-            )
-        } else {
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(AuroDs.colors.background)
-                    .statusBarsPadding()
-            ) {
-                Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
-                    when (tabs[selectedTab]) {
-                        CatalogTab.HOME -> Etapa2HomeBalancedScreen(
-                            albums = SAMPLE_ALBUMS,
-                            selectedIndex = selectedAlbum,
-                            isPlaying = isPlaying,
-                            glassSpec = tunedGlassSpec,
-                            shadowSpec = tunedShadowSpec,
-                            reducedTransparency = reducedTransparency,
-                            onSelectAlbum = { selectedAlbum = it },
-                            onTogglePlay = { isPlaying = !isPlaying },
-                            onNext = { selectedAlbum = (selectedAlbum + 1) % SAMPLE_ALBUMS.size },
-                            onOpenPlayer = { selectedTab = CatalogTab.PLAYER.ordinal }
-                        )
-                        CatalogTab.TOKENS -> Etapa2TokensScreen(
-                            albums = SAMPLE_ALBUMS,
-                            selectedIndex = selectedAlbum,
-                            onSelectAlbum = { selectedAlbum = it }
-                        )
-                        CatalogTab.GLASS_LAB -> Etapa3GlassVideoLabScreen(
-                            albums = SAMPLE_ALBUMS,
-                            selectedIndex = selectedAlbum,
-                            isPlaying = isPlaying,
-                            glassSpec = tunedGlassSpec,
-                            shadowSpec = tunedShadowSpec,
-                            reducedTransparency = reducedTransparency,
-                            onGlassSpecChange = { tunedGlassSpec = it },
-                            onShadowSpecChange = { tunedShadowSpec = it },
-                            onReducedTransparencyChange = { reducedTransparency = it },
-                            animateLab = animateBackdrop,
-                            initialMode = initialLabMode,
-                            initialTarget = initialLabTarget,
-                            initialTunerSection = initialTunerSection,
-                            onTogglePlay = { isPlaying = !isPlaying },
-                            onNext = { selectedAlbum = (selectedAlbum + 1) % SAMPLE_ALBUMS.size },
-                            onOpenPlayer = { selectedTab = CatalogTab.PLAYER.ordinal }
-                        )
-                        CatalogTab.PLAYER -> Unit
-                    }
-                }
-
-                HorizontalDivider(color = AuroDs.colors.border)
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .background(AuroDs.colors.background)
-                        .navigationBarsPadding()
-                        .height(58.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceEvenly
-                ) {
-                    tabs.forEachIndexed { idx, tab ->
-                        val active = idx == selectedTab
-                        val tint = if (active) AuroDs.albumAccent.vibrant else AuroDs.colors.textTertiary
-                        Column(
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            modifier = Modifier
-                                .weight(1f)
-                                .clickable { selectedTab = idx }
-                                .padding(vertical = 6.dp)
-                        ) {
-                            Icon(tab.icon, contentDescription = tab.label, tint = tint, modifier = Modifier.size(22.dp))
-                            Text(tab.label, style = AuroDs.typography.caption, color = tint, maxLines = 1)
+        AuroDsPlayerTransitionHost(
+            sheetState = sheetState,
+            motionPreset = motionPreset,
+            title = currentAlbum.title,
+            artist = currentAlbum.artist,
+            playbackProgress = progress,
+            elapsedLabel = formatTime(elapsedSec),
+            durationLabel = formatTime(currentAlbum.durationSec),
+            isPlaying = isPlaying,
+            isFavorite = isFavorite,
+            albumAccent = currentAlbum.accent,
+            glassSpec = tunedGlassSpec,
+            shadowSpec = tunedShadowSpec,
+            reducedTransparency = reducedTransparency,
+            animateBackdrop = animateBackdrop,
+            backdropState = homeBackdropState,
+            showMiniPlayer = tabs[selectedTab] == CatalogTab.HOME,
+            bottomBar = {
+                AuroDsBottomBar(
+                    destinations = destinations,
+                    selectedIndex = if (sheetState.isExpanded) CatalogTab.PLAYER.ordinal else selectedTab,
+                    onSelect = { idx ->
+                        if (tabs[idx] == CatalogTab.PLAYER) {
+                            scope.launch { sheetState.expand(motionPreset, reduceMotion) }
+                        } else {
+                            selectedTab = idx
+                            if (sheetState.isOverlayActive) {
+                                scope.launch { sheetState.collapse(motionPreset, reduceMotion) }
+                            }
                         }
+                    },
+                    backdropState = if (tabs[selectedTab] == CatalogTab.HOME) homeBackdropState else null,
+                    spec = bottomBarSpec,
+                    reducedTransparency = reducedTransparency
+                )
+            },
+            onMenuClick = { selectedAlbum = (selectedAlbum + 1) % SAMPLE_ALBUMS.size },
+            onFavoriteClick = { isFavorite = !isFavorite },
+            onSeek = { progress = it },
+            onPrevious = {
+                selectedAlbum = (selectedAlbum - 1 + SAMPLE_ALBUMS.size) % SAMPLE_ALBUMS.size
+            },
+            onPlayPause = { isPlaying = !isPlaying },
+            onNext = {
+                selectedAlbum = (selectedAlbum + 1) % SAMPLE_ALBUMS.size
+            },
+            artwork = {
+                FullBleedAlbumArtwork(album = currentAlbum)
+            },
+            modifier = Modifier
+                .fillMaxSize()
+                .background(AuroDs.colors.background)
+        ) {
+            when (tabs[selectedTab]) {
+                CatalogTab.HOME -> Etapa2HomeBalancedScreen(
+                    albums = SAMPLE_ALBUMS,
+                    selectedIndex = selectedAlbum,
+                    listState = homeListState,
+                    backdropState = homeBackdropState,
+                    bottomBarSpec = bottomBarSpec,
+                    motionPreset = motionPreset,
+                    onBottomBarSpecChange = { bottomBarSpec = it },
+                    onMotionPresetChange = { motionPreset = it },
+                    onSelectAlbum = { selectedAlbum = it },
+                    onOpenPlayer = {
+                        scope.launch { sheetState.expand(motionPreset, reduceMotion) }
                     }
+                )
+                CatalogTab.TOKENS -> Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(AuroDs.colors.background)
+                        .statusBarsPadding()
+                        .padding(bottom = 68.dp)
+                ) {
+                    Etapa2TokensScreen(
+                        albums = SAMPLE_ALBUMS,
+                        selectedIndex = selectedAlbum,
+                        onSelectAlbum = { selectedAlbum = it }
+                    )
                 }
+                CatalogTab.GLASS_LAB -> Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(AuroDs.colors.background)
+                        .statusBarsPadding()
+                        .padding(bottom = 68.dp)
+                ) {
+                    Etapa3GlassVideoLabScreen(
+                        albums = SAMPLE_ALBUMS,
+                        selectedIndex = selectedAlbum,
+                        isPlaying = isPlaying,
+                        glassSpec = tunedGlassSpec,
+                        shadowSpec = tunedShadowSpec,
+                        reducedTransparency = reducedTransparency,
+                        onGlassSpecChange = { tunedGlassSpec = it },
+                        onShadowSpecChange = { tunedShadowSpec = it },
+                        onReducedTransparencyChange = { reducedTransparency = it },
+                        animateLab = animateBackdrop,
+                        initialMode = initialLabMode,
+                        initialTarget = initialLabTarget,
+                        initialTunerSection = initialTunerSection,
+                        onTogglePlay = { isPlaying = !isPlaying },
+                        onNext = { selectedAlbum = (selectedAlbum + 1) % SAMPLE_ALBUMS.size },
+                        onOpenPlayer = {
+                            scope.launch { sheetState.expand(motionPreset, reduceMotion) }
+                        }
+                    )
+                }
+                CatalogTab.PLAYER -> Unit
             }
         }
     }
@@ -309,198 +366,319 @@ private fun formatTime(totalSeconds: Int): String {
 private fun Etapa2HomeBalancedScreen(
     albums: List<SampleAlbum>,
     selectedIndex: Int,
-    isPlaying: Boolean,
-    glassSpec: AuroDsOrganicGlassSpec,
-    shadowSpec: AuroDsGlassShadowSpec,
-    reducedTransparency: Boolean,
+    listState: LazyListState,
+    backdropState: AuroDsBackdropState,
+    bottomBarSpec: AuroDsBottomBarSpec,
+    motionPreset: AuroDsPlayerMotionPreset,
+    onBottomBarSpecChange: (AuroDsBottomBarSpec) -> Unit,
+    onMotionPresetChange: (AuroDsPlayerMotionPreset) -> Unit,
     onSelectAlbum: (Int) -> Unit,
-    onTogglePlay: () -> Unit,
-    onNext: () -> Unit,
     onOpenPlayer: () -> Unit
 ) {
     val spacing = AuroDs.spacing
-    val active = albums[selectedIndex]
-    val listState = rememberLazyListState()
-    val backdropState = rememberAuroBackdropState(
-        backgroundColor = AuroDs.colors.background
+
+    // Edge-to-edge scrolling feed recorded once into backdropState for BOTH Mini Player and Bottom Bar
+    LazyColumn(
+        state = listState,
+        modifier = Modifier
+            .fillMaxSize()
+            .background(AuroDs.colors.background)
+            .auroBackdropSource(backdropState, AuroDs.colors.background),
+        contentPadding = PaddingValues(top = 0.dp, bottom = 168.dp)
     ) {
-        listState.firstVisibleItemIndex
-        listState.firstVisibleItemScrollOffset
-    }
-
-    Box(modifier = Modifier.fillMaxSize()) {
-        // Sibling 1: opaque scrolling feed recorded into backdropState for real crystal optics
-        LazyColumn(
-            state = listState,
-            modifier = Modifier
-                .fillMaxSize()
-                .background(AuroDs.colors.background)
-                .auroBackdropSource(backdropState),
-            contentPadding = PaddingValues(top = spacing.md, bottom = 96.dp)
-        ) {
-            item {
-                Column(modifier = Modifier.padding(horizontal = spacing.screenHorizontal)) {
-                    Text("Início", style = AuroDs.typography.display, color = AuroDs.colors.textPrimary)
-                    Spacer(Modifier.height(2.dp))
-                    Text(
-                        "OLED puro · Cristal Orgânico · Instrument Sans",
-                        style = AuroDs.typography.caption,
-                        color = AuroDs.colors.textSecondary
-                    )
-                    Spacer(Modifier.height(spacing.sectionGap))
-                    Text(
-                        "Álbuns em destaque",
-                        style = AuroDs.typography.title,
-                        color = AuroDs.colors.textPrimary
-                    )
-                    Spacer(Modifier.height(spacing.itemGap))
-                }
-            }
-
-            // 2-column balanced square album grid
-            val rows = albums.chunked(spacing.albumGridColumns)
-            itemsIndexed(rows) { rowIdx, pair ->
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(spacing.itemGap),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = spacing.screenHorizontal)
-                ) {
-                    pair.forEachIndexed { colIdx, album ->
-                        val actualIdx = rowIdx * spacing.albumGridColumns + colIdx
-                        AuroDsAlbumGridTile(
-                            title = album.title,
-                            artist = album.artist,
-                            isSelected = actualIdx == selectedIndex,
-                            onClick = { onSelectAlbum(actualIdx) },
-                            modifier = Modifier.weight(1f)
-                        ) {
-                            FullBleedAlbumArtwork(album = album)
-                        }
-                    }
-                    if (pair.size < spacing.albumGridColumns) {
-                        Spacer(Modifier.weight(1f))
-                    }
-                }
-                if (rowIdx < rows.lastIndex) {
-                    Spacer(Modifier.height(spacing.itemGap))
-                }
-            }
-
-            item {
-                Spacer(Modifier.height(spacing.sectionGap))
+        item {
+            Column(
+                modifier = Modifier
+                    .statusBarsPadding()
+                    .padding(top = spacing.sm, start = spacing.screenHorizontal, end = spacing.screenHorizontal)
+            ) {
+                Text("Início", style = AuroDs.typography.display, color = AuroDs.colors.textPrimary)
+                Spacer(Modifier.height(2.dp))
                 Text(
-                    "Tocadas recentemente",
-                    style = AuroDs.typography.title,
-                    color = AuroDs.colors.textPrimary,
-                    modifier = Modifier.padding(horizontal = spacing.screenHorizontal)
-                )
-                Spacer(Modifier.height(spacing.xs))
-            }
-
-            // Colorful cover strip visible at the bottom fold behind the Mini Player
-            item {
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(spacing.xs),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = spacing.screenHorizontal, vertical = spacing.xs)
-                ) {
-                    listOf(albums[1], albums[2], albums[3], albums[0]).forEach { alb ->
-                        Box(
-                            modifier = Modifier
-                                .weight(1f)
-                                .height(92.dp)
-                                .clip(AuroDs.shapes.artwork)
-                                .clickable { onSelectAlbum(albums.indexOf(alb)) }
-                        ) {
-                            FullBleedAlbumArtwork(album = alb)
-                        }
-                    }
-                }
-            }
-
-            itemsIndexed(albums) { idx, album ->
-                AuroDsTrackRow(
-                    title = album.title,
-                    artist = album.artist,
-                    duration = formatTime(album.durationSec),
-                    isActive = idx == selectedIndex,
-                    onClick = {
-                        onSelectAlbum(idx)
-                        onOpenPlayer()
-                    }
-                ) {
-                    FullBleedAlbumArtwork(album = album)
-                }
-            }
-
-            // Extra colorful cover strip & rows for continuous crystal refraction scroll testing
-            item {
-                Spacer(Modifier.height(spacing.sm))
-                Text(
-                    "Role atrás do Mini Player para testar a cáustica",
+                    "OLED puro · Cristal Orgânico · Etapa 3B",
                     style = AuroDs.typography.caption,
-                    color = AuroDs.colors.textSecondary,
-                    modifier = Modifier.padding(horizontal = spacing.screenHorizontal, vertical = spacing.xs)
+                    color = AuroDs.colors.textSecondary
                 )
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(spacing.xs),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = spacing.screenHorizontal, vertical = spacing.xs)
-                ) {
-                    listOf(albums[0], albums[2], albums[1], albums[3]).forEach { alb ->
-                        Box(
-                            modifier = Modifier
-                                .weight(1f)
-                                .height(104.dp)
-                                .clip(AuroDs.shapes.artwork)
-                                .clickable { onSelectAlbum(albums.indexOf(alb)) }
-                        ) {
-                            FullBleedAlbumArtwork(album = alb)
-                        }
+                Spacer(Modifier.height(spacing.sm))
+
+                Etapa3BControlsCard(
+                    bottomBarSpec = bottomBarSpec,
+                    motionPreset = motionPreset,
+                    onBottomBarSpecChange = onBottomBarSpecChange,
+                    onMotionPresetChange = onMotionPresetChange
+                )
+
+                Spacer(Modifier.height(spacing.md))
+                Text(
+                    "Álbuns em destaque",
+                    style = AuroDs.typography.title,
+                    color = AuroDs.colors.textPrimary
+                )
+                Spacer(Modifier.height(spacing.sm))
+            }
+        }
+
+        // 2-column balanced square album grid
+        val rows = albums.chunked(spacing.albumGridColumns)
+        itemsIndexed(rows) { rowIdx, pair ->
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(spacing.itemGap),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = spacing.screenHorizontal)
+            ) {
+                pair.forEachIndexed { colIdx, album ->
+                    val actualIdx = rowIdx * spacing.albumGridColumns + colIdx
+                    AuroDsAlbumGridTile(
+                        title = album.title,
+                        artist = album.artist,
+                        isSelected = actualIdx == selectedIndex,
+                        onClick = { onSelectAlbum(actualIdx) },
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        FullBleedAlbumArtwork(album = album)
+                    }
+                }
+                if (pair.size < spacing.albumGridColumns) {
+                    Spacer(Modifier.weight(1f))
+                }
+            }
+            if (rowIdx < rows.lastIndex) {
+                Spacer(Modifier.height(spacing.itemGap))
+            }
+        }
+
+        // Bright colorful cover strip positioned right behind Mini Player & Progressive Glass Bottom Bar
+        item {
+            Spacer(Modifier.height(spacing.md))
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(spacing.xs),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = spacing.screenHorizontal, vertical = spacing.xs)
+            ) {
+                listOf(albums[1], albums[2], albums[3], albums[0]).forEach { alb ->
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(168.dp)
+                            .clip(AuroDs.shapes.artwork)
+                            .clickable { onSelectAlbum(albums.indexOf(alb)) }
+                    ) {
+                        FullBleedAlbumArtwork(album = alb)
                     }
                 }
             }
+            Spacer(Modifier.height(spacing.xs))
+            Text(
+                "Tocadas recentemente",
+                style = AuroDs.typography.title,
+                color = AuroDs.colors.textPrimary,
+                modifier = Modifier.padding(horizontal = spacing.screenHorizontal)
+            )
+            Spacer(Modifier.height(spacing.xs))
+        }
 
-            val extraTracks = albums + albums
-            itemsIndexed(extraTracks) { idx, album ->
-                val actualIdx = idx % albums.size
-                AuroDsTrackRow(
-                    title = "${album.title} (${idx + 1})",
-                    artist = album.artist,
-                    duration = formatTime(album.durationSec + idx * 11),
-                    isActive = false,
-                    onClick = {
-                        onSelectAlbum(actualIdx)
-                        onOpenPlayer()
+        itemsIndexed(albums) { idx, album ->
+            AuroDsTrackRow(
+                title = album.title,
+                artist = album.artist,
+                duration = formatTime(album.durationSec),
+                isActive = idx == selectedIndex,
+                onClick = {
+                    onSelectAlbum(idx)
+                    onOpenPlayer()
+                }
+            ) {
+                FullBleedAlbumArtwork(album = album)
+            }
+        }
+
+        // Extra colorful cover strip & rows for continuous progressive blur scroll testing
+        item {
+            Spacer(Modifier.height(spacing.sm))
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(spacing.xs),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = spacing.screenHorizontal, vertical = spacing.xs)
+            ) {
+                listOf(albums[0], albums[2], albums[1], albums[3]).forEach { alb ->
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(112.dp)
+                            .clip(AuroDs.shapes.artwork)
+                            .clickable { onSelectAlbum(albums.indexOf(alb)) }
+                    ) {
+                        FullBleedAlbumArtwork(album = alb)
                     }
-                ) {
-                    FullBleedAlbumArtwork(album = album)
                 }
             }
         }
 
-        // Sibling 2: Floating concentric organic-crystal Mini Player 8.dp above Bottom Bar
-        AuroDsMiniPlayer(
-            title = active.title,
-            artist = active.artist,
-            isPlaying = isPlaying,
-            backdropState = backdropState,
-            glassSpec = glassSpec,
-            shadowSpec = shadowSpec,
-            reducedTransparency = reducedTransparency,
-            horizontalMargin = spacing.itemGap,
-            onClick = onOpenPlayer,
-            onPlayPause = onTogglePlay,
-            onNext = onNext,
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .padding(bottom = 8.dp)
+        val extraTracks = albums + albums
+        itemsIndexed(extraTracks) { idx, album ->
+            val actualIdx = idx % albums.size
+            AuroDsTrackRow(
+                title = "${album.title} (${idx + 1})",
+                artist = album.artist,
+                duration = formatTime(album.durationSec + idx * 11),
+                isActive = false,
+                onClick = {
+                    onSelectAlbum(actualIdx)
+                    onOpenPlayer()
+                }
+            ) {
+                FullBleedAlbumArtwork(album = album)
+            }
+        }
+    }
+}
+
+@Composable
+private fun Etapa3BControlsCard(
+    bottomBarSpec: AuroDsBottomBarSpec,
+    motionPreset: AuroDsPlayerMotionPreset,
+    onBottomBarSpecChange: (AuroDsBottomBarSpec) -> Unit,
+    onMotionPresetChange: (AuroDsPlayerMotionPreset) -> Unit
+) {
+    AuroDsSurface(
+        shape = AuroDs.shapes.medium,
+        color = AuroDs.colors.canvasElevated,
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(
+            verticalArrangement = Arrangement.spacedBy(7.dp),
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)
         ) {
-            FullBleedAlbumArtwork(album = active)
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text(
+                    text = "Barra & Transição",
+                    style = AuroDs.typography.label.copy(fontWeight = FontWeight.SemiBold),
+                    color = AuroDs.colors.textPrimary
+                )
+                Text(
+                    text = "Arraste o Mini Player ↑",
+                    style = AuroDs.typography.caption,
+                    color = AuroDs.albumAccent.vibrant
+                )
+            }
+
+            OptionChipRow(label = "Barra") {
+                AuroDsBottomBarMaterial.entries.forEach { mat ->
+                    CompactChip(
+                        text = mat.label,
+                        selected = bottomBarSpec.material == mat,
+                        onClick = { onBottomBarSpecChange(bottomBarSpec.copy(material = mat)) }
+                    )
+                }
+            }
+
+            OptionChipRow(label = "Topo") {
+                AuroDsBottomBarTopCurve.entries.forEach { curve ->
+                    CompactChip(
+                        text = curve.label,
+                        selected = bottomBarSpec.topCurve == curve,
+                        onClick = { onBottomBarSpecChange(bottomBarSpec.copy(topCurve = curve)) }
+                    )
+                }
+                AuroDsBottomBarTopBorder.entries.forEach { border ->
+                    CompactChip(
+                        text = border.label,
+                        selected = bottomBarSpec.topBorder == border,
+                        onClick = { onBottomBarSpecChange(bottomBarSpec.copy(topBorder = border)) }
+                    )
+                }
+            }
+
+            OptionChipRow(label = "Ativo") {
+                AuroDsBottomBarActiveStyle.entries.forEach { style ->
+                    val label = if (style == AuroDsBottomBarActiveStyle.AUTO) {
+                        "Auto (${bottomBarSpec.copy(activeStyle = AuroDsBottomBarActiveStyle.AUTO).resolvedActiveStyle().label})"
+                    } else {
+                        style.label
+                    }
+                    CompactChip(
+                        text = label,
+                        selected = bottomBarSpec.activeStyle == style,
+                        onClick = { onBottomBarSpecChange(bottomBarSpec.copy(activeStyle = style)) }
+                    )
+                }
+            }
+
+            OptionChipRow(label = "Motion") {
+                AuroDsPlayerMotionPreset.entries.forEach { preset ->
+                    CompactChip(
+                        text = preset.label,
+                        selected = motionPreset == preset,
+                        onClick = { onMotionPresetChange(preset) }
+                    )
+                }
+            }
         }
+    }
+}
+
+@Composable
+private fun OptionChipRow(
+    label: String,
+    content: @Composable () -> Unit
+) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Text(
+            text = label,
+            style = AuroDs.typography.caption,
+            color = AuroDs.colors.textTertiary,
+            modifier = Modifier.width(44.dp)
+        )
+        LazyRow(
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            modifier = Modifier.weight(1f)
+        ) {
+            item {
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    content()
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun CompactChip(
+    text: String,
+    selected: Boolean,
+    onClick: () -> Unit
+) {
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = Modifier
+            .clip(AuroDs.shapes.pill)
+            .background(if (selected) Color.White else AuroDs.colors.surfaceVariant)
+            .border(
+                width = 1.dp,
+                color = if (selected) Color.White else AuroDs.colors.border,
+                shape = AuroDs.shapes.pill
+            )
+            .clickable(onClick = onClick)
+            .padding(horizontal = 9.dp, vertical = 4.dp)
+    ) {
+        Text(
+            text = text,
+            style = AuroDs.typography.caption.copy(
+                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal
+            ),
+            color = if (selected) Color.Black else AuroDs.colors.textSecondary,
+            maxLines = 1
+        )
     }
 }
 

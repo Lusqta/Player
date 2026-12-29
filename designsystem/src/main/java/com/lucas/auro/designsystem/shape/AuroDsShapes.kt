@@ -20,7 +20,6 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import kotlin.math.cos
-import kotlin.math.min
 import kotlin.math.pow
 import kotlin.math.sin
 
@@ -94,11 +93,16 @@ class ContinuousRoundedCornerShape(
 
         val w = size.width
         val h = size.height
-        val maxR = min(w, h) * 0.5f
-        val rTL = tl.coerceIn(0f, maxR)
-        val rTR = tr.coerceIn(0f, maxR)
-        val rBR = br.coerceIn(0f, maxR)
-        val rBL = bl.coerceIn(0f, maxR)
+        val scale = minOf(
+            if (tl + tr > w && tl + tr > 0f) w / (tl + tr) else 1f,
+            if (bl + br > w && bl + br > 0f) w / (bl + br) else 1f,
+            if (tl + bl > h && tl + bl > 0f) h / (tl + bl) else 1f,
+            if (tr + br > h && tr + br > 0f) h / (tr + br) else 1f
+        ).coerceIn(0f, 1f)
+        val rTL = (tl * scale).coerceAtLeast(0f)
+        val rTR = (tr * scale).coerceAtLeast(0f)
+        val rBR = (br * scale).coerceAtLeast(0f)
+        val rBL = (bl * scale).coerceAtLeast(0f)
 
         // Exponent n = 2 is circular; n = 3.2..4.0 gives smooth iOS squircle corners
         val exp = 2.0 / (2.0 + cornerSmoothing.coerceIn(0f, 1f) * 2.0)

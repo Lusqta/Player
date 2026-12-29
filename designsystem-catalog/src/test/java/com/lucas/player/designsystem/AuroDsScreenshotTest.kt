@@ -4,6 +4,11 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onRoot
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.github.takahirom.roborazzi.captureRoboImage
+import com.lucas.auro.designsystem.navigation.AuroDsBottomBarActiveStyle
+import com.lucas.auro.designsystem.navigation.AuroDsBottomBarMaterial
+import com.lucas.auro.designsystem.navigation.AuroDsBottomBarSpec
+import com.lucas.auro.designsystem.navigation.AuroDsBottomBarTopBorder
+import com.lucas.auro.designsystem.navigation.AuroDsBottomBarTopCurve
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -101,5 +106,95 @@ class AuroDsScreenshotTest {
         }
         composeRule.waitForIdle()
         composeRule.onRoot().captureRoboImage("build/outputs/roborazzi/ds_crystal_auto_compare_dark.png")
+    }
+
+    @Test
+    fun ds_etapa3b_nav_glass_curved() {
+        composeRule.setContent {
+            CatalogRoot(
+                initialTab = 0,
+                initialAlbumIndex = 0,
+                animateBackdrop = false,
+                initialBottomBarSpec = AuroDsBottomBarSpec(
+                    material = AuroDsBottomBarMaterial.PROGRESSIVE_GLASS,
+                    topCurve = AuroDsBottomBarTopCurve.DEVICE_CURVED,
+                    topBorder = AuroDsBottomBarTopBorder.HAIRLINE,
+                    activeStyle = AuroDsBottomBarActiveStyle.AUTO
+                )
+            )
+        }
+        composeRule.waitForIdle()
+        composeRule.onRoot().captureRoboImage("build/outputs/roborazzi/ds_etapa3b_nav_glass_curved.png")
+    }
+
+    @Test
+    fun ds_etapa3b_nav_glass_straight_noborder() {
+        composeRule.setContent {
+            CatalogRoot(
+                initialTab = 0,
+                initialAlbumIndex = 0,
+                animateBackdrop = false,
+                initialBottomBarSpec = AuroDsBottomBarSpec(
+                    material = AuroDsBottomBarMaterial.PROGRESSIVE_GLASS,
+                    topCurve = AuroDsBottomBarTopCurve.STRAIGHT,
+                    topBorder = AuroDsBottomBarTopBorder.NONE,
+                    activeStyle = AuroDsBottomBarActiveStyle.AUTO
+                )
+            )
+        }
+        composeRule.waitForIdle()
+        composeRule.onRoot().captureRoboImage("build/outputs/roborazzi/ds_etapa3b_nav_glass_straight_noborder.png")
+    }
+
+    @Test
+    fun ds_etapa3b_nav_oled_curved_border() {
+        composeRule.setContent {
+            CatalogRoot(
+                initialTab = 0,
+                initialAlbumIndex = 0,
+                animateBackdrop = false,
+                initialBottomBarSpec = AuroDsBottomBarSpec(
+                    material = AuroDsBottomBarMaterial.SOLID_OLED,
+                    topCurve = AuroDsBottomBarTopCurve.DEVICE_CURVED,
+                    topBorder = AuroDsBottomBarTopBorder.HAIRLINE,
+                    activeStyle = AuroDsBottomBarActiveStyle.AUTO
+                )
+            )
+        }
+        composeRule.waitForIdle()
+        composeRule.onRoot().captureRoboImage("build/outputs/roborazzi/ds_etapa3b_nav_oled_curved_border.png")
+    }
+
+    @Test
+    fun ds_etapa3b_nav_oled_straight_noborder() {
+        composeRule.setContent {
+            CatalogRoot(
+                initialTab = 0,
+                initialAlbumIndex = 0,
+                animateBackdrop = false,
+                initialBottomBarSpec = AuroDsBottomBarSpec(
+                    material = AuroDsBottomBarMaterial.SOLID_OLED,
+                    topCurve = AuroDsBottomBarTopCurve.STRAIGHT,
+                    topBorder = AuroDsBottomBarTopBorder.NONE,
+                    activeStyle = AuroDsBottomBarActiveStyle.AUTO
+                )
+            )
+        }
+        composeRule.waitForIdle()
+        composeRule.onRoot().captureRoboImage("build/outputs/roborazzi/ds_etapa3b_nav_oled_straight_noborder.png")
+    }
+
+    @Test
+    fun ds_etapa3b_transition_mid() {
+        composeRule.setContent {
+            CatalogRoot(
+                initialTab = 0,
+                initialAlbumIndex = 0,
+                animateBackdrop = false,
+                initialPlayerProgress = 0.48f
+            )
+        }
+        composeRule.waitForIdle()
+        composeRule.onRoot().captureRoboImage("build/outputs/roborazzi/ds_etapa3b_transition_mid.png")
     }
 }

@@ -18,10 +18,12 @@ import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.asComposeRenderEffect
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -226,7 +228,13 @@ fun AuroDsGlassIcon(
                     Box(
                         contentAlignment = Alignment.Center,
                         modifier = Modifier
-                            .size(shadowBoxSize)
+                            .layout { measurable, _ ->
+                                val px = shadowBoxSize.roundToPx()
+                                val placeable = measurable.measure(Constraints.fixed(px, px))
+                                layout(0, 0) {
+                                    placeable.place(-px / 2, -px / 2)
+                                }
+                            }
                             .graphicsLayer {
                                 translationX = penumbraOffsetPx.x
                                 translationY = penumbraOffsetPx.y
@@ -247,7 +255,13 @@ fun AuroDsGlassIcon(
                     Box(
                         contentAlignment = Alignment.Center,
                         modifier = Modifier
-                            .size(shadowBoxSize)
+                            .layout { measurable, _ ->
+                                val px = shadowBoxSize.roundToPx()
+                                val placeable = measurable.measure(Constraints.fixed(px, px))
+                                layout(0, 0) {
+                                    placeable.place(-px / 2, -px / 2)
+                                }
+                            }
                             .graphicsLayer {
                                 translationX = umbraOffsetPx.x
                                 translationY = umbraOffsetPx.y

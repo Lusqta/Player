@@ -80,6 +80,10 @@ fun AuroDsPlayerScreen(
     isFavorite: Boolean,
     albumAccent: AuroDsAlbumAccent = AuroDs.albumAccent,
     animateBackdrop: Boolean = true,
+    showBackdrop: Boolean = true,
+    controlsProgress: () -> Float = { 1f },
+    topInsetOffsetPx: () -> Float = { 0f },
+    bottomInsetOffsetPx: () -> Float = { 0f },
     onCollapse: () -> Unit = {},
     onMenuClick: () -> Unit = {},
     onFavoriteClick: () -> Unit = {},
@@ -99,11 +103,13 @@ fun AuroDsPlayerScreen(
 
     Box(modifier = modifier.fillMaxSize()) {
         // 1. Edge-to-edge Progressive Blur backdrop
-        AuroDsPlayerBackdrop(
-            albumAccent = albumAccent,
-            animateBackdrop = animateBackdrop,
-            artwork = artwork
-        )
+        if (showBackdrop) {
+            AuroDsPlayerBackdrop(
+                albumAccent = albumAccent,
+                animateBackdrop = animateBackdrop,
+                artwork = artwork
+            )
+        }
 
         // 2. Minimal top-left collapse chevron respecting status bar inset
         Box(
@@ -112,6 +118,11 @@ fun AuroDsPlayerScreen(
                 .align(Alignment.TopStart)
                 .statusBarsPadding()
                 .padding(start = 8.dp, top = 4.dp)
+                .graphicsLayer {
+                    val t = ((controlsProgress() - 0.56f) / 0.38f).coerceIn(0f, 1f)
+                    alpha = t
+                    translationY = topInsetOffsetPx() + (1f - t) * 16.dp.toPx()
+                }
                 .size(48.dp)
                 .clip(AuroDs.shapes.pill)
                 .clickable(onClick = onCollapse)
@@ -136,7 +147,13 @@ fun AuroDsPlayerScreen(
             // 3-column metadata row
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.fillMaxWidth()
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .graphicsLayer {
+                        val t = ((controlsProgress() - 0.60f) / 0.36f).coerceIn(0f, 1f)
+                        alpha = t
+                        translationY = bottomInsetOffsetPx() + (1f - t) * 22.dp.toPx()
+                    }
             ) {
                 Box(
                     contentAlignment = Alignment.Center,
@@ -206,148 +223,169 @@ fun AuroDsPlayerScreen(
             Spacer(Modifier.height(34.dp))
 
             // Minimal seekbar + tabular timestamps
-            AuroDsPlayerProgressBar(
-                progress = progress,
-                onSeek = onSeek,
-                modifier = Modifier.fillMaxWidth()
-            )
-            Spacer(Modifier.height(4.dp))
-            Row(
-                horizontalArrangement = Arrangement.SpaceBetween,
-                modifier = Modifier.fillMaxWidth()
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .graphicsLayer {
+                        val t = ((controlsProgress() - 0.64f) / 0.34f).coerceIn(0f, 1f)
+                        alpha = t
+                        translationY = bottomInsetOffsetPx() + (1f - t) * 24.dp.toPx()
+                    }
             ) {
-                Text(
-                    text = elapsedLabel,
-                    style = AuroDs.typography.numeric,
-                    color = Color.White.copy(alpha = 0.68f)
+                AuroDsPlayerProgressBar(
+                    progress = progress,
+                    onSeek = onSeek,
+                    modifier = Modifier.fillMaxWidth()
                 )
-                Text(
-                    text = durationLabel,
-                    style = AuroDs.typography.numeric,
-                    color = Color.White.copy(alpha = 0.68f)
-                )
+                Spacer(Modifier.height(4.dp))
+                Row(
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(
+                        text = elapsedLabel,
+                        style = AuroDs.typography.numeric,
+                        color = Color.White.copy(alpha = 0.68f)
+                    )
+                    Text(
+                        text = durationLabel,
+                        style = AuroDs.typography.numeric,
+                        color = Color.White.copy(alpha = 0.68f)
+                    )
+                }
             }
 
             Spacer(Modifier.height(22.dp))
 
-            // Row 1: 3 large transport tiles (Flat Translucent — Opção 4)
-            val transportShape = ContinuousRoundedCornerShape(size = 20.dp, cornerSmoothing = 0.6f)
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                modifier = Modifier.fillMaxWidth()
+            // 3+2 Deck container
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .graphicsLayer {
+                        val t = ((controlsProgress() - 0.68f) / 0.32f).coerceIn(0f, 1f)
+                        alpha = t
+                        translationY = bottomInsetOffsetPx() + (1f - t) * 28.dp.toPx()
+                    }
             ) {
-                DeckTile(
-                    shape = transportShape,
-                    material = material,
-                    onClick = onPrevious,
-                    modifier = Modifier
-                        .weight(1f)
-                        .height(100.dp)
+                // Row 1: 3 large transport tiles (Flat Translucent — Opção 4)
+                val transportShape = ContinuousRoundedCornerShape(size = 20.dp, cornerSmoothing = 0.6f)
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    modifier = Modifier.fillMaxWidth()
                 ) {
-                    Icon(
-                        imageVector = Icons.Rounded.FastRewind,
-                        contentDescription = "Anterior",
-                        tint = material.iconTint,
-                        modifier = Modifier.size(26.dp)
-                    )
-                }
-                DeckTile(
-                    shape = transportShape,
-                    material = material,
-                    onClick = onPlayPause,
-                    modifier = Modifier
-                        .weight(1f)
-                        .height(100.dp)
-                ) {
-                    Icon(
-                        imageVector = if (isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
-                        contentDescription = if (isPlaying) "Pausar" else "Reproduzir",
-                        tint = material.iconTint,
-                        modifier = Modifier.size(28.dp)
-                    )
-                }
-                DeckTile(
-                    shape = transportShape,
-                    material = material,
-                    onClick = onNext,
-                    modifier = Modifier
-                        .weight(1f)
-                        .height(100.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.FastForward,
-                        contentDescription = "Próxima",
-                        tint = material.iconTint,
-                        modifier = Modifier.size(26.dp)
-                    )
-                }
-            }
-
-            Spacer(Modifier.height(10.dp))
-
-            // Row 2: 2 concentric lower pills (Letras | Fila)
-            val lyricsShape = ContinuousRoundedCornerShape(
-                topStart = 20.dp,
-                topEnd = 20.dp,
-                bottomEnd = 20.dp,
-                bottomStart = outerBottomRadius,
-                cornerSmoothing = 0.6f
-            )
-            val queueShape = ContinuousRoundedCornerShape(
-                topStart = 20.dp,
-                topEnd = 20.dp,
-                bottomEnd = outerBottomRadius,
-                bottomStart = 20.dp,
-                cornerSmoothing = 0.6f
-            )
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                DeckTile(
-                    shape = lyricsShape,
-                    material = material,
-                    onClick = onLyricsClick,
-                    modifier = Modifier
-                        .weight(1f)
-                        .height(48.dp)
-                ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
+                    DeckTile(
+                        shape = transportShape,
+                        material = material,
+                        onClick = onPrevious,
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(100.dp)
+                    ) {
                         Icon(
-                            imageVector = Icons.Outlined.ChatBubbleOutline,
-                            contentDescription = null,
-                            tint = material.labelTint,
-                            modifier = Modifier.size(17.dp)
+                            imageVector = Icons.Rounded.FastRewind,
+                            contentDescription = "Anterior",
+                            tint = material.iconTint,
+                            modifier = Modifier.size(26.dp)
                         )
-                        Spacer(Modifier.width(8.dp))
-                        Text(
-                            text = "Letras",
-                            style = AuroDs.typography.label,
-                            color = material.labelTint
+                    }
+                    DeckTile(
+                        shape = transportShape,
+                        material = material,
+                        onClick = onPlayPause,
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(100.dp)
+                    ) {
+                        Icon(
+                            imageVector = if (isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                            contentDescription = if (isPlaying) "Pausar" else "Reproduzir",
+                            tint = material.iconTint,
+                            modifier = Modifier.size(28.dp)
+                        )
+                    }
+                    DeckTile(
+                        shape = transportShape,
+                        material = material,
+                        onClick = onNext,
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(100.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.FastForward,
+                            contentDescription = "Próxima",
+                            tint = material.iconTint,
+                            modifier = Modifier.size(26.dp)
                         )
                     }
                 }
-                DeckTile(
-                    shape = queueShape,
-                    material = material,
-                    onClick = onQueueClick,
-                    modifier = Modifier
-                        .weight(1f)
-                        .height(48.dp)
+
+                Spacer(Modifier.height(10.dp))
+
+                // Row 2: 2 concentric lower pills (Letras | Fila)
+                val lyricsShape = ContinuousRoundedCornerShape(
+                    topStart = 20.dp,
+                    topEnd = 20.dp,
+                    bottomEnd = 20.dp,
+                    bottomStart = outerBottomRadius,
+                    cornerSmoothing = 0.6f
+                )
+                val queueShape = ContinuousRoundedCornerShape(
+                    topStart = 20.dp,
+                    topEnd = 20.dp,
+                    bottomEnd = outerBottomRadius,
+                    bottomStart = 20.dp,
+                    cornerSmoothing = 0.6f
+                )
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    modifier = Modifier.fillMaxWidth()
                 ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Rounded.QueueMusic,
-                            contentDescription = null,
-                            tint = material.labelTint,
-                            modifier = Modifier.size(19.dp)
-                        )
-                        Spacer(Modifier.width(8.dp))
-                        Text(
-                            text = "Fila",
-                            style = AuroDs.typography.label,
-                            color = material.labelTint
-                        )
+                    DeckTile(
+                        shape = lyricsShape,
+                        material = material,
+                        onClick = onLyricsClick,
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(48.dp)
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(
+                                imageVector = Icons.Outlined.ChatBubbleOutline,
+                                contentDescription = null,
+                                tint = material.labelTint,
+                                modifier = Modifier.size(17.dp)
+                            )
+                            Spacer(Modifier.width(8.dp))
+                            Text(
+                                text = "Letras",
+                                style = AuroDs.typography.label,
+                                color = material.labelTint
+                            )
+                        }
+                    }
+                    DeckTile(
+                        shape = queueShape,
+                        material = material,
+                        onClick = onQueueClick,
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(48.dp)
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Rounded.QueueMusic,
+                                contentDescription = null,
+                                tint = material.labelTint,
+                                modifier = Modifier.size(19.dp)
+                            )
+                            Spacer(Modifier.width(8.dp))
+                            Text(
+                                text = "Fila",
+                                style = AuroDs.typography.label,
+                                color = material.labelTint
+                            )
+                        }
                     }
                 }
             }

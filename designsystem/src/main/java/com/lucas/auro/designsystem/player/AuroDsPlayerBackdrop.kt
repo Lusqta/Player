@@ -44,6 +44,8 @@ fun AuroDsPlayerBackdrop(
     albumAccent: AuroDsAlbumAccent,
     modifier: Modifier = Modifier,
     animateBackdrop: Boolean = true,
+    showHeroArtwork: Boolean = true,
+    scrimAlpha: () -> Float = { 1f },
     artwork: @Composable () -> Unit
 ) {
     val deepBase = albumAccent.deepBackdrop
@@ -94,75 +96,106 @@ fun AuroDsPlayerBackdrop(
         }
 
         // 2. Full-bleed edge-to-edge hero artwork with organic Progressive Blur melt
-        //    Extends through the title zone (~78% height) and fades purely to Transparent
-        //    via DstIn so there is mathematically ZERO seam against the lower canvas.
-        Box(
-            modifier = Modifier
-                .align(Alignment.TopCenter)
-                .fillMaxWidth()
-                .fillMaxHeight(0.78f)
-                .clipToBounds()
-        ) {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                // Band 0: Crisp artwork dissolving smoothly across 0.48..0.72 of hero
-                MaskedBlurBand(
-                    blurRadius = 0.dp,
-                    maskStops = CRISP_HERO_MASK,
-                    artwork = artwork
-                )
-                // Band 1: Subtle top edge feather under status bar & chevron
-                MaskedBlurBand(
-                    blurRadius = 10.dp,
-                    maskStops = TOP_FEATHER_MASK,
-                    artwork = artwork
-                )
-                // Band 2: Soft-medium progressive blur bridging crisp waves through melt zone
-                MaskedBlurBand(
-                    blurRadius = 12.dp,
-                    maskStops = MID_PROGRESSIVE_MASK,
-                    artwork = artwork
-                )
-                // Band 3: Heavy silky bottom progressive blur dissolving into the canvas
-                MaskedBlurBand(
-                    blurRadius = 28.dp,
-                    maskStops = HEAVY_PROGRESSIVE_MASK,
-                    artwork = artwork
-                )
-            } else {
-                // API 26–30 graceful fallback: smooth cubic bottom fade
-                MaskedBlurBand(
-                    blurRadius = 0.dp,
-                    maskStops = LEGACY_FALLBACK_MASK,
-                    artwork = artwork
-                )
-            }
+        if (showHeroArtwork) {
+            AuroDsPlayerHeroMelt(
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .fillMaxWidth()
+                    .fillMaxHeight(0.78f),
+                artwork = artwork
+            )
         }
 
         // 3. Full-screen atmospheric scrim veils (drawn across 100% height — zero seam)
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .drawWithCache {
-                    val topVeil = Brush.verticalGradient(
-                        0.00f to deepBase.copy(alpha = 0.48f),
-                        0.08f to deepBase.copy(alpha = 0.20f),
-                        0.20f to Color.Transparent
-                    )
-                    val bottomAtmosphere = Brush.verticalGradient(
-                        0.00f to Color.Transparent,
-                        0.44f to Color.Transparent,
-                        0.56f to deepBase.copy(alpha = 0.14f),
-                        0.68f to deepBase.copy(alpha = 0.42f),
-                        0.82f to deepBase.copy(alpha = 0.68f),
-                        1.00f to floorTint.copy(alpha = 0.86f)
-                    )
-                    onDrawBehind {
-                        drawRect(topVeil)
-                        drawRect(bottomAtmosphere)
-                    }
-                }
-        )
+        if (showHeroArtwork) {
+            AuroDsPlayerAtmosphericScrim(
+                albumAccent = albumAccent,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .graphicsLayer { alpha = scrimAlpha() }
+            )
+        }
     }
+}
+
+/**
+ * Reusable 4-band Progressive Blur artwork melt used both inside [AuroDsPlayerBackdrop]
+ * and during the shared-element Mini Player -> Player transition.
+ */
+@Composable
+fun AuroDsPlayerHeroMelt(
+    modifier: Modifier = Modifier,
+    artwork: @Composable () -> Unit
+) {
+    Box(modifier = modifier.clipToBounds()) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            // Band 0: Crisp artwork dissolving smoothly across 0.48..0.72 of hero
+            MaskedBlurBand(
+                blurRadius = 0.dp,
+                maskStops = CRISP_HERO_MASK,
+                artwork = artwork
+            )
+            // Band 1: Subtle top edge feather under status bar & chevron
+            MaskedBlurBand(
+                blurRadius = 10.dp,
+                maskStops = TOP_FEATHER_MASK,
+                artwork = artwork
+            )
+            // Band 2: Soft-medium progressive blur bridging crisp waves through melt zone
+            MaskedBlurBand(
+                blurRadius = 12.dp,
+                maskStops = MID_PROGRESSIVE_MASK,
+                artwork = artwork
+            )
+            // Band 3: Heavy silky bottom progressive blur dissolving into the canvas
+            MaskedBlurBand(
+                blurRadius = 28.dp,
+                maskStops = HEAVY_PROGRESSIVE_MASK,
+                artwork = artwork
+            )
+        } else {
+            // API 26–30 graceful fallback: smooth cubic bottom fade
+            MaskedBlurBand(
+                blurRadius = 0.dp,
+                maskStops = LEGACY_FALLBACK_MASK,
+                artwork = artwork
+            )
+        }
+    }
+}
+
+/**
+ * Full-screen atmospheric scrim veils matching the Player backdrop.
+ */
+@Composable
+fun AuroDsPlayerAtmosphericScrim(
+    albumAccent: AuroDsAlbumAccent,
+    modifier: Modifier = Modifier
+) {
+    val deepBase = albumAccent.deepBackdrop
+    val floorTint = lerp(deepBase, Color.Black, 0.24f)
+
+    Box(
+        modifier = modifier.drawWithCache {
+            val topVeil = Brush.verticalGradient(
+                0.00f to deepBase.copy(alpha = 0.48f),
+                0.08f to deepBase.copy(alpha = 0.20f),
+                0.20f to Color.Transparent
+            )
+            val bottomAtmosphere = Brush.verticalGradient(
+                0.00f to Color.Transparent,
+                0.44f to Color.Transparent,
+                0.56f to deepBase.copy(alpha = 0.14f),
+                0.68f to deepBase.copy(alpha = 0.42f),
+                0.82f to deepBase.copy(alpha = 0.68f),
+                1.00f to floorTint.copy(alpha = 0.86f)
+            )
+            onDrawBehind {
+                drawRect(topVeil)
+                drawRect(bottomAtmosphere)
+            }
+        }
+    )
 }
 
 @Composable
