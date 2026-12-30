@@ -24,7 +24,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.ChatBubbleOutline
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
@@ -166,62 +165,90 @@ fun AuroDsLyricsScreen(
         }
 
         Column(modifier = Modifier.fillMaxSize()) {
-            // 2. Clean top bar: track header + organic crystal Play/Pause + collapse chevron
+            // 2. Symmetric minimal top bar (7B): glass chevron on left | text-only title/artist | glass Play/Pause on right
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier
                     .fillMaxWidth()
                     .statusBarsPadding()
-                    .padding(start = 20.dp, end = 12.dp, top = 8.dp, bottom = 8.dp)
+                    .padding(horizontal = 16.dp, vertical = 8.dp)
             ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
+                val closeInteraction = remember { MutableInteractionSource() }
+                AuroDsOrganicGlassBox(
+                    backdropState = lyricsBackdropState,
+                    topStart = 22.dp,
+                    topEnd = 22.dp,
+                    bottomEnd = 22.dp,
+                    bottomStart = 22.dp,
+                    cornerSmoothing = 0f,
+                    spec = glassSpec,
+                    reducedTransparency = reducedTransparency,
                     modifier = Modifier
-                        .weight(1f)
-                        .clip(AuroDs.shapes.small)
-                        .clickable(onClick = onClose)
-                        .padding(end = 8.dp, top = 2.dp, bottom = 2.dp)
+                        .auroPressScale(closeInteraction, pressedScale = 0.92f)
+                        .size(44.dp)
                 ) {
                     Box(
+                        contentAlignment = Alignment.Center,
                         modifier = Modifier
-                            .size(42.dp)
-                            .clip(AuroDs.shapes.artwork)
+                            .fillMaxSize()
+                            .clickable(
+                                interactionSource = closeInteraction,
+                                indication = null,
+                                onClick = onClose
+                            )
                     ) {
-                        artwork()
-                    }
-                    Spacer(Modifier.width(12.dp))
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = title,
-                            style = AuroDs.typography.title.copy(fontSize = 16.sp, lineHeight = 20.sp),
-                            color = Color.White,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        Spacer(Modifier.height(1.dp))
-                        Text(
-                            text = artist,
-                            style = AuroDs.typography.caption.copy(fontSize = 13.sp),
-                            color = Color.White.copy(alpha = 0.70f),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
+                        AuroDsGlassIcon(
+                            imageVector = Icons.Rounded.KeyboardArrowDown,
+                            contentDescription = "Voltar ao player",
+                            tint = Color.White,
+                            iconSize = 24.dp,
+                            shadowSpec = shadowSpec,
+                            enableShadow = useGlassShadow
                         )
                     }
+                }
+
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    modifier = Modifier
+                        .weight(1f)
+                        .padding(horizontal = 12.dp)
+                        .clip(AuroDs.shapes.small)
+                        .clickable(onClick = onClose)
+                        .padding(vertical = 2.dp)
+                ) {
+                    Text(
+                        text = title,
+                        style = AuroDs.typography.title.copy(fontSize = 16.sp, lineHeight = 20.sp),
+                        color = Color.White,
+                        textAlign = TextAlign.Center,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Spacer(Modifier.height(1.dp))
+                    Text(
+                        text = artist,
+                        style = AuroDs.typography.caption.copy(fontSize = 13.sp),
+                        color = Color.White.copy(alpha = 0.72f),
+                        textAlign = TextAlign.Center,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
                 }
 
                 val playInteraction = remember { MutableInteractionSource() }
                 AuroDsOrganicGlassBox(
                     backdropState = lyricsBackdropState,
-                    topStart = 21.dp,
-                    topEnd = 21.dp,
-                    bottomEnd = 21.dp,
-                    bottomStart = 21.dp,
+                    topStart = 22.dp,
+                    topEnd = 22.dp,
+                    bottomEnd = 22.dp,
+                    bottomStart = 22.dp,
                     cornerSmoothing = 0f,
                     spec = glassSpec,
                     reducedTransparency = reducedTransparency,
                     modifier = Modifier
                         .auroPressScale(playInteraction, pressedScale = 0.92f)
-                        .size(42.dp)
+                        .size(44.dp)
                 ) {
                     Box(
                         contentAlignment = Alignment.Center,
@@ -242,23 +269,6 @@ fun AuroDsLyricsScreen(
                             enableShadow = useGlassShadow
                         )
                     }
-                }
-
-                Spacer(Modifier.width(6.dp))
-
-                Box(
-                    contentAlignment = Alignment.Center,
-                    modifier = Modifier
-                        .size(42.dp)
-                        .clip(CircleShape)
-                        .clickable(onClick = onClose)
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.KeyboardArrowDown,
-                        contentDescription = "Voltar ao player",
-                        tint = Color.White.copy(alpha = 0.90f),
-                        modifier = Modifier.size(26.dp)
-                    )
                 }
             }
 

@@ -320,12 +320,12 @@ private fun ProgressiveGlassBarBackdrop(
                 .drawWithCache {
                     val thicknessRamp = Brush.verticalGradient(
                         0.00f to Color.Transparent,
-                        0.16f to Color.Black.copy(alpha = 0.02f),
-                        0.34f to Color.Black.copy(alpha = 0.14f),
-                        0.56f to Color.Black.copy(alpha = 0.36f),
-                        0.78f to Color.Black.copy(alpha = 0.62f),
-                        0.92f to Color.Black.copy(alpha = 0.78f),
-                        1.00f to Color.Black.copy(alpha = 0.88f)
+                        0.12f to Color.Black.copy(alpha = 0.06f),
+                        0.28f to Color.Black.copy(alpha = 0.28f),
+                        0.50f to Color.Black.copy(alpha = 0.56f),
+                        0.74f to Color.Black.copy(alpha = 0.80f),
+                        0.90f to Color.Black.copy(alpha = 0.92f),
+                        1.00f to Color.Black.copy(alpha = 0.96f)
                     )
                     onDrawBehind {
                         drawRect(thicknessRamp)
@@ -403,8 +403,8 @@ private fun BottomBarItem(
     val pillShape = remember { ContinuousRoundedCornerShape(size = 20.dp, cornerSmoothing = 0.6f) }
 
     val tint = when {
-        !selected && useGlassForeground -> Color.White.copy(alpha = 0.62f)
-        !selected -> Color(0xFF767682)
+        !selected && useGlassForeground -> Color.White.copy(alpha = 0.74f)
+        !selected -> Color(0xFF8E8E9A)
         activeStyle == AuroDsBottomBarActiveStyle.ALBUM_ACCENT -> AuroDs.albumAccent.vibrant
         else -> Color.White
     }

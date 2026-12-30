@@ -444,4 +444,34 @@ class AuroDsScreenshotTest {
         composeRule.waitForIdle()
         composeRule.onRoot().captureRoboImage("build/outputs/roborazzi/ds_crystal_glass_lab_buttons_bw.png")
     }
+
+    @Test
+    fun ds_etapa5_library_edit() {
+        composeRule.setContent {
+            CatalogRoot(
+                initialTab = 0,
+                initialAlbumIndex = 0,
+                animateBackdrop = false,
+                initialHomeRoute = CatalogHomeRoute.LIBRARY,
+                initialEditingLibrary = true
+            )
+        }
+        composeRule.waitForIdle()
+        composeRule.onRoot().captureRoboImage("build/outputs/roborazzi/ds_etapa5_library_edit.png")
+    }
+
+    @Test
+    fun ds_etapa5_library_custom6() {
+        composeRule.setContent {
+            CatalogRoot(
+                initialTab = 0,
+                initialAlbumIndex = 0,
+                animateBackdrop = false,
+                initialHomeRoute = CatalogHomeRoute.LIBRARY,
+                initialEnabledLibraryCategoryIds = setOf("all_songs", "folders", "albums", "artists", "composers", "years")
+            )
+        }
+        composeRule.waitForIdle()
+        composeRule.onRoot().captureRoboImage("build/outputs/roborazzi/ds_etapa5_library_custom6.png")
+    }
 }

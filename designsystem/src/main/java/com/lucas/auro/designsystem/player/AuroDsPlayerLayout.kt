@@ -39,7 +39,9 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -288,7 +290,7 @@ fun AuroDsPlayerScreen(
                 }
             }
 
-            Spacer(Modifier.height(34.dp))
+            Spacer(Modifier.height(24.dp))
 
             // Minimal seekbar + tabular timestamps
             Column(
@@ -305,7 +307,6 @@ fun AuroDsPlayerScreen(
                     onSeek = onSeek,
                     modifier = Modifier.fillMaxWidth()
                 )
-                Spacer(Modifier.height(4.dp))
                 Row(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     modifier = Modifier.fillMaxWidth()
@@ -323,7 +324,7 @@ fun AuroDsPlayerScreen(
                 }
             }
 
-            Spacer(Modifier.height(22.dp))
+            Spacer(Modifier.height(16.dp))
 
             // 3+2 Organic Crystal Glass Deck
             Column(
@@ -584,10 +585,16 @@ fun AuroDsPlayerProgressBar(
     modifier: Modifier = Modifier
 ) {
     val clamped = progress.coerceIn(0f, 1f)
+    var isScrubbing by remember { mutableStateOf(false) }
+    val thumbRadiusDp by animateFloatAsState(
+        targetValue = if (isScrubbing) 7.5f else 5.5f,
+        animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
+        label = "seekThumbRadius"
+    )
     Box(
         contentAlignment = Alignment.Center,
         modifier = modifier
-            .height(24.dp)
+            .height(44.dp)
             .pointerInput(Unit) {
                 detectTapGestures { offset ->
                     if (size.width > 0) {
@@ -596,7 +603,11 @@ fun AuroDsPlayerProgressBar(
                 }
             }
             .pointerInput(Unit) {
-                detectHorizontalDragGestures { change, _ ->
+                detectHorizontalDragGestures(
+                    onDragStart = { isScrubbing = true },
+                    onDragEnd = { isScrubbing = false },
+                    onDragCancel = { isScrubbing = false }
+                ) { change, _ ->
                     change.consume()
                     if (size.width > 0) {
                         onSeek((change.position.x / size.width.toFloat()).coerceIn(0f, 1f))
@@ -606,7 +617,7 @@ fun AuroDsPlayerProgressBar(
     ) {
         Canvas(modifier = Modifier.fillMaxSize()) {
             val strokePx = 3.dp.toPx()
-            val thumbRadius = 5.5.dp.toPx()
+            val thumbRadius = thumbRadiusDp.dp.toPx()
             val centerY = size.height * 0.5f
             val startX = 0f
             val endX = size.width

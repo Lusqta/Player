@@ -411,7 +411,9 @@ internal fun CatalogRoot(
     initialShowLyrics: Boolean = false,
     initialSearchQuery: String = "",
     initialIsFavorite: Boolean = false,
-    initialReducedTransparency: Boolean = false
+    initialReducedTransparency: Boolean = false,
+    initialEditingLibrary: Boolean = false,
+    initialEnabledLibraryCategoryIds: Set<String>? = null
 ) {
     val startAsPlayer = initialTab == CatalogTab.PLAYER.ordinal
     var selectedTab by remember {
@@ -439,6 +441,13 @@ internal fun CatalogRoot(
     var motionPreset by remember { mutableStateOf(initialMotionPreset) }
 
     // Etapa 5 interactive state
+    var libraryCategories by remember { mutableStateOf(sampleLibraryCategories()) }
+    var enabledLibraryCategoryIds by remember(initialEnabledLibraryCategoryIds) {
+        mutableStateOf(initialEnabledLibraryCategoryIds ?: libraryCategories.map { it.id }.toSet())
+    }
+    val essentialLibraryCategoryIds = remember {
+        setOf("all_songs", "folders", "albums", "artists", "playlists", "top_rated")
+    }
     var searchQuery by remember { mutableStateOf(initialSearchQuery) }
     var searchFilter by remember { mutableStateOf(AuroDsSearchFilter.ALL) }
     var recentQueries by remember { mutableStateOf(listOf("SZA", "Midnight City", "Daft Punk", "FLAC")) }
@@ -675,11 +684,16 @@ internal fun CatalogRoot(
                                 CatalogHomeRoute.LIBRARY -> AuroDsLibraryScreen(
                                     totalTracksCount = 1284,
                                     folderSummary = "Música · FLAC",
-                                    categories = remember { sampleLibraryCategories() },
+                                    categories = libraryCategories,
                                     pinnedItems = remember { sampleLibraryPins() },
                                     recentItems = remember { sampleLibraryRecents() },
                                     glassSpec = tunedButtonGlassSpec,
                                     reducedTransparency = reducedTransparency,
+                                    enabledCategoryIds = enabledLibraryCategoryIds,
+                                    essentialCategoryIds = essentialLibraryCategoryIds,
+                                    initialEditingCategories = initialEditingLibrary,
+                                    onEnabledCategoryIdsChange = { enabledLibraryCategoryIds = it },
+                                    onReorderCategories = { libraryCategories = it },
                                     listState = libraryListState,
                                     onShuffleAll = {
                                         isPlaying = true

@@ -1,6 +1,7 @@
 package com.lucas.auro.designsystem.screens
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -26,12 +27,18 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
+import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material.icons.rounded.Shuffle
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -93,6 +100,11 @@ fun AuroDsLibraryScreen(
     modifier: Modifier = Modifier,
     glassSpec: AuroDsOrganicGlassSpec = AuroDsOrganicGlassSpec.Buttons,
     reducedTransparency: Boolean = false,
+    enabledCategoryIds: Set<String>? = null,
+    essentialCategoryIds: Set<String> = emptySet(),
+    initialEditingCategories: Boolean = false,
+    onEnabledCategoryIdsChange: ((Set<String>) -> Unit)? = null,
+    onReorderCategories: ((List<AuroDsLibraryCategoryItem>) -> Unit)? = null,
     listState: LazyListState = rememberLazyListState(),
     pinArtwork: @Composable (AuroDsLibraryPinItem) -> Unit,
     recentArtwork: @Composable (AuroDsLibraryRecentItem) -> Unit
@@ -104,6 +116,13 @@ fun AuroDsLibraryScreen(
         "$countLabel · $folderSummary"
     } else {
         countLabel
+    }
+    var isEditingCategories by remember(initialEditingCategories) { mutableStateOf(initialEditingCategories) }
+    val activeIds = enabledCategoryIds ?: remember(categories) { categories.map { it.id }.toSet() }
+    val displayedCategories = if (isEditingCategories) {
+        categories
+    } else {
+        categories.filter { it.id in activeIds }
     }
 
     LazyColumn(
@@ -252,56 +271,255 @@ fun AuroDsLibraryScreen(
             }
         }
 
+        if (categories.isNotEmpty()) {
+            item(key = "library_categories_header", contentType = "section_header") {
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(
+                                start = spacing.screenHorizontal,
+                                end = spacing.screenHorizontal,
+                                top = 6.dp,
+                                bottom = 4.dp
+                            )
+                    ) {
+                        Text(
+                            text = "Categorias",
+                            style = AuroDs.typography.title,
+                            color = AuroDs.colors.textPrimary,
+                            modifier = Modifier.weight(1f)
+                        )
+                        if (onEnabledCategoryIdsChange != null) {
+                            val editInteraction = remember { MutableInteractionSource() }
+                            Box(
+                                contentAlignment = Alignment.Center,
+                                modifier = Modifier
+                                    .auroPressScale(editInteraction, pressedScale = 0.94f)
+                                    .clip(AuroDs.shapes.pill)
+                                    .background(
+                                        if (isEditingCategories) Color.White else AuroDs.colors.surfaceVariant
+                                    )
+                                    .clickable(
+                                        interactionSource = editInteraction,
+                                        indication = null,
+                                        onClick = { isEditingCategories = !isEditingCategories }
+                                    )
+                                    .padding(horizontal = 14.dp, vertical = 6.dp)
+                            ) {
+                                Text(
+                                    text = if (isEditingCategories) "OK" else "Editar",
+                                    style = AuroDs.typography.caption.copy(
+                                        fontWeight = FontWeight.SemiBold,
+                                        fontSize = 12.sp
+                                    ),
+                                    color = if (isEditingCategories) Color.Black else Color.White
+                                )
+                            }
+                        }
+                    }
+
+                    if (isEditingCategories && onEnabledCategoryIdsChange != null) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(
+                                    start = spacing.screenHorizontal,
+                                    end = spacing.screenHorizontal,
+                                    top = 4.dp,
+                                    bottom = 8.dp
+                                )
+                        ) {
+                            val allIds = remember(categories) { categories.map { it.id }.toSet() }
+                            val allSelected = activeIds.size == allIds.size
+                            Box(
+                                contentAlignment = Alignment.Center,
+                                modifier = Modifier
+                                    .clip(AuroDs.shapes.pill)
+                                    .background(if (allSelected) Color.White.copy(alpha = 0.16f) else AuroDs.colors.surfaceVariant)
+                                    .clickable { onEnabledCategoryIdsChange(allIds) }
+                                    .padding(horizontal = 12.dp, vertical = 6.dp)
+                            ) {
+                                Text(
+                                    text = "Todas (${categories.size})",
+                                    style = AuroDs.typography.caption.copy(fontWeight = FontWeight.Medium),
+                                    color = if (allSelected) Color.White else AuroDs.colors.textSecondary
+                                )
+                            }
+
+                            if (essentialCategoryIds.isNotEmpty()) {
+                                val essSelected = activeIds == essentialCategoryIds
+                                Box(
+                                    contentAlignment = Alignment.Center,
+                                    modifier = Modifier
+                                        .clip(AuroDs.shapes.pill)
+                                        .background(if (essSelected) Color.White.copy(alpha = 0.16f) else AuroDs.colors.surfaceVariant)
+                                        .clickable { onEnabledCategoryIdsChange(essentialCategoryIds) }
+                                        .padding(horizontal = 12.dp, vertical = 6.dp)
+                                ) {
+                                    Text(
+                                        text = "Essenciais (${essentialCategoryIds.size})",
+                                        style = AuroDs.typography.caption.copy(fontWeight = FontWeight.Medium),
+                                        color = if (essSelected) Color.White else AuroDs.colors.textSecondary
+                                    )
+                                }
+                            }
+
+                            Spacer(Modifier.weight(1f))
+
+                            Text(
+                                text = "${activeIds.size} ativas",
+                                style = AuroDs.typography.numeric.copy(
+                                    fontSize = 12.sp,
+                                    color = AuroDs.colors.textSecondary
+                                )
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
         itemsIndexed(
-            items = categories,
+            items = displayedCategories,
             key = { _, item -> item.id },
             contentType = { _, _ -> "lib_category" }
         ) { idx, category ->
+            val isEnabled = category.id in activeIds
             Column(modifier = Modifier.fillMaxWidth()) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(50.dp)
-                        .clickable { onCategoryClick(category) }
+                        .height(48.dp)
+                        .clickable {
+                            if (isEditingCategories && onEnabledCategoryIdsChange != null) {
+                                val nextIds = if (isEnabled) {
+                                    if (activeIds.size > 1) activeIds - category.id else activeIds
+                                } else {
+                                    activeIds + category.id
+                                }
+                                onEnabledCategoryIdsChange(nextIds)
+                            } else {
+                                onCategoryClick(category)
+                            }
+                        }
                         .padding(horizontal = spacing.screenHorizontal)
                 ) {
+                    if (isEditingCategories && onEnabledCategoryIdsChange != null) {
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier
+                                .size(22.dp)
+                                .clip(CircleShape)
+                                .background(if (isEnabled) Color.White else Color.Transparent)
+                                .then(
+                                    if (!isEnabled) {
+                                        Modifier.border(1.5.dp, AuroDs.colors.textTertiary, CircleShape)
+                                    } else {
+                                        Modifier
+                                    }
+                                )
+                        ) {
+                            if (isEnabled) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Check,
+                                    contentDescription = "Visível",
+                                    tint = Color.Black,
+                                    modifier = Modifier.size(14.dp)
+                                )
+                            }
+                        }
+                        Spacer(Modifier.width(12.dp))
+                    }
+
+                    val rowAlpha = if (!isEditingCategories || isEnabled) 1f else 0.42f
                     Icon(
                         imageVector = category.icon,
                         contentDescription = null,
-                        tint = Color.White.copy(alpha = 0.86f),
+                        tint = Color.White.copy(alpha = 0.86f * rowAlpha),
                         modifier = Modifier.size(22.dp)
                     )
-                    Spacer(Modifier.width(14.dp))
+                    Spacer(Modifier.width(12.dp))
                     Text(
                         text = category.label,
                         style = AuroDs.typography.body.copy(fontWeight = FontWeight.Medium),
-                        color = AuroDs.colors.textPrimary,
+                        color = AuroDs.colors.textPrimary.copy(alpha = rowAlpha),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f)
                     )
-                    Text(
-                        text = numberFmt.format(category.count),
-                        style = AuroDs.typography.numeric.copy(
-                            fontSize = 13.sp,
-                            color = AuroDs.colors.textSecondary
+
+                    if (isEditingCategories && onReorderCategories != null) {
+                        val canMoveUp = idx > 0
+                        val canMoveDown = idx < displayedCategories.lastIndex
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier
+                                .size(36.dp)
+                                .clip(CircleShape)
+                                .clickable(enabled = canMoveUp) {
+                                    val nextList = categories.toMutableList()
+                                    val item = nextList.removeAt(idx)
+                                    nextList.add(idx - 1, item)
+                                    onReorderCategories(nextList)
+                                }
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.KeyboardArrowUp,
+                                contentDescription = "Subir",
+                                tint = Color.White.copy(alpha = if (canMoveUp) 0.86f else 0.22f),
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier
+                                .size(36.dp)
+                                .clip(CircleShape)
+                                .clickable(enabled = canMoveDown) {
+                                    val nextList = categories.toMutableList()
+                                    val item = nextList.removeAt(idx)
+                                    nextList.add(idx + 1, item)
+                                    onReorderCategories(nextList)
+                                }
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.KeyboardArrowDown,
+                                contentDescription = "Descer",
+                                tint = Color.White.copy(alpha = if (canMoveDown) 0.86f else 0.22f),
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
+                    } else {
+                        Text(
+                            text = numberFmt.format(category.count),
+                            style = AuroDs.typography.numeric.copy(
+                                fontSize = 13.sp,
+                                color = AuroDs.colors.textSecondary
+                            )
                         )
-                    )
-                    Spacer(Modifier.width(6.dp))
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
-                        contentDescription = null,
-                        tint = AuroDs.colors.textTertiary,
-                        modifier = Modifier.size(18.dp)
-                    )
+                        Spacer(Modifier.width(6.dp))
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                            contentDescription = null,
+                            tint = AuroDs.colors.textTertiary,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
                 }
 
-                if (idx < categories.lastIndex) {
+                if (idx < displayedCategories.lastIndex) {
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(start = 52.dp, end = spacing.screenHorizontal)
+                            .padding(
+                                start = if (isEditingCategories) 86.dp else 52.dp,
+                                end = spacing.screenHorizontal
+                            )
                             .height(0.5.dp)
                             .background(AuroDs.colors.border.copy(alpha = 0.6f))
                     )
@@ -318,7 +536,7 @@ fun AuroDsLibraryScreen(
                     modifier = Modifier.padding(
                         start = spacing.screenHorizontal,
                         end = spacing.screenHorizontal,
-                        top = 24.dp,
+                        top = 18.dp,
                         bottom = spacing.sm
                     )
                 )
