@@ -167,7 +167,8 @@ fun rememberAuroBackdropState(
 fun Modifier.auroBackdropSource(
     state: AuroDsBackdropState,
     backgroundColor: Color = state.backgroundColor,
-    enabled: Boolean = true
+    enabled: Boolean = true,
+    preserveTransparencyOnScreen: Boolean = false
 ): Modifier = if (!enabled) {
     this
 } else {
@@ -181,7 +182,11 @@ fun Modifier.auroBackdropSource(
                 this@drawWithContent.drawContent()
             }
             state.hasRecorded = true
-            drawLayer(state.layer)
+            if (preserveTransparencyOnScreen) {
+                this@drawWithContent.drawContent()
+            } else {
+                drawLayer(state.layer)
+            }
         }
 }
 

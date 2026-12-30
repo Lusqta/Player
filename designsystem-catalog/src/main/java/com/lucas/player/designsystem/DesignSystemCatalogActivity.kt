@@ -248,7 +248,8 @@ internal enum class CatalogHomeRoute {
     LIBRARY,
     SEARCH,
     EQUALIZER,
-    SETTINGS
+    SETTINGS,
+    MOTION_LAB
 }
 
 internal enum class CatalogOverlaySheet {
@@ -536,7 +537,8 @@ internal fun CatalogRoot(
                 searchListState.firstVisibleItemScrollOffset
             }
             CatalogHomeRoute.EQUALIZER,
-            CatalogHomeRoute.SETTINGS -> Unit
+            CatalogHomeRoute.SETTINGS,
+            CatalogHomeRoute.MOTION_LAB -> Unit
         }
     }
     val sheetBackdropState = rememberAuroBackdropState(
@@ -593,10 +595,13 @@ internal fun CatalogRoot(
                     backdropState = homeBackdropState,
                     showMiniPlayer = tabs[selectedTab] == CatalogTab.HOME &&
                         homeRoute != CatalogHomeRoute.EQUALIZER &&
-                        homeRoute != CatalogHomeRoute.SETTINGS,
+                        homeRoute != CatalogHomeRoute.SETTINGS &&
+                        homeRoute != CatalogHomeRoute.MOTION_LAB,
                     bottomBar = {
                         if (tabs[selectedTab] != CatalogTab.HOME ||
-                            (homeRoute != CatalogHomeRoute.EQUALIZER && homeRoute != CatalogHomeRoute.SETTINGS)
+                            (homeRoute != CatalogHomeRoute.EQUALIZER &&
+                                homeRoute != CatalogHomeRoute.SETTINGS &&
+                                homeRoute != CatalogHomeRoute.MOTION_LAB)
                         ) {
                             AuroDsBottomBar(
                                 destinations = destinations,
@@ -686,7 +691,8 @@ internal fun CatalogRoot(
                                     onOpenLibrary = { homeRoute = CatalogHomeRoute.LIBRARY },
                                     onOpenSearch = { homeRoute = CatalogHomeRoute.SEARCH },
                                     onOpenEqualizer = { homeRoute = CatalogHomeRoute.EQUALIZER },
-                                    onOpenSettings = { homeRoute = CatalogHomeRoute.SETTINGS }
+                                    onOpenSettings = { homeRoute = CatalogHomeRoute.SETTINGS },
+                                    onOpenMotionLab = { homeRoute = CatalogHomeRoute.MOTION_LAB }
                                 )
 
                                 CatalogHomeRoute.LIBRARY -> AuroDsLibraryScreen(
@@ -884,6 +890,13 @@ internal fun CatalogRoot(
                                     onBack = { homeRoute = CatalogHomeRoute.FEED },
                                     glassSpec = tunedButtonGlassSpec,
                                     reducedTransparency = reducedTransparency
+                                )
+
+                                CatalogHomeRoute.MOTION_LAB -> MotionAuditLabScreen(
+                                    albums = SAMPLE_ALBUMS,
+                                    glassSpec = tunedButtonGlassSpec,
+                                    reducedTransparency = reducedTransparency,
+                                    onBack = { homeRoute = CatalogHomeRoute.FEED }
                                 )
 
                                 CatalogHomeRoute.ALBUM -> AuroDsAlbumScreen(
@@ -1335,7 +1348,8 @@ private fun Etapa2HomeBalancedScreen(
     onOpenLibrary: () -> Unit,
     onOpenSearch: () -> Unit,
     onOpenEqualizer: () -> Unit,
-    onOpenSettings: () -> Unit
+    onOpenSettings: () -> Unit,
+    onOpenMotionLab: () -> Unit
 ) {
     val spacing = AuroDs.spacing
 
@@ -1386,6 +1400,27 @@ private fun Etapa2HomeBalancedScreen(
                     CompactChip(text = "Buscar", selected = false, onClick = onOpenSearch)
                     CompactChip(text = "Equalizador", selected = false, onClick = onOpenEqualizer)
                     CompactChip(text = "Ajustes", selected = false, onClick = onOpenSettings)
+                }
+
+                Spacer(Modifier.height(10.dp))
+
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.Center,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(AuroDs.shapes.pill)
+                        .background(Color.White)
+                        .clickable(onClick = onOpenMotionLab)
+                        .padding(horizontal = 16.dp, vertical = 10.dp)
+                ) {
+                    Text(
+                        text = "✦ Estúdio de Animações (A1–A8)",
+                        style = AuroDs.typography.label.copy(fontWeight = FontWeight.SemiBold),
+                        color = Color.Black,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
                 }
 
                 Spacer(Modifier.height(spacing.md))

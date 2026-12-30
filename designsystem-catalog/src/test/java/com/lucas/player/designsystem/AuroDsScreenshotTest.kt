@@ -474,4 +474,18 @@ class AuroDsScreenshotTest {
         composeRule.waitForIdle()
         composeRule.onRoot().captureRoboImage("build/outputs/roborazzi/ds_etapa5_library_custom6.png")
     }
+
+    @Test
+    fun ds_motion_audit_lab_top() {
+        composeRule.setContent {
+            CatalogRoot(
+                initialTab = 0,
+                initialAlbumIndex = 0,
+                animateBackdrop = false,
+                initialHomeRoute = CatalogHomeRoute.MOTION_LAB
+            )
+        }
+        composeRule.waitForIdle()
+        composeRule.onRoot().captureRoboImage("build/outputs/roborazzi/ds_motion_audit_lab_top.png")
+    }
 }

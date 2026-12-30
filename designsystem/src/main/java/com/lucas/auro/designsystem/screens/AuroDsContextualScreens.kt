@@ -970,10 +970,8 @@ private fun ProgressiveHeroHeader(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .auroBackdropSource(backdropState, deepBase)
+                .auroBackdropSource(backdropState, deepBase, preserveTransparencyOnScreen = true)
         ) {
-            DeepContextualCanvas(albumAccent = albumAccent)
-
             // Scroll-linked parallax inside artwork so the bottom alpha fade mask remains pinned to hero edge
             AuroDsArtistHeroMelt(
                 modifier = Modifier.fillMaxSize(),
