@@ -2,6 +2,7 @@ package com.lucas.auro.designsystem.screens
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -24,12 +25,13 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
-import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.rounded.Shuffle
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -40,6 +42,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.lucas.auro.designsystem.components.AuroDsAlbumGridTile
+import com.lucas.auro.designsystem.components.auroPressScale
 import com.lucas.auro.designsystem.theme.AuroDs
 import java.text.NumberFormat
 import java.util.Locale
@@ -141,13 +144,19 @@ fun AuroDsLibraryScreen(
                 Spacer(Modifier.width(8.dp))
 
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    val shuffleInteraction = remember { MutableInteractionSource() }
                     Box(
                         contentAlignment = Alignment.Center,
                         modifier = Modifier
+                            .auroPressScale(shuffleInteraction, pressedScale = 0.92f)
                             .size(44.dp)
                             .clip(CircleShape)
                             .background(Color.White.copy(alpha = 0.08f))
-                            .clickable(onClick = onShuffleAll)
+                            .clickable(
+                                interactionSource = shuffleInteraction,
+                                indication = null,
+                                onClick = onShuffleAll
+                            )
                     ) {
                         Icon(
                             imageVector = Icons.Rounded.Shuffle,
@@ -156,16 +165,22 @@ fun AuroDsLibraryScreen(
                             modifier = Modifier.size(20.dp)
                         )
                     }
+                    val settingsInteraction = remember { MutableInteractionSource() }
                     Box(
                         contentAlignment = Alignment.Center,
                         modifier = Modifier
+                            .auroPressScale(settingsInteraction, pressedScale = 0.92f)
                             .size(44.dp)
                             .clip(CircleShape)
                             .background(Color.White.copy(alpha = 0.08f))
-                            .clickable(onClick = onSettingsClick)
+                            .clickable(
+                                interactionSource = settingsInteraction,
+                                indication = null,
+                                onClick = onSettingsClick
+                            )
                     ) {
                         Icon(
-                            imageVector = Icons.Rounded.Settings,
+                            imageVector = Icons.Outlined.Settings,
                             contentDescription = "Configurações",
                             tint = Color.White,
                             modifier = Modifier.size(20.dp)

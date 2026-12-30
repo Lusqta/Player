@@ -42,11 +42,14 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawOutline
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.font.FontWeight
@@ -54,6 +57,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.lucas.auro.designsystem.components.auroPressScale
 import com.lucas.auro.designsystem.shape.ContinuousRoundedCornerShape
 import com.lucas.auro.designsystem.shape.concentricCornerRadius
 import com.lucas.auro.designsystem.shape.rememberAuroDeviceCornerRadius
@@ -65,9 +69,9 @@ import com.lucas.auro.designsystem.theme.AuroDsControlMaterial
  * Full-screen Now Playing layout shell matching the Aurō DS reference architecture:
  * - Full-bleed edge-to-edge backdrop with Progressive Blur artwork melt.
  * - Top-left collapse chevron over feathered artwork.
- * - 3-column metadata row (menu | centered title & artist | favorite).
+ * - 3-column metadata row (menu | centered title & artist | vibrant active favorite).
  * - Thin minimalist seekbar with tabular timestamps (`tnum`).
- * - Neutral translucent 3+2 control deck (final glass texture will be styled separately).
+ * - Liquid Glass 3+2 control deck with specular diagonal bevel rim and prominent Play/Pause.
  */
 @Composable
 fun AuroDsPlayerScreen(
@@ -81,6 +85,7 @@ fun AuroDsPlayerScreen(
     albumAccent: AuroDsAlbumAccent = AuroDs.albumAccent,
     animateBackdrop: Boolean = true,
     showBackdrop: Boolean = true,
+    reducedTransparency: Boolean = false,
     controlsProgress: () -> Float = { 1f },
     topInsetOffsetPx: () -> Float = { 0f },
     bottomInsetOffsetPx: () -> Float = { 0f },
@@ -109,11 +114,13 @@ fun AuroDsPlayerScreen(
             AuroDsPlayerBackdrop(
                 albumAccent = albumAccent,
                 animateBackdrop = animateBackdrop,
+                reducedTransparency = reducedTransparency,
                 artwork = artwork
             )
         }
 
         // 2. Minimal top-left collapse chevron respecting status bar inset
+        val collapseInteraction = remember { MutableInteractionSource() }
         Box(
             contentAlignment = Alignment.Center,
             modifier = Modifier
@@ -125,9 +132,14 @@ fun AuroDsPlayerScreen(
                     alpha = t
                     translationY = topInsetOffsetPx() + (1f - t) * 16.dp.toPx()
                 }
+                .auroPressScale(collapseInteraction, pressedScale = 0.88f)
                 .size(48.dp)
                 .clip(AuroDs.shapes.pill)
-                .clickable(onClick = onCollapse)
+                .clickable(
+                    interactionSource = collapseInteraction,
+                    indication = null,
+                    onClick = onCollapse
+                )
         ) {
             Icon(
                 imageVector = Icons.Rounded.KeyboardArrowDown,
@@ -157,12 +169,18 @@ fun AuroDsPlayerScreen(
                         translationY = bottomInsetOffsetPx() + (1f - t) * 22.dp.toPx()
                     }
             ) {
+                val menuInteraction = remember { MutableInteractionSource() }
                 Box(
                     contentAlignment = Alignment.Center,
                     modifier = Modifier
+                        .auroPressScale(menuInteraction, pressedScale = 0.88f)
                         .size(44.dp)
                         .clip(AuroDs.shapes.pill)
-                        .clickable(onClick = onMenuClick)
+                        .clickable(
+                            interactionSource = menuInteraction,
+                            indication = null,
+                            onClick = onMenuClick
+                        )
                 ) {
                     Icon(
                         imageVector = Icons.Rounded.MoreVert,
@@ -214,17 +232,28 @@ fun AuroDsPlayerScreen(
                     )
                 }
 
+                val favInteraction = remember { MutableInteractionSource() }
+                val favoriteTint by animateColorAsState(
+                    targetValue = if (isFavorite) albumAccent.vibrant else Color.White.copy(alpha = 0.92f),
+                    animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
+                    label = "playerFavoriteTint"
+                )
                 Box(
                     contentAlignment = Alignment.Center,
                     modifier = Modifier
+                        .auroPressScale(favInteraction, pressedScale = 0.88f)
                         .size(44.dp)
                         .clip(AuroDs.shapes.pill)
-                        .clickable(onClick = onFavoriteClick)
+                        .clickable(
+                            interactionSource = favInteraction,
+                            indication = null,
+                            onClick = onFavoriteClick
+                        )
                 ) {
                     Icon(
                         imageVector = if (isFavorite) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
-                        contentDescription = "Favoritar",
-                        tint = Color.White.copy(alpha = 0.92f),
+                        contentDescription = if (isFavorite) "Remover dos favoritos" else "Favoritar",
+                        tint = favoriteTint,
                         modifier = Modifier.size(22.dp)
                     )
                 }
@@ -277,7 +306,7 @@ fun AuroDsPlayerScreen(
                         translationY = bottomInsetOffsetPx() + (1f - t) * 28.dp.toPx()
                     }
             ) {
-                // Row 1: 3 large transport tiles (Flat Translucent — Opção 4)
+                // Row 1: 3 large transport tiles (Liquid Glass + prominent Play/Pause)
                 val transportShape = ContinuousRoundedCornerShape(size = 20.dp, cornerSmoothing = 0.6f)
                 Row(
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -286,6 +315,7 @@ fun AuroDsPlayerScreen(
                     DeckTile(
                         shape = transportShape,
                         material = material,
+                        reducedTransparency = reducedTransparency,
                         onClick = onPrevious,
                         modifier = Modifier
                             .weight(1f)
@@ -301,6 +331,8 @@ fun AuroDsPlayerScreen(
                     DeckTile(
                         shape = transportShape,
                         material = material,
+                        isPrimary = true,
+                        reducedTransparency = reducedTransparency,
                         onClick = onPlayPause,
                         modifier = Modifier
                             .weight(1f)
@@ -309,13 +341,14 @@ fun AuroDsPlayerScreen(
                         Icon(
                             imageVector = if (isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
                             contentDescription = if (isPlaying) "Pausar" else "Reproduzir",
-                            tint = material.iconTint,
-                            modifier = Modifier.size(28.dp)
+                            tint = material.primaryIconTint,
+                            modifier = Modifier.size(30.dp)
                         )
                     }
                     DeckTile(
                         shape = transportShape,
                         material = material,
+                        reducedTransparency = reducedTransparency,
                         onClick = onNext,
                         modifier = Modifier
                             .weight(1f)
@@ -354,6 +387,7 @@ fun AuroDsPlayerScreen(
                     DeckTile(
                         shape = lyricsShape,
                         material = material,
+                        reducedTransparency = reducedTransparency,
                         onClick = onLyricsClick,
                         modifier = Modifier
                             .weight(1f)
@@ -377,6 +411,7 @@ fun AuroDsPlayerScreen(
                     DeckTile(
                         shape = queueShape,
                         material = material,
+                        reducedTransparency = reducedTransparency,
                         onClick = onQueueClick,
                         modifier = Modifier
                             .weight(1f)
@@ -409,32 +444,94 @@ private fun DeckTile(
     material: AuroDsControlMaterial,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    isPrimary: Boolean = false,
+    reducedTransparency: Boolean = false,
     content: @Composable () -> Unit
 ) {
     val interactionSource = remember { MutableInteractionSource() }
     val isPressed by interactionSource.collectIsPressedAsState()
-    val scale by animateFloatAsState(
-        targetValue = if (isPressed) material.pressedScale else 1f,
-        animationSpec = spring(dampingRatio = 0.72f, stiffness = Spring.StiffnessMedium),
-        label = "deckTileScale"
-    )
-    val fillColor by animateColorAsState(
-        targetValue = if (isPressed) material.pressedFill else material.restingFill,
+    val pressBoost by animateFloatAsState(
+        targetValue = if (isPressed) 1f else 0f,
         animationSpec = spring(stiffness = Spring.StiffnessMedium),
-        label = "deckTileFill"
+        label = "deckTilePress"
     )
 
-    // Modifier order: graphicsLayer scale -> clip -> drawBehind fill -> clickable hit target
+    // Modifier order: auroPressScale -> clip -> drawWithCache Liquid Glass surface + diagonal rim -> clickable
     Box(
         contentAlignment = Alignment.Center,
         modifier = modifier
-            .graphicsLayer {
-                scaleX = scale
-                scaleY = scale
-            }
+            .auroPressScale(
+                interactionSource = interactionSource,
+                pressedScale = material.pressedScale,
+                pressedAlpha = 0.96f
+            )
             .clip(shape)
-            .drawBehind {
-                drawRect(fillColor)
+            .drawWithCache {
+                val outline = shape.createOutline(size, layoutDirection, this)
+                val rimStroke = Stroke(width = 1.dp.toPx())
+                val legacyStroke = Stroke(width = 0.75.dp.toPx())
+                val secondaryBody = Brush.linearGradient(
+                    0.00f to Color.White.copy(alpha = 0.17f),
+                    0.52f to Color.White.copy(alpha = 0.06f),
+                    1.00f to Color.White.copy(alpha = 0.10f),
+                    start = Offset.Zero,
+                    end = Offset(size.width, size.height)
+                )
+                val topSheen = Brush.verticalGradient(
+                    0.00f to Color.White.copy(alpha = 0.11f),
+                    0.38f to Color.Transparent,
+                    startY = 0f,
+                    endY = size.height
+                )
+                val secondaryRim = Brush.linearGradient(
+                    0.00f to material.rimHighlightTop,
+                    0.45f to Color.White.copy(alpha = 0.08f),
+                    1.00f to material.rimHighlightBottom,
+                    start = Offset.Zero,
+                    end = Offset(size.width, size.height)
+                )
+                val primaryBody = Brush.linearGradient(
+                    0.00f to Color(0xF8FFFFFF),
+                    1.00f to Color(0xE0E6EDF5),
+                    start = Offset.Zero,
+                    end = Offset(size.width, size.height)
+                )
+                val primaryRim = Brush.linearGradient(
+                    0.00f to Color.White,
+                    0.50f to Color.White.copy(alpha = 0.60f),
+                    1.00f to Color.White.copy(alpha = 0.85f),
+                    start = Offset.Zero,
+                    end = Offset(size.width, size.height)
+                )
+                val solidFallbackColor = Color(0xE81B1E26)
+                val solidFallbackRim = Color.White.copy(alpha = 0.16f)
+
+                onDrawBehind {
+                    if (isPrimary) {
+                        if (reducedTransparency) {
+                            drawOutline(outline = outline, color = Color.White)
+                        } else {
+                            drawOutline(outline = outline, brush = primaryBody)
+                            drawOutline(outline = outline, brush = primaryRim, style = rimStroke)
+                        }
+                        if (pressBoost > 0.001f) {
+                            drawOutline(outline = outline, color = Color.Black.copy(alpha = 0.10f * pressBoost))
+                        }
+                    } else if (reducedTransparency) {
+                        drawOutline(outline = outline, color = solidFallbackColor)
+                        drawOutline(outline = outline, color = solidFallbackRim, style = legacyStroke)
+                        if (pressBoost > 0.001f) {
+                            drawOutline(outline = outline, color = Color.White.copy(alpha = 0.10f * pressBoost))
+                        }
+                    } else {
+                        drawOutline(outline = outline, brush = secondaryBody)
+                        drawOutline(outline = outline, brush = topSheen)
+                        if (pressBoost > 0.001f) {
+                            drawOutline(outline = outline, color = Color.White.copy(alpha = 0.08f * pressBoost))
+                        }
+                        drawOutline(outline = outline, brush = secondaryRim, style = rimStroke)
+                    }
+                }
             }
             .clickable(
                 interactionSource = interactionSource,

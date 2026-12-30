@@ -37,13 +37,16 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.QueueMusic
 import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.DragHandle
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
+import androidx.compose.material.icons.rounded.Repeat
+import androidx.compose.material.icons.rounded.RepeatOne
+import androidx.compose.material.icons.rounded.Shuffle
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
+import com.lucas.auro.designsystem.components.auroPressScale
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
@@ -373,12 +376,18 @@ fun AuroDsTrackMenuSheet(
                     overflow = TextOverflow.Ellipsis
                 )
             }
+            val menuFavInteraction = remember { MutableInteractionSource() }
             Box(
                 contentAlignment = Alignment.Center,
                 modifier = Modifier
+                    .auroPressScale(menuFavInteraction, pressedScale = 0.90f)
                     .size(48.dp)
                     .clip(AuroDs.shapes.pill)
-                    .clickable(onClick = onToggleFavorite)
+                    .clickable(
+                        interactionSource = menuFavInteraction,
+                        indication = null,
+                        onClick = onToggleFavorite
+                    )
             ) {
                 Icon(
                     imageVector = if (isFavorite) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
@@ -393,7 +402,7 @@ fun AuroDsTrackMenuSheet(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(0.5.dp)
-                .background(Color.White.copy(alpha = 0.10f))
+                .background(Color.White.copy(alpha = 0.14f))
         )
 
         Column(
@@ -408,10 +417,10 @@ fun AuroDsTrackMenuSheet(
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(vertical = 6.dp)
+                            .padding(vertical = 7.dp)
                             .padding(start = 56.dp, end = 20.dp)
                             .height(0.5.dp)
-                            .background(Color.White.copy(alpha = 0.10f))
+                            .background(Color.White.copy(alpha = 0.14f))
                     )
                 }
                 previousGroup = action.group
@@ -446,6 +455,12 @@ fun AuroDsTrackMenuSheet(
     }
 }
 
+enum class AuroDsRepeatMode {
+    OFF,
+    ALL,
+    ONE
+}
+
 @Immutable
 data class AuroDsQueueItem(
     val id: String,
@@ -456,11 +471,11 @@ data class AuroDsQueueItem(
 )
 
 /**
- * Full-screen frosted glass playback queue page (Etapa 4 — refined):
+ * Full-screen frosted glass playback queue page:
  * - Samples [backdropState] live with a deep 26.dp blur across 100% of the screen.
- * - Top bar inside `statusBarsPadding()` with collapse chevron, tabular track count, and clear action.
- * - Vertical drag-to-dismiss gesture on header, highlighted current track card, animated `LazyColumn`,
- *   and helpful empty state.
+ * - Top bar inside `statusBarsPadding()` with collapse chevron, tabular track count, and red destructive clear action.
+ * - Quick Shuffle and Repeat toggles on the "A seguir" header row (#10).
+ * - Clean item rows (no non-functional drag handle #5) plus optional undo banner after clearing.
  */
 @Composable
 fun AuroDsQueueSheet(
@@ -475,6 +490,12 @@ fun AuroDsQueueSheet(
     onDismiss: () -> Unit,
     backdropState: AuroDsBackdropState? = null,
     reducedTransparency: Boolean = false,
+    isShuffleEnabled: Boolean = false,
+    repeatMode: AuroDsRepeatMode = AuroDsRepeatMode.OFF,
+    onToggleShuffle: (() -> Unit)? = null,
+    onCycleRepeat: (() -> Unit)? = null,
+    canUndoClear: Boolean = false,
+    onUndoClear: (() -> Unit)? = null,
     nowPlayingArtwork: @Composable () -> Unit,
     itemArtwork: @Composable (AuroDsQueueItem) -> Unit
 ) {
@@ -566,12 +587,18 @@ fun AuroDsQueueSheet(
                         }
                         .padding(start = 10.dp, end = 12.dp, top = 8.dp, bottom = 12.dp)
                 ) {
+                    val closeInteraction = remember { MutableInteractionSource() }
                     Box(
                         contentAlignment = Alignment.Center,
                         modifier = Modifier
+                            .auroPressScale(closeInteraction, pressedScale = 0.90f)
                             .size(44.dp)
                             .clip(AuroDs.shapes.pill)
-                            .clickable(onClick = onDismiss)
+                            .clickable(
+                                interactionSource = closeInteraction,
+                                indication = null,
+                                onClick = onDismiss
+                            )
                     ) {
                         Icon(
                             imageVector = Icons.Rounded.KeyboardArrowDown,
@@ -592,23 +619,30 @@ fun AuroDsQueueSheet(
                         Text(
                             text = "${queue.size} ${if (queue.size == 1) "faixa a seguir" else "faixas a seguir"}",
                             style = AuroDs.typography.numeric,
-                            color = Color.White.copy(alpha = 0.62f)
+                            color = Color.White.copy(alpha = 0.68f)
                         )
                     }
 
                     if (queue.isNotEmpty()) {
+                        val clearInteraction = remember { MutableInteractionSource() }
                         Box(
                             contentAlignment = Alignment.Center,
                             modifier = Modifier
-                                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                .auroPressScale(clearInteraction, pressedScale = 0.95f)
+                                .defaultMinSize(minWidth = 48.dp, minHeight = 36.dp)
                                 .clip(AuroDs.shapes.pill)
-                                .clickable(onClick = onClearQueue)
-                                .padding(horizontal = 14.dp)
+                                .background(AuroDs.colors.danger.copy(alpha = 0.14f))
+                                .clickable(
+                                    interactionSource = clearInteraction,
+                                    indication = null,
+                                    onClick = onClearQueue
+                                )
+                                .padding(horizontal = 14.dp, vertical = 7.dp)
                         ) {
                             Text(
                                 text = "Limpar",
                                 style = AuroDs.typography.label.copy(fontWeight = FontWeight.SemiBold),
-                                color = Color.White.copy(alpha = 0.84f)
+                                color = AuroDs.colors.danger
                             )
                         }
                     }
@@ -619,7 +653,7 @@ fun AuroDsQueueSheet(
                     Text(
                         text = "Tocando agora",
                         style = AuroDs.typography.caption.copy(fontWeight = FontWeight.Medium),
-                        color = Color.White.copy(alpha = 0.58f),
+                        color = Color.White.copy(alpha = 0.62f),
                         modifier = Modifier.padding(start = 4.dp, bottom = 6.dp)
                     )
                     Row(
@@ -650,7 +684,7 @@ fun AuroDsQueueSheet(
                             Text(
                                 text = nowPlayingArtist,
                                 style = AuroDs.typography.caption,
-                                color = Color.White.copy(alpha = 0.70f),
+                                color = Color.White.copy(alpha = 0.72f),
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
@@ -671,14 +705,122 @@ fun AuroDsQueueSheet(
                     }
                 }
 
-                Spacer(Modifier.height(20.dp))
+                Spacer(Modifier.height(18.dp))
 
-                Text(
-                    text = "A seguir",
-                    style = AuroDs.typography.caption.copy(fontWeight = FontWeight.Medium),
-                    color = Color.White.copy(alpha = 0.58f),
-                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp)
-                )
+                // "A seguir" header + quick Shuffle & Repeat capsule toggles (#10)
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(start = 20.dp, end = 16.dp, top = 2.dp, bottom = 6.dp)
+                ) {
+                    Text(
+                        text = "A seguir",
+                        style = AuroDs.typography.caption.copy(fontWeight = FontWeight.Medium),
+                        color = Color.White.copy(alpha = 0.62f),
+                        modifier = Modifier.weight(1f)
+                    )
+
+                    if (onToggleShuffle != null || onCycleRepeat != null) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            if (onToggleShuffle != null) {
+                                val shuffleInteraction = remember { MutableInteractionSource() }
+                                val activeFill = if (isShuffleEnabled) {
+                                    AuroDs.albumAccent.vibrant.copy(alpha = 0.22f)
+                                } else {
+                                    Color.White.copy(alpha = 0.09f)
+                                }
+                                val tint = if (isShuffleEnabled) {
+                                    AuroDs.albumAccent.vibrant
+                                } else {
+                                    Color.White.copy(alpha = 0.84f)
+                                }
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    modifier = Modifier
+                                        .auroPressScale(shuffleInteraction, pressedScale = 0.94f)
+                                        .defaultMinSize(minHeight = 34.dp)
+                                        .clip(AuroDs.shapes.pill)
+                                        .background(activeFill)
+                                        .clickable(
+                                            interactionSource = shuffleInteraction,
+                                            indication = null,
+                                            onClick = onToggleShuffle
+                                        )
+                                        .padding(horizontal = 11.dp, vertical = 6.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Shuffle,
+                                        contentDescription = null,
+                                        tint = tint,
+                                        modifier = Modifier.size(15.dp)
+                                    )
+                                    Spacer(Modifier.width(5.dp))
+                                    Text(
+                                        text = "Aleatório",
+                                        style = AuroDs.typography.caption.copy(
+                                            fontSize = 12.sp,
+                                            fontWeight = if (isShuffleEnabled) FontWeight.SemiBold else FontWeight.Medium
+                                        ),
+                                        color = tint,
+                                        maxLines = 1
+                                    )
+                                }
+                            }
+                            if (onCycleRepeat != null) {
+                                val repeatInteraction = remember { MutableInteractionSource() }
+                                val isActive = repeatMode != AuroDsRepeatMode.OFF
+                                val activeFill = if (isActive) {
+                                    AuroDs.albumAccent.vibrant.copy(alpha = 0.22f)
+                                } else {
+                                    Color.White.copy(alpha = 0.09f)
+                                }
+                                val tint = if (isActive) {
+                                    AuroDs.albumAccent.vibrant
+                                } else {
+                                    Color.White.copy(alpha = 0.84f)
+                                }
+                                val repeatIcon = if (repeatMode == AuroDsRepeatMode.ONE) {
+                                    Icons.Rounded.RepeatOne
+                                } else {
+                                    Icons.Rounded.Repeat
+                                }
+                                val repeatLabel = if (repeatMode == AuroDsRepeatMode.ONE) "Repetir 1" else "Repetir"
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    modifier = Modifier
+                                        .auroPressScale(repeatInteraction, pressedScale = 0.94f)
+                                        .defaultMinSize(minHeight = 34.dp)
+                                        .clip(AuroDs.shapes.pill)
+                                        .background(activeFill)
+                                        .clickable(
+                                            interactionSource = repeatInteraction,
+                                            indication = null,
+                                            onClick = onCycleRepeat
+                                        )
+                                        .padding(horizontal = 11.dp, vertical = 6.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = repeatIcon,
+                                        contentDescription = null,
+                                        tint = tint,
+                                        modifier = Modifier.size(15.dp)
+                                    )
+                                    Spacer(Modifier.width(5.dp))
+                                    Text(
+                                        text = repeatLabel,
+                                        style = AuroDs.typography.caption.copy(
+                                            fontSize = 12.sp,
+                                            fontWeight = if (isActive) FontWeight.SemiBold else FontWeight.Medium
+                                        ),
+                                        color = tint,
+                                        maxLines = 1
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
 
                 if (queue.isEmpty()) {
                     Column(
@@ -705,13 +847,13 @@ fun AuroDsQueueSheet(
                         Text(
                             text = "Adicione faixas pelo menu de opções para continuar ouvindo sem interrupções.",
                             style = AuroDs.typography.caption.copy(fontSize = 13.sp),
-                            color = Color.White.copy(alpha = 0.62f),
+                            color = Color.White.copy(alpha = 0.66f),
                             textAlign = TextAlign.Center
                         )
                     }
                 } else {
                     LazyColumn(
-                        contentPadding = PaddingValues(top = 4.dp, bottom = 28.dp),
+                        contentPadding = PaddingValues(top = 4.dp, bottom = if (canUndoClear) 84.dp else 28.dp),
                         modifier = Modifier
                             .fillMaxWidth()
                             .weight(1f)
@@ -728,7 +870,7 @@ fun AuroDsQueueSheet(
                                     .fillMaxWidth()
                                     .defaultMinSize(minHeight = 62.dp)
                                     .clickable { onSelectItem(item) }
-                                    .padding(start = 20.dp, end = 8.dp, top = 7.dp, bottom = 7.dp)
+                                    .padding(start = 20.dp, end = 10.dp, top = 7.dp, bottom = 7.dp)
                             ) {
                                 Box(
                                     modifier = Modifier
@@ -750,7 +892,7 @@ fun AuroDsQueueSheet(
                                     Text(
                                         text = item.artist,
                                         style = AuroDs.typography.caption,
-                                        color = Color.White.copy(alpha = 0.62f),
+                                        color = Color.White.copy(alpha = 0.66f),
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis
                                     )
@@ -759,7 +901,7 @@ fun AuroDsQueueSheet(
                                 Text(
                                     text = item.durationLabel,
                                     style = AuroDs.typography.numeric,
-                                    color = Color.White.copy(alpha = 0.56f)
+                                    color = Color.White.copy(alpha = 0.62f)
                                 )
                                 Box(
                                     contentAlignment = Alignment.Center,
@@ -771,20 +913,57 @@ fun AuroDsQueueSheet(
                                     Icon(
                                         imageVector = Icons.Rounded.Close,
                                         contentDescription = "Remover ${item.title}",
-                                        tint = Color.White.copy(alpha = 0.56f),
+                                        tint = Color.White.copy(alpha = 0.64f),
                                         modifier = Modifier.size(18.dp)
                                     )
                                 }
-                                Icon(
-                                    imageVector = Icons.Rounded.DragHandle,
-                                    contentDescription = null,
-                                    tint = Color.White.copy(alpha = 0.34f),
-                                    modifier = Modifier
-                                        .padding(end = 6.dp)
-                                        .size(20.dp)
-                                )
                             }
                         }
+                    }
+                }
+            }
+
+            // 3. Elevated Undo bar after clearing the queue (#5)
+            if (canUndoClear && onUndoClear != null) {
+                val undoInteraction = remember { MutableInteractionSource() }
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .navigationBarsPadding()
+                        .padding(horizontal = 16.dp, vertical = 14.dp)
+                        .fillMaxWidth()
+                        .clip(cardShape)
+                        .background(Color(0xF01C1C22))
+                        .padding(start = 16.dp, end = 8.dp, top = 8.dp, bottom = 8.dp)
+                ) {
+                    Text(
+                        text = "Fila limpa",
+                        style = AuroDs.typography.label.copy(fontSize = 14.sp),
+                        color = Color.White,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier
+                            .auroPressScale(undoInteraction, pressedScale = 0.94f)
+                            .defaultMinSize(minHeight = 36.dp)
+                            .clip(AuroDs.shapes.pill)
+                            .clickable(
+                                interactionSource = undoInteraction,
+                                indication = null,
+                                onClick = onUndoClear
+                            )
+                            .padding(horizontal = 14.dp, vertical = 6.dp)
+                    ) {
+                        Text(
+                            text = "Desfazer",
+                            style = AuroDs.typography.label.copy(
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.SemiBold
+                            ),
+                            color = AuroDs.albumAccent.vibrant
+                        )
                     }
                 }
             }

@@ -1,8 +1,8 @@
 package com.lucas.auro.designsystem.screens
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -24,23 +24,35 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.Upload
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.lucas.auro.designsystem.components.AuroDsSwitch
+import com.lucas.auro.designsystem.components.auroPressScale
 import com.lucas.auro.designsystem.shape.ContinuousRoundedCornerShape
 import com.lucas.auro.designsystem.theme.AuroDs
 
@@ -59,7 +71,7 @@ enum class AuroDsBackupState {
 }
 
 /**
- * Etapa 5 — Configurações agrupadas em painéis OLED `#0A0A0C` sobre `#000000`.
+ * Etapa 5 — Configurações agrupadas em painéis elevados sem bordas externas sobre OLED `#000000`.
  * Mantém todos os controles reais do app: Pastas SAF, Reprodução/Exibição e Backup `.zip`.
  */
 @Composable
@@ -87,7 +99,7 @@ fun AuroDsSettingsScreen(
 ) {
     val cardShape = ContinuousRoundedCornerShape(18.dp, 0.6f)
     val buttonShape = ContinuousRoundedCornerShape(14.dp, 0.6f)
-    val cardBorder = Color.White.copy(alpha = 0.06f)
+    var pendingDeleteFolder by remember { mutableStateOf<AuroDsSettingsFolder?>(null) }
 
     Column(
         modifier = modifier
@@ -103,13 +115,19 @@ fun AuroDsSettingsScreen(
                 .height(56.dp)
                 .padding(horizontal = 12.dp)
         ) {
+            val backInteraction = remember { MutableInteractionSource() }
             Box(
                 contentAlignment = Alignment.Center,
                 modifier = Modifier
                     .size(44.dp)
+                    .auroPressScale(backInteraction, pressedScale = 0.92f)
                     .clip(CircleShape)
                     .background(Color.White.copy(alpha = 0.08f))
-                    .clickable(onClick = onBack)
+                    .clickable(
+                        interactionSource = backInteraction,
+                        indication = null,
+                        onClick = onBack
+                    )
             ) {
                 Icon(
                     imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
@@ -139,13 +157,12 @@ fun AuroDsSettingsScreen(
             // 1. Library & Folders
             item(key = "settings_library", contentType = "settings_group") {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    SettingsSectionHeader("BIBLIOTECA E PASTAS")
+                    SettingsSectionHeader("Biblioteca e pastas")
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
                             .clip(cardShape)
                             .background(AuroDs.colors.canvasElevated)
-                            .border(1.dp, cardBorder, cardShape)
                     ) {
                         folders.forEachIndexed { idx, folder ->
                             Row(
@@ -181,17 +198,23 @@ fun AuroDsSettingsScreen(
                                         overflow = TextOverflow.Ellipsis
                                     )
                                 }
+                                val deleteInteraction = remember(folder.id) { MutableInteractionSource() }
                                 Box(
                                     contentAlignment = Alignment.Center,
                                     modifier = Modifier
                                         .size(44.dp)
+                                        .auroPressScale(deleteInteraction, pressedScale = 0.90f)
                                         .clip(CircleShape)
-                                        .clickable { onRemoveFolder(folder) }
+                                        .clickable(
+                                            interactionSource = deleteInteraction,
+                                            indication = null,
+                                            onClick = { pendingDeleteFolder = folder }
+                                        )
                                 ) {
                                     Icon(
                                         imageVector = Icons.Rounded.DeleteOutline,
                                         contentDescription = "Remover ${folder.name}",
-                                        tint = AuroDs.colors.textTertiary,
+                                        tint = AuroDs.colors.danger,
                                         modifier = Modifier.size(20.dp)
                                     )
                                 }
@@ -235,13 +258,12 @@ fun AuroDsSettingsScreen(
             // 2. Playback & Display
             item(key = "settings_playback", contentType = "settings_group") {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    SettingsSectionHeader("REPRODUÇÃO E EXIBIÇÃO")
+                    SettingsSectionHeader("Reprodução e exibição")
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
                             .clip(cardShape)
                             .background(AuroDs.colors.canvasElevated)
-                            .border(1.dp, cardBorder, cardShape)
                     ) {
                         SettingsSwitchRow(
                             title = "Reprodução sem pausas (Gapless)",
@@ -281,51 +303,48 @@ fun AuroDsSettingsScreen(
                 }
             }
 
-            // 3. Backup & Restore
+            // 3. Backup & Restore (grouped rows instead of competing primary button)
             item(key = "settings_backup", contentType = "settings_group") {
                 val isIdle = backupState == AuroDsBackupState.IDLE
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    SettingsSectionHeader("BACKUP E RESTAURAÇÃO")
+                    SettingsSectionHeader("Backup e restauração")
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
                             .clip(cardShape)
                             .background(AuroDs.colors.canvasElevated)
-                            .border(1.dp, cardBorder, cardShape)
-                            .padding(14.dp)
                     ) {
-                        Text(
-                            text = "Inclui playlists, favoritos, capas personalizadas e equalizador.",
-                            style = AuroDs.typography.caption.copy(
-                                fontSize = 13.sp,
-                                lineHeight = 18.sp
-                            ),
-                            color = AuroDs.colors.textSecondary,
-                            modifier = Modifier.padding(horizontal = 2.dp)
+                        SettingsListActionRow(
+                            icon = Icons.Rounded.Upload,
+                            title = if (backupState == AuroDsBackupState.EXPORTING) {
+                                "Exportando backup..."
+                            } else {
+                                "Exportar backup (.zip)"
+                            },
+                            enabled = isIdle,
+                            onClick = onExportBackup
                         )
-                        Spacer(Modifier.height(14.dp))
-                        Row(
-                            horizontalArrangement = Arrangement.spacedBy(10.dp),
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            SettingsActionButton(
-                                text = if (backupState == AuroDsBackupState.EXPORTING) "Exportando..." else "Exportar .zip",
-                                primary = true,
-                                enabled = isIdle,
-                                shape = buttonShape,
-                                onClick = onExportBackup,
-                                modifier = Modifier.weight(1f)
-                            )
-                            SettingsActionButton(
-                                text = if (backupState == AuroDsBackupState.RESTORING) "Restaurando..." else "Restaurar .zip",
-                                primary = false,
-                                enabled = isIdle,
-                                shape = buttonShape,
-                                onClick = onRestoreBackup,
-                                modifier = Modifier.weight(1f)
-                            )
-                        }
+                        SettingsInnerDivider(startInset = 48.dp)
+                        SettingsListActionRow(
+                            icon = Icons.Rounded.Download,
+                            title = if (backupState == AuroDsBackupState.RESTORING) {
+                                "Restaurando backup..."
+                            } else {
+                                "Restaurar backup"
+                            },
+                            enabled = isIdle,
+                            onClick = onRestoreBackup
+                        )
                     }
+                    Text(
+                        text = "Inclui playlists, favoritos, capas personalizadas e equalizador.",
+                        style = AuroDs.typography.caption.copy(
+                            fontSize = 12.5.sp,
+                            lineHeight = 17.sp
+                        ),
+                        color = AuroDs.colors.textTertiary,
+                        modifier = Modifier.padding(horizontal = 6.dp)
+                    )
                 }
             }
 
@@ -334,7 +353,7 @@ fun AuroDsSettingsScreen(
                 Text(
                     text = "Aurō Player · Motor C++ Oboe/FFmpeg · 32-bit float",
                     style = AuroDs.typography.numeric.copy(
-                        fontSize = 11.5.sp,
+                        fontSize = 12.sp,
                         color = AuroDs.colors.textTertiary
                     ),
                     textAlign = TextAlign.Center,
@@ -345,6 +364,50 @@ fun AuroDsSettingsScreen(
             }
         }
     }
+
+    pendingDeleteFolder?.let { folder ->
+        AlertDialog(
+            onDismissRequest = { pendingDeleteFolder = null },
+            containerColor = AuroDs.colors.surface,
+            titleContentColor = AuroDs.colors.textPrimary,
+            textContentColor = AuroDs.colors.textSecondary,
+            title = {
+                Text(
+                    text = "Remover pasta?",
+                    style = AuroDs.typography.title
+                )
+            },
+            text = {
+                Text(
+                    text = "As músicas de \"${folder.name}\" deixarão de aparecer na biblioteca. Os arquivos no aparelho não serão apagados.",
+                    style = AuroDs.typography.body.copy(fontSize = 14.sp, lineHeight = 20.sp)
+                )
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingDeleteFolder = null }) {
+                    Text(
+                        text = "Cancelar",
+                        style = AuroDs.typography.label,
+                        color = AuroDs.colors.textPrimary
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        onRemoveFolder(folder)
+                        pendingDeleteFolder = null
+                    }
+                ) {
+                    Text(
+                        text = "Remover",
+                        style = AuroDs.typography.label.copy(fontWeight = FontWeight.SemiBold),
+                        color = AuroDs.colors.danger
+                    )
+                }
+            }
+        )
+    }
 }
 
 @Composable
@@ -352,11 +415,11 @@ private fun SettingsSectionHeader(title: String) {
     Text(
         text = title,
         style = AuroDs.typography.caption.copy(
-            fontSize = 11.sp,
+            fontSize = 13.sp,
             fontWeight = FontWeight.SemiBold,
-            letterSpacing = 0.9.sp
+            letterSpacing = 0.sp
         ),
-        color = AuroDs.colors.textTertiary,
+        color = AuroDs.colors.textSecondary,
         modifier = Modifier.padding(start = 6.dp)
     )
 }
@@ -405,6 +468,50 @@ private fun SettingsSwitchRow(
 }
 
 @Composable
+private fun SettingsListActionRow(
+    icon: ImageVector,
+    title: String,
+    enabled: Boolean,
+    onClick: () -> Unit
+) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier
+            .fillMaxWidth()
+            .defaultMinSize(minHeight = 52.dp)
+            .alpha(if (enabled) 1f else 0.45f)
+            .clickable(enabled = enabled, onClick = onClick)
+            .padding(start = 16.dp, end = 12.dp, top = 12.dp, bottom = 12.dp)
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = Color.White.copy(alpha = 0.86f),
+            modifier = Modifier.size(20.dp)
+        )
+        Spacer(Modifier.width(12.dp))
+        Text(
+            text = title,
+            style = AuroDs.typography.body.copy(
+                fontSize = 14.5.sp,
+                fontWeight = FontWeight.Medium
+            ),
+            color = AuroDs.colors.textPrimary,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f)
+        )
+        Spacer(Modifier.width(8.dp))
+        Icon(
+            imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+            contentDescription = null,
+            tint = AuroDs.colors.textTertiary,
+            modifier = Modifier.size(20.dp)
+        )
+    }
+}
+
+@Composable
 private fun SettingsActionButton(
     text: String,
     primary: Boolean,
@@ -413,14 +520,21 @@ private fun SettingsActionButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val interactionSource = remember { MutableInteractionSource() }
     Box(
         contentAlignment = Alignment.Center,
         modifier = modifier
             .height(44.dp)
             .alpha(if (enabled) 1f else 0.45f)
+            .auroPressScale(interactionSource, enabled = enabled, pressedScale = 0.95f)
             .clip(shape)
             .background(if (primary) Color.White else Color.White.copy(alpha = 0.09f))
-            .clickable(enabled = enabled, onClick = onClick)
+            .clickable(
+                interactionSource = interactionSource,
+                indication = null,
+                enabled = enabled,
+                onClick = onClick
+            )
             .padding(horizontal = 12.dp)
     ) {
         Text(
@@ -437,7 +551,7 @@ private fun SettingsActionButton(
 }
 
 @Composable
-private fun SettingsInnerDivider(startInset: androidx.compose.ui.unit.Dp) {
+private fun SettingsInnerDivider(startInset: Dp) {
     Box(
         modifier = Modifier
             .fillMaxWidth()

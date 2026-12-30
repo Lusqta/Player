@@ -38,16 +38,16 @@ val AuroDsFontFamily: FontFamily = FontFamily(
  */
 @Immutable
 data class AuroDsColors(
-    val background: Color = Color(0xFF000000),      // Pure OLED black
-    val canvasElevated: Color = Color(0xFF0A0A0C),  // Subtle OLED floor for grouped panels
-    val surface: Color = Color(0xFF111114),         // Base cards / resting rows
-    val surfaceVariant: Color = Color(0xFF1A1A20),  // Elevated controls / sheets
-    val border: Color = Color(0xFF23232A),          // Hairline dividers
+    val background: Color = Color(0xFF000000),      // Pure OLED black base
+    val canvasElevated: Color = Color(0xFF161619),  // Apple Dark Mode elevated panel (no outer border needed)
+    val surface: Color = Color(0xFF1C1C20),         // Search field / unselected chips / nested cards
+    val surfaceVariant: Color = Color(0xFF26262C),  // Secondary tonal buttons / controls
+    val border: Color = Color(0xFF2C2C34),          // Subtle internal inset hairlines
     val primary: Color = Color(0xFFFFFFFF),         // Neutral foreground action
     val onPrimary: Color = Color(0xFF000000),
     val textPrimary: Color = Color(0xFFFFFFFF),
     val textSecondary: Color = Color(0xFFA8A8B3),
-    val textTertiary: Color = Color(0xFF70707A),
+    val textTertiary: Color = Color(0xFF90909C),    // >= 5.3:1 contrast across OLED & elevated dark surfaces
     val danger: Color = Color(0xFFFF453A),
     val success: Color = Color(0xFF34C759)
 )
@@ -68,13 +68,18 @@ data class AuroDsAlbumAccent(
 }
 
 /**
- * Flat translucent surface tokens for interactive Player / chrome controls (zero blur cost).
+ * Liquid Glass control tokens for interactive Player / chrome surfaces.
  */
 @Immutable
 data class AuroDsControlMaterial(
-    val restingFill: Color = Color.White.copy(alpha = 0.14f),
-    val pressedFill: Color = Color.White.copy(alpha = 0.22f),
+    val restingFill: Color = Color.White.copy(alpha = 0.11f),
+    val pressedFill: Color = Color.White.copy(alpha = 0.20f),
     val subtleFill: Color = Color.White.copy(alpha = 0.08f),
+    val primaryFill: Color = Color.White.copy(alpha = 0.94f),
+    val primaryPressedFill: Color = Color.White.copy(alpha = 0.80f),
+    val primaryIconTint: Color = Color(0xFF0A0C10),
+    val rimHighlightTop: Color = Color.White.copy(alpha = 0.46f),
+    val rimHighlightBottom: Color = Color.White.copy(alpha = 0.22f),
     val iconTint: Color = Color.White,
     val labelTint: Color = Color.White.copy(alpha = 0.94f),
     val pressedScale: Float = 0.97f

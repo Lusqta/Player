@@ -20,7 +20,7 @@ fun AuroDsSurface(
     modifier: Modifier = Modifier,
     shape: Shape = AuroDs.shapes.medium,
     color: Color = AuroDs.colors.surface,
-    border: BorderStroke? = BorderStroke(1.dp, AuroDs.colors.border),
+    border: BorderStroke? = null,
     content: @Composable BoxScope.() -> Unit
 ) {
     Surface(

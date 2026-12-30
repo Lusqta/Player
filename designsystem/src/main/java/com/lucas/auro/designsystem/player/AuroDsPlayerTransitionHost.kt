@@ -335,6 +335,7 @@ fun AuroDsPlayerTransitionHost(
                         albumAccent = albumAccent,
                         animateBackdrop = animateBackdrop && !reduceMotion && p > 0.95f,
                         showHeroArtwork = false,
+                        reducedTransparency = reducedTransparency,
                         artwork = artwork
                     )
 
@@ -376,6 +377,7 @@ fun AuroDsPlayerTransitionHost(
                         }
                         if (reduceMotion || p > 0.34f) {
                             AuroDsPlayerHeroMelt(
+                                reducedTransparency = reducedTransparency,
                                 modifier = Modifier
                                     .fillMaxSize()
                                     .graphicsLayer {
@@ -410,6 +412,7 @@ fun AuroDsPlayerTransitionHost(
                     albumAccent = albumAccent,
                     animateBackdrop = animateBackdrop,
                     showBackdrop = false,
+                    reducedTransparency = reducedTransparency,
                     controlsProgress = { sheetState.progress },
                     topInsetOffsetPx = { if (reduceMotion) 0f else lerpFloat(miniTopPx, 0f, sheetState.progress) },
                     bottomInsetOffsetPx = { if (reduceMotion) 0f else (miniTopPx + miniHeightPx - fullHeightPx) * (1f - sheetState.progress) },

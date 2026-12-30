@@ -3,8 +3,10 @@ package com.lucas.auro.designsystem.player
 import android.os.Build
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -34,6 +36,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.BlurredEdgeTreatment
@@ -51,6 +54,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.lucas.auro.designsystem.components.auroPressScale
 import com.lucas.auro.designsystem.theme.AuroDs
 import com.lucas.auro.designsystem.theme.AuroDsAlbumAccent
 
@@ -65,7 +69,8 @@ data class AuroDsLyricLine(
  * Minimal editorial full-screen synchronized `.lrc` lyrics view (Etapa 4 — refined):
  * - Top bar only: artwork + title/artist, circular Play/Pause button, and collapse chevron.
  * - Uninterrupted lyrics all the way to the bottom edge (zero bottom buttons/bars).
- * - Apple Music depth-of-field: active line crisp white; inactive lines softly faded & blurred (API 31+).
+ * - Apple Music depth-of-field: active line crisp white; inactive lines softly faded & blurred (API 31+),
+ *   switching to crisp unblurred opacity hierarchy when Reduce Motion or [reducedTransparency] is enabled.
  * - Smooth `LaunchedEffect` auto-scroll on line change + tap-to-seek on any line.
  */
 @Suppress("UNUSED_PARAMETER")
@@ -81,6 +86,7 @@ fun AuroDsLyricsScreen(
     isPlaying: Boolean,
     albumAccent: AuroDsAlbumAccent = AuroDs.albumAccent,
     animateBackdrop: Boolean = true,
+    reducedTransparency: Boolean = false,
     onLineClick: (AuroDsLyricLine) -> Unit = {},
     onSeek: (Float) -> Unit = {},
     onPrevious: () -> Unit = {},
@@ -91,13 +97,22 @@ fun AuroDsLyricsScreen(
     artwork: @Composable () -> Unit
 ) {
     val listState = rememberLazyListState()
+    val reduceMotion = rememberSystemReduceMotion()
+    val disableBlur = reduceMotion || reducedTransparency
 
-    LaunchedEffect(activeLineIndex, lines.size) {
+    LaunchedEffect(activeLineIndex, lines.size, reduceMotion) {
         if (lines.isNotEmpty() && activeLineIndex in lines.indices) {
-            listState.animateScrollToItem(
-                index = activeLineIndex.coerceAtLeast(0),
-                scrollOffset = -120
-            )
+            if (reduceMotion) {
+                listState.scrollToItem(
+                    index = activeLineIndex.coerceAtLeast(0),
+                    scrollOffset = -120
+                )
+            } else {
+                listState.animateScrollToItem(
+                    index = activeLineIndex.coerceAtLeast(0),
+                    scrollOffset = -120
+                )
+            }
         }
     }
 
@@ -105,8 +120,9 @@ fun AuroDsLyricsScreen(
         // 1. Live atmospheric Player backdrop (reused with showHeroArtwork = false)
         AuroDsPlayerBackdrop(
             albumAccent = albumAccent,
-            animateBackdrop = animateBackdrop,
+            animateBackdrop = animateBackdrop && !reduceMotion,
             showHeroArtwork = false,
+            reducedTransparency = reducedTransparency,
             artwork = artwork
         )
 
@@ -168,13 +184,19 @@ fun AuroDsLyricsScreen(
                     }
                 }
 
+                val playInteraction = remember { MutableInteractionSource() }
                 Box(
                     contentAlignment = Alignment.Center,
                     modifier = Modifier
+                        .auroPressScale(playInteraction, pressedScale = 0.92f)
                         .size(42.dp)
                         .clip(CircleShape)
                         .background(Color.White.copy(alpha = 0.16f))
-                        .clickable(onClick = onPlayPause)
+                        .clickable(
+                            interactionSource = playInteraction,
+                            indication = null,
+                            onClick = onPlayPause
+                        )
                 ) {
                     Icon(
                         imageVector = if (isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
@@ -289,22 +311,29 @@ fun AuroDsLyricsScreen(
                             val isPast = index < activeLineIndex
                             val targetAlpha = when {
                                 isActive -> 1f
+                                disableBlur && isPast -> 0.42f
+                                disableBlur -> 0.56f
                                 isPast -> 0.34f
                                 else -> 0.48f
                             }
-                            val targetScale = if (isActive) 1f else 0.96f
+                            val targetScale = if (isActive || reduceMotion) 1f else 0.96f
+                            val animSpec = if (reduceMotion) {
+                                tween<Float>(durationMillis = 140)
+                            } else {
+                                spring(dampingRatio = 0.85f, stiffness = 360f)
+                            }
                             val animatedAlpha by animateFloatAsState(
                                 targetValue = targetAlpha,
-                                animationSpec = spring(dampingRatio = 0.85f, stiffness = 360f),
+                                animationSpec = animSpec,
                                 label = "lyricAlpha"
                             )
                             val animatedScale by animateFloatAsState(
                                 targetValue = targetScale,
-                                animationSpec = spring(dampingRatio = 0.85f, stiffness = 360f),
+                                animationSpec = animSpec,
                                 label = "lyricScale"
                             )
 
-                            val depthBlur = if (!isActive && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                            val depthBlur = if (!isActive && !disableBlur && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                                 Modifier.blur(1.2.dp, BlurredEdgeTreatment.Unbounded)
                             } else {
                                 Modifier

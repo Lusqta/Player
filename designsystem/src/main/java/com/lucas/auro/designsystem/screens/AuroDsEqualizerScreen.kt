@@ -1,10 +1,10 @@
 package com.lucas.auro.designsystem.screens
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -35,7 +35,10 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -58,6 +61,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.lucas.auro.designsystem.components.AuroDsPrecisionSlider
 import com.lucas.auro.designsystem.components.AuroDsSwitch
+import com.lucas.auro.designsystem.components.auroPressScale
 import com.lucas.auro.designsystem.shape.ContinuousRoundedCornerShape
 import com.lucas.auro.designsystem.theme.AuroDs
 import java.util.Locale
@@ -65,6 +69,16 @@ import kotlin.math.abs
 import kotlin.math.roundToInt
 
 private val EQ_FREQ_LABELS = listOf("31", "62", "125", "250", "500", "1k", "2k", "4k", "8k", "16k")
+
+private fun formatEqGain(gain: Float): String {
+    if (abs(gain) < 0.05f) return "0"
+    val isWhole = abs(gain - gain.roundToInt()) < 0.05f
+    return if (isWhole) {
+        String.format(Locale.US, "%+d", gain.roundToInt())
+    } else {
+        String.format(Locale.US, "%+.1f", gain)
+    }
+}
 
 @Immutable
 data class AuroDsEqPreset(
@@ -75,7 +89,7 @@ data class AuroDsEqPreset(
 
 /**
  * Etapa 5 — Equalizador DSP Hi-Fi (10 bandas + curva de resposta ao vivo + Preamp & Tone).
- * Superfícies `#0A0A0C` sobre OLED `#000000`, números tabulares `tnum` e controles monocromáticos.
+ * Superfícies elevadas sem bordas externas sobre OLED `#000000`, números tabulares `tnum` e controles monocromáticos.
  */
 @Composable
 fun AuroDsEqualizerScreen(
@@ -106,7 +120,7 @@ fun AuroDsEqualizerScreen(
 ) {
     val cardShape = ContinuousRoundedCornerShape(20.dp, 0.6f)
     val chipShape = ContinuousRoundedCornerShape(12.dp, 0.6f)
-    val cardBorder = Color.White.copy(alpha = 0.06f)
+    var activeDragBand by remember { mutableIntStateOf(-1) }
 
     Column(
         modifier = modifier
@@ -122,13 +136,19 @@ fun AuroDsEqualizerScreen(
                 .height(56.dp)
                 .padding(start = 12.dp, end = 16.dp)
         ) {
+            val backInteraction = remember { MutableInteractionSource() }
             Box(
                 contentAlignment = Alignment.Center,
                 modifier = Modifier
                     .size(44.dp)
+                    .auroPressScale(backInteraction, pressedScale = 0.92f)
                     .clip(CircleShape)
                     .background(Color.White.copy(alpha = 0.08f))
-                    .clickable(onClick = onBack)
+                    .clickable(
+                        interactionSource = backInteraction,
+                        indication = null,
+                        onClick = onBack
+                    )
             ) {
                 Icon(
                     imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
@@ -145,12 +165,18 @@ fun AuroDsEqualizerScreen(
                 maxLines = 1,
                 modifier = Modifier.weight(1f)
             )
+            val saveInteraction = remember { MutableInteractionSource() }
             Box(
                 contentAlignment = Alignment.Center,
                 modifier = Modifier
                     .size(44.dp)
+                    .auroPressScale(saveInteraction, pressedScale = 0.92f)
                     .clip(CircleShape)
-                    .clickable(onClick = onSavePreset)
+                    .clickable(
+                        interactionSource = saveInteraction,
+                        indication = null,
+                        onClick = onSavePreset
+                    )
             ) {
                 Icon(
                     imageVector = Icons.Rounded.BookmarkBorder,
@@ -159,12 +185,18 @@ fun AuroDsEqualizerScreen(
                     modifier = Modifier.size(20.dp)
                 )
             }
+            val resetInteraction = remember { MutableInteractionSource() }
             Box(
                 contentAlignment = Alignment.Center,
                 modifier = Modifier
                     .size(44.dp)
+                    .auroPressScale(resetInteraction, pressedScale = 0.92f)
                     .clip(CircleShape)
-                    .clickable(onClick = onResetEq)
+                    .clickable(
+                        interactionSource = resetInteraction,
+                        indication = null,
+                        onClick = onResetEq
+                    )
             ) {
                 Icon(
                     imageVector = Icons.Rounded.Refresh,
@@ -199,20 +231,19 @@ fun AuroDsEqualizerScreen(
                         contentType = { "eq_preset" }
                     ) { preset ->
                         val selected = preset.id == activePresetId
+                        val chipInteraction = remember(preset.id) { MutableInteractionSource() }
                         Box(
                             contentAlignment = Alignment.Center,
                             modifier = Modifier
                                 .defaultMinSize(minHeight = 36.dp)
+                                .auroPressScale(chipInteraction, pressedScale = 0.94f)
                                 .clip(chipShape)
                                 .background(if (selected) Color.White else AuroDs.colors.surface)
-                                .then(
-                                    if (!selected) {
-                                        Modifier.border(0.75.dp, AuroDs.colors.border, chipShape)
-                                    } else {
-                                        Modifier
-                                    }
+                                .clickable(
+                                    interactionSource = chipInteraction,
+                                    indication = null,
+                                    onClick = { onSelectPreset(preset) }
                                 )
-                                .clickable { onSelectPreset(preset) }
                                 .padding(horizontal = 14.dp, vertical = 8.dp)
                         ) {
                             Text(
@@ -236,27 +267,28 @@ fun AuroDsEqualizerScreen(
                         .padding(horizontal = 16.dp)
                         .clip(cardShape)
                         .background(AuroDs.colors.canvasElevated)
-                        .border(1.dp, cardBorder, cardShape)
-                        .padding(horizontal = 16.dp, vertical = 14.dp)
+                        .padding(horizontal = 14.dp, vertical = 14.dp)
                 ) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.fillMaxWidth()
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 2.dp)
                     ) {
                         Text(
-                            text = "CURVA DE RESPOSTA",
+                            text = "Curva de resposta",
                             style = AuroDs.typography.caption.copy(
-                                fontSize = 10.sp,
+                                fontSize = 13.sp,
                                 fontWeight = FontWeight.SemiBold,
-                                letterSpacing = 0.9.sp
+                                letterSpacing = 0.sp
                             ),
-                            color = AuroDs.colors.textTertiary,
+                            color = AuroDs.colors.textSecondary,
                             modifier = Modifier.weight(1f)
                         )
                         Text(
                             text = if (eqEnabled) "10 bandas · ±12 dB" else "Bypass",
                             style = AuroDs.typography.numeric.copy(
-                                fontSize = 11.sp,
+                                fontSize = 12.sp,
                                 color = if (eqEnabled) AuroDs.colors.textSecondary else AuroDs.colors.textTertiary
                             )
                         )
@@ -264,73 +296,138 @@ fun AuroDsEqualizerScreen(
 
                     Spacer(Modifier.height(10.dp))
 
-                    EqResponseCurve(
-                        gains = bandGains,
-                        enabled = eqEnabled,
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(106.dp)
-                    )
+                    ) {
+                        Column(
+                            verticalArrangement = Arrangement.SpaceBetween,
+                            horizontalAlignment = Alignment.End,
+                            modifier = Modifier
+                                .width(26.dp)
+                                .height(92.dp)
+                        ) {
+                            Text(
+                                text = "+12",
+                                style = AuroDs.typography.numeric.copy(
+                                    fontSize = 11.sp,
+                                    color = AuroDs.colors.textTertiary
+                                ),
+                                maxLines = 1
+                            )
+                            Text(
+                                text = "0",
+                                style = AuroDs.typography.numeric.copy(
+                                    fontSize = 11.sp,
+                                    color = AuroDs.colors.textTertiary
+                                ),
+                                maxLines = 1
+                            )
+                            Text(
+                                text = "−12",
+                                style = AuroDs.typography.numeric.copy(
+                                    fontSize = 11.sp,
+                                    color = AuroDs.colors.textTertiary
+                                ),
+                                maxLines = 1
+                            )
+                        }
+                        Spacer(Modifier.width(4.dp))
+                        EqResponseCurve(
+                            gains = bandGains,
+                            enabled = eqEnabled,
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(106.dp)
+                        )
+                    }
                 }
             }
 
             // 10-Band Vertical Faders Card
             item(key = "eq_faders", contentType = "faders") {
-                Row(
+                Box(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 16.dp)
                         .clip(cardShape)
                         .background(AuroDs.colors.canvasElevated)
-                        .border(1.dp, cardBorder, cardShape)
-                        .padding(horizontal = 8.dp, vertical = 14.dp)
+                        .padding(horizontal = 6.dp, vertical = 14.dp)
                 ) {
-                    val count = 10
-                    for (idx in 0 until count) {
-                        val gain = bandGains.getOrElse(idx) { 0f }.coerceIn(-12f, 12f)
-                        val label = EQ_FREQ_LABELS.getOrElse(idx) { "${idx + 1}" }
-                        val gainText = if (abs(gain) < 0.05f) {
-                            "0"
-                        } else {
-                            String.format(Locale.US, "%+.0f", gain)
-                        }
+                    Row(modifier = Modifier.fillMaxWidth()) {
+                        val count = 10
+                        for (idx in 0 until count) {
+                            val gain = bandGains.getOrElse(idx) { 0f }.coerceIn(-12f, 12f)
+                            val label = EQ_FREQ_LABELS.getOrElse(idx) { "${idx + 1}" }
+                            val gainText = formatEqGain(gain)
+                            val isDraggingThis = activeDragBand == idx
 
-                        Column(
-                            horizontalAlignment = Alignment.CenterHorizontally,
+                            Column(
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .alpha(if (eqEnabled) 1f else 0.42f)
+                            ) {
+                                Text(
+                                    text = gainText,
+                                    style = AuroDs.typography.numeric.copy(
+                                        fontSize = 11.sp,
+                                        color = if (eqEnabled && (isDraggingThis || abs(gain) >= 0.05f)) {
+                                            Color.White
+                                        } else {
+                                            AuroDs.colors.textTertiary
+                                        }
+                                    ),
+                                    textAlign = TextAlign.Center,
+                                    maxLines = 1
+                                )
+                                Spacer(Modifier.height(8.dp))
+                                VerticalEqFader(
+                                    gainDb = gain,
+                                    enabled = eqEnabled,
+                                    isDragging = isDraggingThis,
+                                    onDragStateChange = { dragging ->
+                                        activeDragBand = if (dragging) idx else if (activeDragBand == idx) -1 else activeDragBand
+                                    },
+                                    onChange = { onBandGainChange(idx, it) },
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(134.dp)
+                                )
+                                Spacer(Modifier.height(8.dp))
+                                Text(
+                                    text = label,
+                                    style = AuroDs.typography.numeric.copy(
+                                        fontSize = 11.sp,
+                                        color = if (isDraggingThis) Color.White else AuroDs.colors.textSecondary
+                                    ),
+                                    textAlign = TextAlign.Center,
+                                    maxLines = 1
+                                )
+                            }
+                        }
+                    }
+
+                    // Live floating readout pill shown strictly while dragging a band (zero layout shift)
+                    if (eqEnabled && activeDragBand in 0 until EQ_FREQ_LABELS.size) {
+                        val activeGain = bandGains.getOrElse(activeDragBand) { 0f }.coerceIn(-12f, 12f)
+                        Box(
                             modifier = Modifier
-                                .weight(1f)
-                                .alpha(if (eqEnabled) 1f else 0.42f)
+                                .align(Alignment.TopCenter)
+                                .padding(top = 0.dp)
+                                .clip(CircleShape)
+                                .background(Color.White)
+                                .padding(horizontal = 12.dp, vertical = 4.dp)
                         ) {
                             Text(
-                                text = gainText,
+                                text = "${EQ_FREQ_LABELS[activeDragBand]} Hz · ${formatEqGain(activeGain)} dB",
                                 style = AuroDs.typography.numeric.copy(
-                                    fontSize = 10.sp,
-                                    color = if (eqEnabled && abs(gain) >= 0.05f) {
-                                        Color.White
-                                    } else {
-                                        AuroDs.colors.textTertiary
-                                    }
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Bold
                                 ),
-                                textAlign = TextAlign.Center,
-                                maxLines = 1
-                            )
-                            Spacer(Modifier.height(8.dp))
-                            VerticalEqFader(
-                                gainDb = gain,
-                                enabled = eqEnabled,
-                                onChange = { onBandGainChange(idx, it) },
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(134.dp)
-                            )
-                            Spacer(Modifier.height(8.dp))
-                            Text(
-                                text = label,
-                                style = AuroDs.typography.numeric.copy(
-                                    fontSize = 9.5.sp,
-                                    color = AuroDs.colors.textSecondary
-                                ),
-                                textAlign = TextAlign.Center,
+                                color = Color.Black,
                                 maxLines = 1
                             )
                         }
@@ -346,7 +443,6 @@ fun AuroDsEqualizerScreen(
                         .padding(horizontal = 16.dp)
                         .clip(cardShape)
                         .background(AuroDs.colors.canvasElevated)
-                        .border(1.dp, cardBorder, cardShape)
                         .padding(horizontal = 16.dp, vertical = 14.dp)
                 ) {
                     // Preamp
@@ -468,7 +564,7 @@ private fun EqResponseCurve(
     val fillTop = Color.White.copy(alpha = if (enabled) 0.14f else 0.04f)
     val gridColor = Color.White.copy(alpha = 0.07f)
     val zeroColor = Color.White.copy(alpha = 0.18f)
-    val dotOuterColor = Color(0xFF0A0A0C)
+    val dotOuterColor = AuroDs.colors.canvasElevated
 
     Box(
         modifier = modifier.drawWithCache {
@@ -554,10 +650,13 @@ private fun EqResponseCurve(
 private fun VerticalEqFader(
     gainDb: Float,
     enabled: Boolean,
+    isDragging: Boolean,
+    onDragStateChange: (Boolean) -> Unit,
     onChange: (Float) -> Unit,
     modifier: Modifier = Modifier
 ) {
     val currentOnChange by rememberUpdatedState(onChange)
+    val currentOnDragStateChange by rememberUpdatedState(onDragStateChange)
     val railColor = AuroDs.colors.border
     val activeColor = if (enabled) Color.White else Color(0xFF5A5A64)
     val zeroTickColor = Color.White.copy(alpha = if (enabled) 0.34f else 0.16f)
@@ -587,7 +686,12 @@ private fun VerticalEqFader(
                     currentOnChange(snapped.coerceIn(-12f, 12f))
                 }
                 detectVerticalDragGestures(
-                    onDragStart = { offset -> updateFromY(offset.y) },
+                    onDragStart = { offset ->
+                        currentOnDragStateChange(true)
+                        updateFromY(offset.y)
+                    },
+                    onDragEnd = { currentOnDragStateChange(false) },
+                    onDragCancel = { currentOnDragStateChange(false) },
                     onVerticalDrag = { change, _ ->
                         change.consume()
                         updateFromY(change.position.y)
@@ -605,6 +709,7 @@ private fun VerticalEqFader(
                 val capRadius = CornerRadius(3.5.dp.toPx(), 3.5.dp.toPx())
                 val railRadius = CornerRadius(railW / 2f, railW / 2f)
                 val tickHalfW = 4.5.dp.toPx()
+                val haloRadius = 11.dp.toPx()
 
                 onDrawBehind {
                     // Full background rail
@@ -633,6 +738,15 @@ private fun VerticalEqFader(
                             topLeft = Offset(centerX - railW / 2f, topY),
                             size = Size(railW, botY - topY),
                             cornerRadius = railRadius
+                        )
+                    }
+
+                    // Subtle halo glow while dragging
+                    if (enabled && isDragging) {
+                        drawCircle(
+                            color = Color.White.copy(alpha = 0.22f),
+                            radius = haloRadius,
+                            center = Offset(centerX, thumbY)
                         )
                     }
 

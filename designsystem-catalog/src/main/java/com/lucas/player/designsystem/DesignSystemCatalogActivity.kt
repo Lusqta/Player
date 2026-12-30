@@ -109,6 +109,7 @@ import com.lucas.auro.designsystem.overlays.AuroDsAudioInfoSheet
 import com.lucas.auro.designsystem.overlays.AuroDsMenuAction
 import com.lucas.auro.designsystem.overlays.AuroDsQueueItem
 import com.lucas.auro.designsystem.overlays.AuroDsQueueSheet
+import com.lucas.auro.designsystem.overlays.AuroDsRepeatMode
 import com.lucas.auro.designsystem.overlays.AuroDsTrackMenuSheet
 import com.lucas.auro.designsystem.player.AuroDsLyricLine
 import com.lucas.auro.designsystem.player.AuroDsLyricsScreen
@@ -395,7 +396,9 @@ internal fun CatalogRoot(
     initialHomeRoute: CatalogHomeRoute = CatalogHomeRoute.FEED,
     initialOverlaySheet: CatalogOverlaySheet = CatalogOverlaySheet.NONE,
     initialShowLyrics: Boolean = false,
-    initialSearchQuery: String = ""
+    initialSearchQuery: String = "",
+    initialIsFavorite: Boolean = false,
+    initialReducedTransparency: Boolean = false
 ) {
     val startAsPlayer = initialTab == CatalogTab.PLAYER.ordinal
     var selectedTab by remember {
@@ -409,12 +412,15 @@ internal fun CatalogRoot(
     var showLyrics by remember { mutableStateOf(initialShowLyrics) }
     var selectedAlbum by remember { mutableIntStateOf(initialAlbumIndex.coerceIn(0, SAMPLE_ALBUMS.lastIndex)) }
     var isPlaying by remember { mutableStateOf(true) }
-    var isFavorite by remember { mutableStateOf(false) }
+    var isFavorite by remember { mutableStateOf(initialIsFavorite) }
     var progress by remember { mutableFloatStateOf(if (initialShowLyrics) 0.28f else 0.045f) }
     var queue by remember { mutableStateOf(initialQueueItems()) }
+    var lastClearedQueue by remember { mutableStateOf<List<AuroDsQueueItem>?>(null) }
+    var isShuffleEnabled by remember { mutableStateOf(false) }
+    var repeatMode by remember { mutableStateOf(AuroDsRepeatMode.OFF) }
     var tunedGlassSpec by remember { mutableStateOf(AuroDsOrganicGlassSpec.Crystal) }
     var tunedShadowSpec by remember { mutableStateOf(AuroDsGlassShadowSpec.Default) }
-    var reducedTransparency by remember { mutableStateOf(false) }
+    var reducedTransparency by remember { mutableStateOf(initialReducedTransparency) }
     var bottomBarSpec by remember { mutableStateOf(initialBottomBarSpec) }
     var motionPreset by remember { mutableStateOf(initialMotionPreset) }
 
@@ -870,6 +876,7 @@ internal fun CatalogRoot(
                                         albums = artistAlbums,
                                         activeTrackId = activeTrackId,
                                         isFavorite = isFavorite,
+                                        reducedTransparency = reducedTransparency,
                                         albumAccent = currentAlbum.accent,
                                         listState = artistListState,
                                         onBack = { homeRoute = CatalogHomeRoute.FEED },
@@ -970,6 +977,7 @@ internal fun CatalogRoot(
                         isPlaying = isPlaying,
                         albumAccent = currentAlbum.accent,
                         animateBackdrop = animateBackdrop,
+                        reducedTransparency = reducedTransparency,
                         onLineClick = { line ->
                             val durationMs = (currentAlbum.durationSec * 1000f).coerceAtLeast(1f)
                             progress = (line.timestampMs / durationMs).coerceIn(0f, 1f)
@@ -1000,6 +1008,7 @@ internal fun CatalogRoot(
                 onActionClick = { action ->
                     when (action.id) {
                         "queue" -> {
+                            lastClearedQueue = null
                             queue = queue + AuroDsQueueItem(
                                 id = "q_${System.nanoTime()}",
                                 title = currentAlbum.title,
@@ -1040,6 +1049,7 @@ internal fun CatalogRoot(
                 nowPlayingDuration = formatTime(currentAlbum.durationSec),
                 queue = queue,
                 onSelectItem = { item ->
+                    lastClearedQueue = null
                     selectedAlbum = item.albumIndex.coerceIn(0, SAMPLE_ALBUMS.lastIndex)
                     isPlaying = true
                     activeSheet = CatalogOverlaySheet.NONE
@@ -1047,10 +1057,30 @@ internal fun CatalogRoot(
                 onRemoveItem = { item ->
                     queue = queue.filterNot { it.id == item.id }
                 },
-                onClearQueue = { queue = emptyList() },
+                onClearQueue = {
+                    if (queue.isNotEmpty()) {
+                        lastClearedQueue = queue
+                        queue = emptyList()
+                    }
+                },
                 onDismiss = { activeSheet = CatalogOverlaySheet.NONE },
                 backdropState = sheetBackdropState,
                 reducedTransparency = reducedTransparency,
+                isShuffleEnabled = isShuffleEnabled,
+                repeatMode = repeatMode,
+                onToggleShuffle = { isShuffleEnabled = !isShuffleEnabled },
+                onCycleRepeat = {
+                    repeatMode = when (repeatMode) {
+                        AuroDsRepeatMode.OFF -> AuroDsRepeatMode.ALL
+                        AuroDsRepeatMode.ALL -> AuroDsRepeatMode.ONE
+                        AuroDsRepeatMode.ONE -> AuroDsRepeatMode.OFF
+                    }
+                },
+                canUndoClear = lastClearedQueue != null,
+                onUndoClear = {
+                    lastClearedQueue?.let { queue = it }
+                    lastClearedQueue = null
+                },
                 nowPlayingArtwork = { FullBleedAlbumArtwork(album = currentAlbum) },
                 itemArtwork = { item ->
                     FullBleedAlbumArtwork(album = SAMPLE_ALBUMS[item.albumIndex.coerceIn(0, SAMPLE_ALBUMS.lastIndex)])
@@ -1108,10 +1138,10 @@ private fun sampleLibraryRecents(): List<AuroDsLibraryRecentItem> = listOf(
 )
 
 private fun sampleSearchArtists(): List<AuroDsSearchArtistHit> = listOf(
-    AuroDsSearchArtistHit("sa_0", "SZA", "Artista · 1 álbum", 0),
-    AuroDsSearchArtistHit("sa_1", "M83", "Artista · 1 álbum", 1),
-    AuroDsSearchArtistHit("sa_2", "Daft Punk", "Artista · 1 álbum", 2),
-    AuroDsSearchArtistHit("sa_3", "Tame Impala", "Artista · 1 álbum", 3)
+    AuroDsSearchArtistHit("sa_0", "SZA", "", 0),
+    AuroDsSearchArtistHit("sa_1", "M83", "", 1),
+    AuroDsSearchArtistHit("sa_2", "Daft Punk", "", 2),
+    AuroDsSearchArtistHit("sa_3", "Tame Impala", "", 3)
 )
 
 private fun sampleSearchAlbums(): List<AuroDsSearchAlbumHit> = listOf(

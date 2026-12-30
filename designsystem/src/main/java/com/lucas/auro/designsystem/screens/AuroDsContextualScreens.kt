@@ -2,6 +2,7 @@ package com.lucas.auro.designsystem.screens
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -26,6 +27,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.GraphicEq
@@ -58,7 +60,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.lucas.auro.designsystem.components.auroPressScale
 import com.lucas.auro.designsystem.player.AuroDsArtistHeroMelt
+import com.lucas.auro.designsystem.player.rememberSystemReduceMotion
 import com.lucas.auro.designsystem.shape.ContinuousRoundedCornerShape
 import com.lucas.auro.designsystem.theme.AuroDs
 import com.lucas.auro.designsystem.theme.AuroDsAlbumAccent
@@ -128,7 +132,8 @@ fun AuroDsAlbumScreen(
                 SquareAlbumHeroHeader(
                     maxWidth = availableWidth,
                     title = title,
-                    subtitle = "$artist · $year · $summaryLabel",
+                    artist = artist,
+                    metaSuffix = "$year · $summaryLabel",
                     onSubtitleClick = onArtistClick,
                     albumAccent = albumAccent,
                     isFavorite = isFavorite,
@@ -196,18 +201,18 @@ fun AuroDsAlbumScreen(
                                         contentAlignment = Alignment.Center,
                                         modifier = Modifier
                                             .padding(end = 6.dp)
-                                            .size(14.dp)
+                                            .size(16.dp)
                                             .clip(ContinuousRoundedCornerShape(3.dp, 0.4f))
                                             .background(Color.White.copy(alpha = 0.20f))
                                     ) {
                                         Text(
                                             text = "E",
                                             style = AuroDs.typography.caption.copy(
-                                                fontSize = 9.sp,
-                                                lineHeight = 10.sp,
+                                                fontSize = 10.5.sp,
+                                                lineHeight = 11.sp,
                                                 fontWeight = FontWeight.Bold
                                             ),
-                                            color = Color.White.copy(alpha = 0.88f)
+                                            color = Color.White.copy(alpha = 0.90f)
                                         )
                                     }
                                 }
@@ -305,6 +310,7 @@ fun AuroDsArtistScreen(
     onAlbumClick: (AuroDsArtistAlbumItem) -> Unit,
     modifier: Modifier = Modifier,
     isFavorite: Boolean = false,
+    reducedTransparency: Boolean = false,
     onFavoriteClick: () -> Unit = {},
     listState: LazyListState = rememberLazyListState(),
     heroArtwork: @Composable () -> Unit,
@@ -332,6 +338,7 @@ fun AuroDsArtistScreen(
                     albumAccent = albumAccent,
                     listState = listState,
                     isFavorite = isFavorite,
+                    reducedTransparency = reducedTransparency,
                     onPlay = onPlayPopular,
                     onShuffle = onShuffle,
                     onFavoriteClick = onFavoriteClick,
@@ -372,16 +379,28 @@ fun AuroDsArtistScreen(
                         }
                         Spacer(Modifier.width(12.dp))
                         Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = track.title,
-                                style = AuroDs.typography.label.copy(
-                                    fontSize = 15.sp,
-                                    fontWeight = if (isActive) FontWeight.SemiBold else FontWeight.Medium
-                                ),
-                                color = if (isActive) albumAccent.vibrant else Color.White,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                if (isActive) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.GraphicEq,
+                                        contentDescription = "Tocando",
+                                        tint = albumAccent.vibrant,
+                                        modifier = Modifier
+                                            .padding(end = 5.dp)
+                                            .size(15.dp)
+                                    )
+                                }
+                                Text(
+                                    text = track.title,
+                                    style = AuroDs.typography.label.copy(
+                                        fontSize = 15.sp,
+                                        fontWeight = if (isActive) FontWeight.SemiBold else FontWeight.Medium
+                                    ),
+                                    color = if (isActive) albumAccent.vibrant else Color.White,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
                             Spacer(Modifier.height(2.dp))
                             Text(
                                 text = track.artist,
@@ -545,13 +564,19 @@ private fun CircularActionTrio(
         horizontalArrangement = Arrangement.spacedBy(20.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
+        val shuffleInteraction = remember { MutableInteractionSource() }
         Box(
             contentAlignment = Alignment.Center,
             modifier = Modifier
                 .size(48.dp)
+                .auroPressScale(shuffleInteraction, pressedScale = 0.90f)
                 .clip(CircleShape)
                 .background(Color.White.copy(alpha = 0.16f))
-                .clickable(onClick = onShuffle)
+                .clickable(
+                    interactionSource = shuffleInteraction,
+                    indication = null,
+                    onClick = onShuffle
+                )
         ) {
             Icon(
                 imageVector = Icons.Rounded.Shuffle,
@@ -561,13 +586,19 @@ private fun CircularActionTrio(
             )
         }
 
+        val playInteraction = remember { MutableInteractionSource() }
         Box(
             contentAlignment = Alignment.Center,
             modifier = Modifier
                 .size(64.dp)
+                .auroPressScale(playInteraction, pressedScale = 0.91f)
                 .clip(CircleShape)
                 .background(Color.White)
-                .clickable(onClick = onPlay)
+                .clickable(
+                    interactionSource = playInteraction,
+                    indication = null,
+                    onClick = onPlay
+                )
         ) {
             Icon(
                 imageVector = Icons.Rounded.PlayArrow,
@@ -577,13 +608,19 @@ private fun CircularActionTrio(
             )
         }
 
+        val favoriteInteraction = remember { MutableInteractionSource() }
         Box(
             contentAlignment = Alignment.Center,
             modifier = Modifier
                 .size(48.dp)
+                .auroPressScale(favoriteInteraction, pressedScale = 0.90f)
                 .clip(CircleShape)
                 .background(Color.White.copy(alpha = 0.16f))
-                .clickable(onClick = onFavorite)
+                .clickable(
+                    interactionSource = favoriteInteraction,
+                    indication = null,
+                    onClick = onFavorite
+                )
         ) {
             Icon(
                 imageVector = if (isFavorite) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
@@ -599,7 +636,8 @@ private fun CircularActionTrio(
 private fun SquareAlbumHeroHeader(
     maxWidth: Dp,
     title: String,
-    subtitle: String,
+    artist: String,
+    metaSuffix: String,
     onSubtitleClick: () -> Unit,
     albumAccent: AuroDsAlbumAccent,
     isFavorite: Boolean,
@@ -621,6 +659,23 @@ private fun SquareAlbumHeroHeader(
             contentAlignment = Alignment.Center,
             modifier = Modifier
                 .size(coverSize)
+                .drawWithCache {
+                    val glowRadius = size.maxDimension * 0.84f
+                    val glowBrush = Brush.radialGradient(
+                        0.0f to albumAccent.vibrant.copy(alpha = 0.20f),
+                        0.55f to albumAccent.vibrant.copy(alpha = 0.08f),
+                        1.0f to Color.Transparent,
+                        center = Offset(size.width / 2f, size.height * 0.54f),
+                        radius = glowRadius
+                    )
+                    onDrawBehind {
+                        drawCircle(
+                            brush = glowBrush,
+                            radius = glowRadius,
+                            center = Offset(size.width / 2f, size.height * 0.54f)
+                        )
+                    }
+                }
                 .shadow(
                     elevation = 28.dp,
                     shape = AuroDs.shapes.artwork,
@@ -649,20 +704,51 @@ private fun SquareAlbumHeroHeader(
 
         Spacer(Modifier.height(6.dp))
 
-        Text(
-            text = subtitle,
-            style = AuroDs.typography.numeric.copy(
-                fontSize = 13.sp,
-                color = Color.White.copy(alpha = 0.78f)
-            ),
-            textAlign = TextAlign.Center,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier
-                .clip(AuroDs.shapes.small)
-                .clickable(onClick = onSubtitleClick)
-                .padding(horizontal = 6.dp, vertical = 2.dp)
-        )
+        val artistInteraction = remember { MutableInteractionSource() }
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.Center,
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier
+                    .auroPressScale(artistInteraction, pressedScale = 0.95f)
+                    .clip(AuroDs.shapes.small)
+                    .clickable(
+                        interactionSource = artistInteraction,
+                        indication = null,
+                        onClick = onSubtitleClick
+                    )
+                    .padding(start = 6.dp, end = 2.dp, top = 2.dp, bottom = 2.dp)
+            ) {
+                Text(
+                    text = artist,
+                    style = AuroDs.typography.label.copy(
+                        fontSize = 13.5.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = Color.White
+                    ),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Icon(
+                    imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                    contentDescription = "Ir ao artista",
+                    tint = Color.White.copy(alpha = 0.85f),
+                    modifier = Modifier.size(15.dp)
+                )
+            }
+            Text(
+                text = " · $metaSuffix",
+                style = AuroDs.typography.numeric.copy(
+                    fontSize = 13.sp,
+                    color = Color.White.copy(alpha = 0.68f)
+                ),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
 
         Spacer(Modifier.height(20.dp))
 
@@ -685,12 +771,14 @@ private fun ProgressiveHeroHeader(
     albumAccent: AuroDsAlbumAccent,
     listState: LazyListState,
     isFavorite: Boolean,
+    reducedTransparency: Boolean,
     onPlay: () -> Unit,
     onShuffle: () -> Unit,
     onFavoriteClick: () -> Unit,
     artwork: @Composable () -> Unit
 ) {
     val deepBase = albumAccent.deepBackdrop
+    val reduceMotion = rememberSystemReduceMotion()
     Box(
         modifier = Modifier
             .fillMaxWidth()
@@ -700,17 +788,22 @@ private fun ProgressiveHeroHeader(
         // Scroll-linked parallax inside artwork so the bottom alpha fade mask remains pinned to hero edge
         AuroDsArtistHeroMelt(
             modifier = Modifier.fillMaxSize(),
+            reducedTransparency = reducedTransparency,
             artwork = {
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
                         .graphicsLayer {
-                            val scroll = if (listState.firstVisibleItemIndex == 0) {
-                                listState.firstVisibleItemScrollOffset.toFloat()
+                            translationY = if (reduceMotion) {
+                                0f
                             } else {
-                                1200f
+                                val scroll = if (listState.firstVisibleItemIndex == 0) {
+                                    listState.firstVisibleItemScrollOffset.toFloat()
+                                } else {
+                                    1200f
+                                }
+                                scroll * 0.22f
                             }
-                            translationY = scroll * 0.22f
                         }
                 ) {
                     artwork()
@@ -829,13 +922,19 @@ private fun CollapsingFloatingTopBar(
                 .height(56.dp)
                 .padding(horizontal = 10.dp)
         ) {
+            val backInteraction = remember { MutableInteractionSource() }
             Box(
                 contentAlignment = Alignment.Center,
                 modifier = Modifier
                     .size(44.dp)
+                    .auroPressScale(backInteraction, pressedScale = 0.92f)
                     .clip(AuroDs.shapes.pill)
                     .background(Color.Black.copy(alpha = 0.28f))
-                    .clickable(onClick = onBack)
+                    .clickable(
+                        interactionSource = backInteraction,
+                        indication = null,
+                        onClick = onBack
+                    )
             ) {
                 Icon(
                     imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
@@ -865,13 +964,19 @@ private fun CollapsingFloatingTopBar(
                     }
             )
 
+            val menuInteraction = remember { MutableInteractionSource() }
             Box(
                 contentAlignment = Alignment.Center,
                 modifier = Modifier
                     .size(44.dp)
+                    .auroPressScale(menuInteraction, pressedScale = 0.92f)
                     .clip(AuroDs.shapes.pill)
                     .background(Color.Black.copy(alpha = 0.28f))
-                    .clickable(onClick = onMenuClick)
+                    .clickable(
+                        interactionSource = menuInteraction,
+                        indication = null,
+                        onClick = onMenuClick
+                    )
             ) {
                 Icon(
                     imageVector = Icons.Rounded.MoreVert,

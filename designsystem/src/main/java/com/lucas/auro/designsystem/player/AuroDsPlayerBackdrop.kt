@@ -54,9 +54,11 @@ fun AuroDsPlayerBackdrop(
     modifier: Modifier = Modifier,
     animateBackdrop: Boolean = true,
     showHeroArtwork: Boolean = true,
+    reducedTransparency: Boolean = false,
     scrimAlpha: () -> Float = { 1f },
     artwork: @Composable () -> Unit
 ) {
+    val reduceMotion = rememberSystemReduceMotion()
     val deepBase = albumAccent.deepBackdrop
     val upperTint = lerp(albumAccent.dominant, deepBase, 0.42f)
     val floorTint = lerp(deepBase, Color.Black, 0.24f)
@@ -90,16 +92,18 @@ fun AuroDsPlayerBackdrop(
                     )
                     onDrawBehind {
                         drawRect(baseVertical)
-                        drawRect(radialGlow)
+                        if (!reducedTransparency) {
+                            drawRect(radialGlow)
+                        }
                     }
                 }
         )
 
-        // 1b. Subtle drifted ambient artwork blur behind the lower scrim (API 31+)
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+        // 1b. Subtle drifted ambient artwork blur behind the lower scrim (API 31+, skipped under reducedTransparency)
+        if (!reducedTransparency && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             AmbientBlurredUnderlay(
                 deepBase = deepBase,
-                animate = animateBackdrop,
+                animate = animateBackdrop && !reduceMotion,
                 artwork = artwork
             )
         }
@@ -107,6 +111,7 @@ fun AuroDsPlayerBackdrop(
         // 2. Full-bleed edge-to-edge hero artwork with organic Progressive Blur melt
         if (showHeroArtwork) {
             AuroDsPlayerHeroMelt(
+                reducedTransparency = reducedTransparency,
                 modifier = Modifier
                     .align(Alignment.TopCenter)
                     .fillMaxWidth()
@@ -134,10 +139,11 @@ fun AuroDsPlayerBackdrop(
 @Composable
 fun AuroDsPlayerHeroMelt(
     modifier: Modifier = Modifier,
+    reducedTransparency: Boolean = false,
     artwork: @Composable () -> Unit
 ) {
     Box(modifier = modifier.clipToBounds()) {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+        if (!reducedTransparency && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             // Band 0: Crisp artwork dissolving smoothly across 0.48..0.72 of hero
             MaskedBlurBand(
                 blurRadius = 0.dp,
@@ -163,7 +169,7 @@ fun AuroDsPlayerHeroMelt(
                 artwork = artwork
             )
         } else {
-            // API 26–30 graceful fallback: smooth cubic bottom fade
+            // API 26–30 & reducedTransparency fallback: smooth cubic bottom fade, zero blur
             MaskedBlurBand(
                 blurRadius = 0.dp,
                 maskStops = LEGACY_FALLBACK_MASK,
@@ -183,6 +189,7 @@ fun AuroDsPlayerHeroMelt(
 @Composable
 fun AuroDsArtistHeroMelt(
     modifier: Modifier = Modifier,
+    reducedTransparency: Boolean = false,
     artwork: @Composable () -> Unit
 ) {
     Box(
@@ -219,7 +226,7 @@ fun AuroDsArtistHeroMelt(
                 }
             }
     ) {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+        if (!reducedTransparency && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             // Base layer: full-coverage 38.dp heavy blur ensuring creamy continuity underneath
             Box(
                 modifier = Modifier
@@ -253,7 +260,7 @@ fun AuroDsArtistHeroMelt(
                 artwork = artwork
             )
         } else {
-            // API 26–30 graceful fallback: inherits smooth master alpha dissolve
+            // API 26–30 & reducedTransparency fallback: inherits smooth master alpha dissolve
             artwork()
         }
     }

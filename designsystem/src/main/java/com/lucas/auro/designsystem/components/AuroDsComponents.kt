@@ -1,11 +1,16 @@
 package com.lucas.auro.designsystem.components
 
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -39,6 +44,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
+import com.lucas.auro.designsystem.player.rememberSystemReduceMotion
 import com.lucas.auro.designsystem.surface.AuroDsSurface
 import com.lucas.auro.designsystem.theme.AuroDs
 
@@ -294,3 +300,46 @@ fun AuroDsPrecisionSlider(
             }
     )
 }
+
+/**
+ * Tactile spring press scale + opacity feedback executed strictly inside [graphicsLayer]
+ * (Draw phase only) and honoring system Reduce Motion.
+ *
+ * Apply BEFORE `.clip(...)`, `.background(...)`, and `.clickable(interactionSource, indication = null, ...)`.
+ */
+@Composable
+fun Modifier.auroPressScale(
+    interactionSource: MutableInteractionSource,
+    enabled: Boolean = true,
+    pressedScale: Float = 0.95f,
+    pressedAlpha: Float = 0.88f
+): Modifier {
+    val isPressed by interactionSource.collectIsPressedAsState()
+    val reduceMotion = rememberSystemReduceMotion()
+    val targetScale = if (enabled && isPressed && !reduceMotion) pressedScale else 1f
+    val targetAlpha = if (enabled && isPressed) pressedAlpha else 1f
+    val scale by animateFloatAsState(
+        targetValue = targetScale,
+        animationSpec = if (reduceMotion) {
+            tween(durationMillis = 90)
+        } else {
+            spring(dampingRatio = 0.72f, stiffness = Spring.StiffnessMedium)
+        },
+        label = "auro_press_scale"
+    )
+    val pressAlpha by animateFloatAsState(
+        targetValue = targetAlpha,
+        animationSpec = if (reduceMotion) {
+            tween(durationMillis = 90)
+        } else {
+            spring(stiffness = Spring.StiffnessMedium)
+        },
+        label = "auro_press_alpha"
+    )
+    return this.graphicsLayer {
+        scaleX = scale
+        scaleY = scale
+        alpha = pressAlpha
+    }
+}
+

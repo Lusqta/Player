@@ -353,4 +353,33 @@ class AuroDsScreenshotTest {
         composeRule.waitForIdle()
         composeRule.onRoot().captureRoboImage("build/outputs/roborazzi/ds_etapa5_settings.png")
     }
+
+    @Test
+    fun ds_audit_player_favorite_ocean() {
+        composeRule.setContent {
+            CatalogRoot(
+                initialTab = 2,
+                initialAlbumIndex = 0,
+                animateBackdrop = false,
+                initialIsFavorite = true
+            )
+        }
+        composeRule.waitForIdle()
+        composeRule.onRoot().captureRoboImage("build/outputs/roborazzi/ds_audit_player_favorite_ocean.png")
+    }
+
+    @Test
+    fun ds_audit_lyrics_reduced_transparency() {
+        composeRule.setContent {
+            CatalogRoot(
+                initialTab = 2,
+                initialAlbumIndex = 0,
+                animateBackdrop = false,
+                initialShowLyrics = true,
+                initialReducedTransparency = true
+            )
+        }
+        composeRule.waitForIdle()
+        composeRule.onRoot().captureRoboImage("build/outputs/roborazzi/ds_audit_lyrics_reduced_transparency.png")
+    }
 }

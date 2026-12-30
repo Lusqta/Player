@@ -1,8 +1,8 @@
 package com.lucas.auro.designsystem.screens
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -29,6 +29,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.Search
@@ -37,6 +38,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -47,6 +49,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.lucas.auro.designsystem.components.AuroDsAlbumGridTile
+import com.lucas.auro.designsystem.components.auroPressScale
 import com.lucas.auro.designsystem.shape.ContinuousRoundedCornerShape
 import com.lucas.auro.designsystem.theme.AuroDs
 
@@ -85,8 +88,8 @@ data class AuroDsSearchTrackHit(
 
 /**
  * Etapa 5 — Buscar local Dark OLED:
- * - Campo squircle `#111114` com `BasicTextField` limpo e borda hairline `#23232A`.
- * - Filtros horizontais (`Tudo`, `Músicas`, `Álbuns`, `Artistas`).
+ * - Campo squircle elevado sem borda cinza (`surface` sobre `#000000`).
+ * - Filtros horizontais (`Tudo`, `Músicas`, `Álbuns`, `Artistas`) com resposta tátil.
  * - Estado inicial com buscas recentes + grade 2 colunas de tocados recentemente.
  * - Resultados agrupados com capas quadradas `0.dp`, artistas circulares e tempos `tnum`.
  */
@@ -141,13 +144,19 @@ fun AuroDsSearchScreen(
                 )
         ) {
             if (onBack != null) {
+                val backInteraction = remember { MutableInteractionSource() }
                 Box(
                     contentAlignment = Alignment.Center,
                     modifier = Modifier
+                        .auroPressScale(backInteraction, pressedScale = 0.92f)
                         .size(44.dp)
                         .clip(CircleShape)
                         .background(Color.White.copy(alpha = 0.08f))
-                        .clickable(onClick = onBack)
+                        .clickable(
+                            interactionSource = backInteraction,
+                            indication = null,
+                            onClick = onBack
+                        )
                 ) {
                     Icon(
                         imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
@@ -166,7 +175,7 @@ fun AuroDsSearchScreen(
             )
         }
 
-        // Custom squircle search field
+        // Custom elevated squircle search field (no perimeter border)
         Row(
             verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier
@@ -175,7 +184,6 @@ fun AuroDsSearchScreen(
                 .height(48.dp)
                 .clip(AuroDs.shapes.medium)
                 .background(AuroDs.colors.surface)
-                .border(1.dp, AuroDs.colors.border, AuroDs.shapes.medium)
                 .padding(start = 14.dp, end = if (query.isNotEmpty()) 2.dp else 14.dp)
         ) {
             Icon(
@@ -227,7 +235,7 @@ fun AuroDsSearchScreen(
 
         Spacer(Modifier.height(12.dp))
 
-        // Filter chips
+        // Filter chips (tonal elevation without border + tactile press scale)
         LazyRow(
             contentPadding = PaddingValues(horizontal = spacing.screenHorizontal),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -239,20 +247,19 @@ fun AuroDsSearchScreen(
                 contentType = { "search_filter" }
             ) { filter ->
                 val selected = filter == selectedFilter
+                val chipInteraction = remember { MutableInteractionSource() }
                 Box(
                     contentAlignment = Alignment.Center,
                     modifier = Modifier
+                        .auroPressScale(chipInteraction, pressedScale = 0.94f)
                         .defaultMinSize(minHeight = 36.dp)
                         .clip(chipShape)
                         .background(if (selected) Color.White else AuroDs.colors.surface)
-                        .then(
-                            if (!selected) {
-                                Modifier.border(0.75.dp, AuroDs.colors.border, chipShape)
-                            } else {
-                                Modifier
-                            }
+                        .clickable(
+                            interactionSource = chipInteraction,
+                            indication = null,
+                            onClick = { onFilterChange(filter) }
                         )
-                        .clickable { onFilterChange(filter) }
                         .padding(horizontal = 14.dp, vertical = 8.dp)
                 ) {
                     Text(
@@ -489,14 +496,16 @@ fun AuroDsSearchScreen(
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis
                                     )
-                                    Spacer(Modifier.height(2.dp))
-                                    Text(
-                                        text = hit.subtitle,
-                                        style = AuroDs.typography.caption,
-                                        color = AuroDs.colors.textSecondary,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
+                                    if (hit.subtitle.isNotBlank()) {
+                                        Spacer(Modifier.height(2.dp))
+                                        Text(
+                                            text = hit.subtitle,
+                                            style = AuroDs.typography.caption,
+                                            color = AuroDs.colors.textSecondary,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
                                 }
                                 Icon(
                                     imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
@@ -633,16 +642,28 @@ fun AuroDsSearchScreen(
                                 }
                                 Spacer(Modifier.width(12.dp))
                                 Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        text = hit.title,
-                                        style = AuroDs.typography.label.copy(
-                                            fontSize = 15.sp,
-                                            fontWeight = if (isActive) FontWeight.SemiBold else FontWeight.Medium
-                                        ),
-                                        color = AuroDs.colors.textPrimary,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        if (isActive) {
+                                            Icon(
+                                                imageVector = Icons.Rounded.GraphicEq,
+                                                contentDescription = "Tocando",
+                                                tint = Color.White,
+                                                modifier = Modifier
+                                                    .padding(end = 6.dp)
+                                                    .size(15.dp)
+                                            )
+                                        }
+                                        Text(
+                                            text = hit.title,
+                                            style = AuroDs.typography.label.copy(
+                                                fontSize = 15.sp,
+                                                fontWeight = if (isActive) FontWeight.SemiBold else FontWeight.Medium
+                                            ),
+                                            color = AuroDs.colors.textPrimary,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
                                     Spacer(Modifier.height(2.dp))
                                     Text(
                                         text = hit.artist,
