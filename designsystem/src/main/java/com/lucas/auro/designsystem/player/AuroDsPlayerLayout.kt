@@ -5,6 +5,7 @@ import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -42,22 +43,27 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.drawOutline
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.lucas.auro.designsystem.components.auroPressScale
+import com.lucas.auro.designsystem.glass.AuroDsBackdropState
+import com.lucas.auro.designsystem.glass.AuroDsGlassIcon
+import com.lucas.auro.designsystem.glass.AuroDsGlassShadowSpec
+import com.lucas.auro.designsystem.glass.AuroDsGlassText
+import com.lucas.auro.designsystem.glass.AuroDsOrganicGlassBox
+import com.lucas.auro.designsystem.glass.AuroDsOrganicGlassSpec
+import com.lucas.auro.designsystem.glass.auroBackdropSource
+import com.lucas.auro.designsystem.glass.auroStaticCrystalSurface
+import com.lucas.auro.designsystem.glass.rememberAuroBackdropState
 import com.lucas.auro.designsystem.shape.ContinuousRoundedCornerShape
 import com.lucas.auro.designsystem.shape.concentricCornerRadius
 import com.lucas.auro.designsystem.shape.rememberAuroDeviceCornerRadius
@@ -71,7 +77,7 @@ import com.lucas.auro.designsystem.theme.AuroDsControlMaterial
  * - Top-left collapse chevron over feathered artwork.
  * - 3-column metadata row (menu | centered title & artist | vibrant active favorite).
  * - Thin minimalist seekbar with tabular timestamps (`tnum`).
- * - Liquid Glass 3+2 control deck with specular diagonal bevel rim and prominent Play/Pause.
+ * - Organic crystal glass 3+2 control deck refracting live artwork colors underneath.
  */
 @Composable
 fun AuroDsPlayerScreen(
@@ -86,6 +92,9 @@ fun AuroDsPlayerScreen(
     animateBackdrop: Boolean = true,
     showBackdrop: Boolean = true,
     reducedTransparency: Boolean = false,
+    backdropState: AuroDsBackdropState? = null,
+    glassSpec: AuroDsOrganicGlassSpec = AuroDsOrganicGlassSpec.Crystal,
+    shadowSpec: AuroDsGlassShadowSpec = AuroDsGlassShadowSpec.Default,
     controlsProgress: () -> Float = { 1f },
     topInsetOffsetPx: () -> Float = { 0f },
     bottomInsetOffsetPx: () -> Float = { 0f },
@@ -107,14 +116,34 @@ fun AuroDsPlayerScreen(
     val horizontalMargin = AuroDs.spacing.screenHorizontal
     val outerBottomRadius = concentricCornerRadius(screenRadius, horizontalMargin, minRadius = 20.dp)
     val material = AuroDs.controlMaterial
+    val reduceMotion = rememberSystemReduceMotion()
+    val internalDrift = rememberAuroAmbientDriftState(
+        animate = backdropState == null && showBackdrop && animateBackdrop && !reduceMotion
+    )
+    val internalBackdropState = rememberAuroBackdropState(
+        backgroundColor = albumAccent.deepBackdrop
+    ) {
+        internalDrift.value
+    }
+    val effectiveBackdropState = backdropState ?: if (showBackdrop) internalBackdropState else null
+    val useGlassShadow = !reducedTransparency
 
     Box(modifier = modifier.fillMaxSize()) {
-        // 1. Edge-to-edge Progressive Blur backdrop
+        // 1. Edge-to-edge Progressive Blur backdrop (recorded into internalBackdropState when standalone)
         if (showBackdrop) {
             AuroDsPlayerBackdrop(
                 albumAccent = albumAccent,
                 animateBackdrop = animateBackdrop,
                 reducedTransparency = reducedTransparency,
+                ambientDriftState = internalDrift,
+                modifier = if (backdropState == null) {
+                    Modifier.auroBackdropSource(
+                        state = internalBackdropState,
+                        backgroundColor = albumAccent.deepBackdrop
+                    )
+                } else {
+                    Modifier
+                },
                 artwork = artwork
             )
         }
@@ -296,7 +325,7 @@ fun AuroDsPlayerScreen(
 
             Spacer(Modifier.height(22.dp))
 
-            // 3+2 Deck container
+            // 3+2 Organic Crystal Glass Deck
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -306,14 +335,18 @@ fun AuroDsPlayerScreen(
                         translationY = bottomInsetOffsetPx() + (1f - t) * 28.dp.toPx()
                     }
             ) {
-                // Row 1: 3 large transport tiles (Liquid Glass + prominent Play/Pause)
-                val transportShape = ContinuousRoundedCornerShape(size = 20.dp, cornerSmoothing = 0.6f)
+                // Row 1: 3 uniform organic crystal glass transport tiles
                 Row(
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     DeckTile(
-                        shape = transportShape,
+                        topStart = 20.dp,
+                        topEnd = 20.dp,
+                        bottomEnd = 20.dp,
+                        bottomStart = 20.dp,
+                        backdropState = effectiveBackdropState,
+                        glassSpec = glassSpec,
                         material = material,
                         reducedTransparency = reducedTransparency,
                         onClick = onPrevious,
@@ -321,32 +354,45 @@ fun AuroDsPlayerScreen(
                             .weight(1f)
                             .height(100.dp)
                     ) {
-                        Icon(
+                        AuroDsGlassIcon(
                             imageVector = Icons.Rounded.FastRewind,
                             contentDescription = "Anterior",
-                            tint = material.iconTint,
-                            modifier = Modifier.size(26.dp)
+                            tint = Color.White,
+                            iconSize = 26.dp,
+                            shadowSpec = shadowSpec,
+                            enableShadow = useGlassShadow
                         )
                     }
                     DeckTile(
-                        shape = transportShape,
+                        topStart = 20.dp,
+                        topEnd = 20.dp,
+                        bottomEnd = 20.dp,
+                        bottomStart = 20.dp,
+                        backdropState = effectiveBackdropState,
+                        glassSpec = glassSpec,
                         material = material,
-                        isPrimary = true,
                         reducedTransparency = reducedTransparency,
                         onClick = onPlayPause,
                         modifier = Modifier
                             .weight(1f)
                             .height(100.dp)
                     ) {
-                        Icon(
+                        AuroDsGlassIcon(
                             imageVector = if (isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
                             contentDescription = if (isPlaying) "Pausar" else "Reproduzir",
-                            tint = material.primaryIconTint,
-                            modifier = Modifier.size(30.dp)
+                            tint = Color.White,
+                            iconSize = 32.dp,
+                            shadowSpec = shadowSpec,
+                            enableShadow = useGlassShadow
                         )
                     }
                     DeckTile(
-                        shape = transportShape,
+                        topStart = 20.dp,
+                        topEnd = 20.dp,
+                        bottomEnd = 20.dp,
+                        bottomStart = 20.dp,
+                        backdropState = effectiveBackdropState,
+                        glassSpec = glassSpec,
                         material = material,
                         reducedTransparency = reducedTransparency,
                         onClick = onNext,
@@ -354,38 +400,31 @@ fun AuroDsPlayerScreen(
                             .weight(1f)
                             .height(100.dp)
                     ) {
-                        Icon(
+                        AuroDsGlassIcon(
                             imageVector = Icons.Rounded.FastForward,
                             contentDescription = "Próxima",
-                            tint = material.iconTint,
-                            modifier = Modifier.size(26.dp)
+                            tint = Color.White,
+                            iconSize = 26.dp,
+                            shadowSpec = shadowSpec,
+                            enableShadow = useGlassShadow
                         )
                     }
                 }
 
                 Spacer(Modifier.height(10.dp))
 
-                // Row 2: 2 concentric lower pills (Letras | Fila)
-                val lyricsShape = ContinuousRoundedCornerShape(
-                    topStart = 20.dp,
-                    topEnd = 20.dp,
-                    bottomEnd = 20.dp,
-                    bottomStart = outerBottomRadius,
-                    cornerSmoothing = 0.6f
-                )
-                val queueShape = ContinuousRoundedCornerShape(
-                    topStart = 20.dp,
-                    topEnd = 20.dp,
-                    bottomEnd = outerBottomRadius,
-                    bottomStart = 20.dp,
-                    cornerSmoothing = 0.6f
-                )
+                // Row 2: 2 concentric asymmetric organic crystal glass pills (Letras | Fila)
                 Row(
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     DeckTile(
-                        shape = lyricsShape,
+                        topStart = 20.dp,
+                        topEnd = 20.dp,
+                        bottomEnd = 20.dp,
+                        bottomStart = outerBottomRadius,
+                        backdropState = effectiveBackdropState,
+                        glassSpec = glassSpec,
                         material = material,
                         reducedTransparency = reducedTransparency,
                         onClick = onLyricsClick,
@@ -394,22 +433,31 @@ fun AuroDsPlayerScreen(
                             .height(48.dp)
                     ) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(
+                            AuroDsGlassIcon(
                                 imageVector = Icons.Outlined.ChatBubbleOutline,
                                 contentDescription = null,
                                 tint = material.labelTint,
-                                modifier = Modifier.size(17.dp)
+                                iconSize = 17.dp,
+                                shadowSpec = shadowSpec,
+                                enableShadow = useGlassShadow
                             )
                             Spacer(Modifier.width(8.dp))
-                            Text(
+                            AuroDsGlassText(
                                 text = "Letras",
                                 style = AuroDs.typography.label,
-                                color = material.labelTint
+                                color = material.labelTint,
+                                shadowSpec = shadowSpec,
+                                enableShadow = useGlassShadow
                             )
                         }
                     }
                     DeckTile(
-                        shape = queueShape,
+                        topStart = 20.dp,
+                        topEnd = 20.dp,
+                        bottomEnd = outerBottomRadius,
+                        bottomStart = 20.dp,
+                        backdropState = effectiveBackdropState,
+                        glassSpec = glassSpec,
                         material = material,
                         reducedTransparency = reducedTransparency,
                         onClick = onQueueClick,
@@ -418,17 +466,21 @@ fun AuroDsPlayerScreen(
                             .height(48.dp)
                     ) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(
+                            AuroDsGlassIcon(
                                 imageVector = Icons.AutoMirrored.Rounded.QueueMusic,
                                 contentDescription = null,
                                 tint = material.labelTint,
-                                modifier = Modifier.size(19.dp)
+                                iconSize = 19.dp,
+                                shadowSpec = shadowSpec,
+                                enableShadow = useGlassShadow
                             )
                             Spacer(Modifier.width(8.dp))
-                            Text(
+                            AuroDsGlassText(
                                 text = "Fila",
                                 style = AuroDs.typography.label,
-                                color = material.labelTint
+                                color = material.labelTint,
+                                shadowSpec = shadowSpec,
+                                enableShadow = useGlassShadow
                             )
                         }
                     }
@@ -440,12 +492,16 @@ fun AuroDsPlayerScreen(
 
 @Composable
 private fun DeckTile(
-    shape: Shape,
+    topStart: Dp,
+    topEnd: Dp,
+    bottomEnd: Dp,
+    bottomStart: Dp,
+    backdropState: AuroDsBackdropState?,
+    glassSpec: AuroDsOrganicGlassSpec,
     material: AuroDsControlMaterial,
+    reducedTransparency: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
-    isPrimary: Boolean = false,
-    reducedTransparency: Boolean = false,
     content: @Composable () -> Unit
 ) {
     val interactionSource = remember { MutableInteractionSource() }
@@ -456,90 +512,68 @@ private fun DeckTile(
         label = "deckTilePress"
     )
 
-    // Modifier order: auroPressScale -> clip -> drawWithCache Liquid Glass surface + diagonal rim -> clickable
-    Box(
-        contentAlignment = Alignment.Center,
-        modifier = modifier
-            .auroPressScale(
-                interactionSource = interactionSource,
-                pressedScale = material.pressedScale,
-                pressedAlpha = 0.96f
-            )
-            .clip(shape)
-            .drawWithCache {
-                val outline = shape.createOutline(size, layoutDirection, this)
-                val rimStroke = Stroke(width = 1.dp.toPx())
-                val legacyStroke = Stroke(width = 0.75.dp.toPx())
-                val secondaryBody = Brush.linearGradient(
-                    0.00f to Color.White.copy(alpha = 0.17f),
-                    0.52f to Color.White.copy(alpha = 0.06f),
-                    1.00f to Color.White.copy(alpha = 0.10f),
-                    start = Offset.Zero,
-                    end = Offset(size.width, size.height)
-                )
-                val topSheen = Brush.verticalGradient(
-                    0.00f to Color.White.copy(alpha = 0.11f),
-                    0.38f to Color.Transparent,
-                    startY = 0f,
-                    endY = size.height
-                )
-                val secondaryRim = Brush.linearGradient(
-                    0.00f to material.rimHighlightTop,
-                    0.45f to Color.White.copy(alpha = 0.08f),
-                    1.00f to material.rimHighlightBottom,
-                    start = Offset.Zero,
-                    end = Offset(size.width, size.height)
-                )
-                val primaryBody = Brush.linearGradient(
-                    0.00f to Color(0xF8FFFFFF),
-                    1.00f to Color(0xE0E6EDF5),
-                    start = Offset.Zero,
-                    end = Offset(size.width, size.height)
-                )
-                val primaryRim = Brush.linearGradient(
-                    0.00f to Color.White,
-                    0.50f to Color.White.copy(alpha = 0.60f),
-                    1.00f to Color.White.copy(alpha = 0.85f),
-                    start = Offset.Zero,
-                    end = Offset(size.width, size.height)
-                )
-                val solidFallbackColor = Color(0xE81B1E26)
-                val solidFallbackRim = Color.White.copy(alpha = 0.16f)
+    val pressModifier = modifier.auroPressScale(
+        interactionSource = interactionSource,
+        pressedScale = material.pressedScale,
+        pressedAlpha = 0.96f
+    )
 
-                onDrawBehind {
-                    if (isPrimary) {
-                        if (reducedTransparency) {
-                            drawOutline(outline = outline, color = Color.White)
-                        } else {
-                            drawOutline(outline = outline, brush = primaryBody)
-                            drawOutline(outline = outline, brush = primaryRim, style = rimStroke)
-                        }
-                        if (pressBoost > 0.001f) {
-                            drawOutline(outline = outline, color = Color.Black.copy(alpha = 0.10f * pressBoost))
-                        }
-                    } else if (reducedTransparency) {
-                        drawOutline(outline = outline, color = solidFallbackColor)
-                        drawOutline(outline = outline, color = solidFallbackRim, style = legacyStroke)
-                        if (pressBoost > 0.001f) {
-                            drawOutline(outline = outline, color = Color.White.copy(alpha = 0.10f * pressBoost))
-                        }
-                    } else {
-                        drawOutline(outline = outline, brush = secondaryBody)
-                        drawOutline(outline = outline, brush = topSheen)
-                        if (pressBoost > 0.001f) {
-                            drawOutline(outline = outline, color = Color.White.copy(alpha = 0.08f * pressBoost))
-                        }
-                        drawOutline(outline = outline, brush = secondaryRim, style = rimStroke)
-                    }
-                }
+    val innerContent: @Composable () -> Unit = {
+        Box(
+            contentAlignment = Alignment.Center,
+            modifier = Modifier
+                .fillMaxSize()
+                .clickable(
+                    interactionSource = interactionSource,
+                    indication = null,
+                    onClick = onClick
+                )
+        ) {
+            if (pressBoost > 0.001f) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .graphicsLayer { alpha = 0.08f * pressBoost }
+                        .background(Color.White)
+                )
             }
-            .clickable(
-                interactionSource = interactionSource,
-                indication = null,
-                onClick = onClick
+            content()
+        }
+    }
+
+    if (backdropState != null) {
+        AuroDsOrganicGlassBox(
+            backdropState = backdropState,
+            topStart = topStart,
+            topEnd = topEnd,
+            bottomEnd = bottomEnd,
+            bottomStart = bottomStart,
+            cornerSmoothing = 0.6f,
+            spec = glassSpec,
+            reducedTransparency = reducedTransparency,
+            modifier = pressModifier
+        ) {
+            innerContent()
+        }
+    } else {
+        val fallbackShape = remember(topStart, topEnd, bottomEnd, bottomStart) {
+            ContinuousRoundedCornerShape(
+                topStart = topStart,
+                topEnd = topEnd,
+                bottomEnd = bottomEnd,
+                bottomStart = bottomStart,
+                cornerSmoothing = 0.6f
             )
-    ) {
-        content()
+        }
+        Box(
+            modifier = pressModifier.auroStaticCrystalSurface(
+                shape = fallbackShape,
+                spec = glassSpec,
+                reducedTransparency = reducedTransparency
+            )
+        ) {
+            innerContent()
+        }
     }
 }
 

@@ -20,6 +20,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -51,6 +52,7 @@ fun AuroDsMiniPlayer(
     shadowSpec: AuroDsGlassShadowSpec = AuroDsGlassShadowSpec.Default,
     reducedTransparency: Boolean = false,
     horizontalMargin: Dp = AuroDs.spacing.itemGap,
+    artworkAlpha: () -> Float = { 1f },
     onClick: () -> Unit = {},
     onPlayPause: () -> Unit = {},
     onNext: () -> Unit = {},
@@ -78,7 +80,11 @@ fun AuroDsMiniPlayer(
                 .clickable(onClick = onClick)
         ) {
             // Flush 1:1 artwork occupying 100% height with zero left/top/bottom padding
-            Box(modifier = Modifier.size(64.dp)) {
+            Box(
+                modifier = Modifier
+                    .size(64.dp)
+                    .graphicsLayer { alpha = artworkAlpha() }
+            ) {
                 artwork()
             }
 

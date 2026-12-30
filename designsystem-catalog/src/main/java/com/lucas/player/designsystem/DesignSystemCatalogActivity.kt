@@ -834,6 +834,9 @@ internal fun CatalogRoot(
                                     tracks = albumTracks,
                                     activeTrackId = activeTrackId,
                                     isFavorite = isFavorite,
+                                    reducedTransparency = reducedTransparency,
+                                    glassSpec = tunedGlassSpec,
+                                    shadowSpec = tunedShadowSpec,
                                     albumAccent = currentAlbum.accent,
                                     listState = albumListState,
                                     onBack = { homeRoute = CatalogHomeRoute.FEED },
@@ -877,6 +880,8 @@ internal fun CatalogRoot(
                                         activeTrackId = activeTrackId,
                                         isFavorite = isFavorite,
                                         reducedTransparency = reducedTransparency,
+                                        glassSpec = tunedGlassSpec,
+                                        shadowSpec = tunedShadowSpec,
                                         albumAccent = currentAlbum.accent,
                                         listState = artistListState,
                                         onBack = { homeRoute = CatalogHomeRoute.FEED },
@@ -978,6 +983,8 @@ internal fun CatalogRoot(
                         albumAccent = currentAlbum.accent,
                         animateBackdrop = animateBackdrop,
                         reducedTransparency = reducedTransparency,
+                        glassSpec = tunedGlassSpec,
+                        shadowSpec = tunedShadowSpec,
                         onLineClick = { line ->
                             val durationMs = (currentAlbum.durationSec * 1000f).coerceAtLeast(1f)
                             progress = (line.timestampMs / durationMs).coerceIn(0f, 1f)
@@ -1066,6 +1073,8 @@ internal fun CatalogRoot(
                 onDismiss = { activeSheet = CatalogOverlaySheet.NONE },
                 backdropState = sheetBackdropState,
                 reducedTransparency = reducedTransparency,
+                glassSpec = tunedGlassSpec,
+                shadowSpec = tunedShadowSpec,
                 isShuffleEnabled = isShuffleEnabled,
                 repeatMode = repeatMode,
                 onToggleShuffle = { isShuffleEnabled = !isShuffleEnabled },
@@ -2031,7 +2040,7 @@ private fun Etapa3GlassVideoLabScreen(
                     GlassParamSlider(
                         label = "Dobra Interna",
                         value = glassSpec.bend.value,
-                        range = 0f..20f,
+                        range = 0f..28f,
                         valueLabel = "${"%.1f".format(Locale.US, glassSpec.bend.value)}dp",
                         onValueChange = { v -> updateGlass { it.copy(bend = v.dp) } }
                     )

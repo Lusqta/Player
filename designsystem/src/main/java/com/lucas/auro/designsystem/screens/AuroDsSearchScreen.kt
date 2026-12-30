@@ -50,6 +50,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.lucas.auro.designsystem.components.AuroDsAlbumGridTile
 import com.lucas.auro.designsystem.components.auroPressScale
+import com.lucas.auro.designsystem.glass.auroStaticCrystalSurface
 import com.lucas.auro.designsystem.shape.ContinuousRoundedCornerShape
 import com.lucas.auro.designsystem.theme.AuroDs
 
@@ -150,8 +151,7 @@ fun AuroDsSearchScreen(
                     modifier = Modifier
                         .auroPressScale(backInteraction, pressedScale = 0.92f)
                         .size(44.dp)
-                        .clip(CircleShape)
-                        .background(Color.White.copy(alpha = 0.08f))
+                        .auroStaticCrystalSurface(CircleShape)
                         .clickable(
                             interactionSource = backInteraction,
                             indication = null,

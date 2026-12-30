@@ -62,6 +62,7 @@ import androidx.compose.ui.unit.sp
 import com.lucas.auro.designsystem.components.AuroDsPrecisionSlider
 import com.lucas.auro.designsystem.components.AuroDsSwitch
 import com.lucas.auro.designsystem.components.auroPressScale
+import com.lucas.auro.designsystem.glass.auroStaticCrystalSurface
 import com.lucas.auro.designsystem.shape.ContinuousRoundedCornerShape
 import com.lucas.auro.designsystem.theme.AuroDs
 import java.util.Locale
@@ -142,8 +143,7 @@ fun AuroDsEqualizerScreen(
                 modifier = Modifier
                     .size(44.dp)
                     .auroPressScale(backInteraction, pressedScale = 0.92f)
-                    .clip(CircleShape)
-                    .background(Color.White.copy(alpha = 0.08f))
+                    .auroStaticCrystalSurface(CircleShape)
                     .clickable(
                         interactionSource = backInteraction,
                         indication = null,

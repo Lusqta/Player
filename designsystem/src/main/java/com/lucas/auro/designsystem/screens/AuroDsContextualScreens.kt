@@ -61,6 +61,14 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.lucas.auro.designsystem.components.auroPressScale
+import com.lucas.auro.designsystem.glass.AuroDsBackdropState
+import com.lucas.auro.designsystem.glass.AuroDsGlassIcon
+import com.lucas.auro.designsystem.glass.AuroDsGlassShadowSpec
+import com.lucas.auro.designsystem.glass.AuroDsOrganicGlassBox
+import com.lucas.auro.designsystem.glass.AuroDsOrganicGlassSpec
+import com.lucas.auro.designsystem.glass.auroBackdropSource
+import com.lucas.auro.designsystem.glass.auroStaticCrystalSurface
+import com.lucas.auro.designsystem.glass.rememberAuroBackdropState
 import com.lucas.auro.designsystem.player.AuroDsArtistHeroMelt
 import com.lucas.auro.designsystem.player.rememberSystemReduceMotion
 import com.lucas.auro.designsystem.shape.ContinuousRoundedCornerShape
@@ -111,16 +119,23 @@ fun AuroDsAlbumScreen(
     onTrackClick: (AuroDsAlbumTrack) -> Unit,
     onTrackMenuClick: (AuroDsAlbumTrack) -> Unit,
     modifier: Modifier = Modifier,
+    reducedTransparency: Boolean = false,
+    glassSpec: AuroDsOrganicGlassSpec = AuroDsOrganicGlassSpec.Crystal,
+    shadowSpec: AuroDsGlassShadowSpec = AuroDsGlassShadowSpec.Default,
     listState: LazyListState = rememberLazyListState(),
     artwork: @Composable () -> Unit
 ) {
     val deepBase = albumAccent.deepBackdrop
+    val canvasBackdropState = rememberAuroBackdropState(backgroundColor = deepBase)
 
     BoxWithConstraints(modifier = modifier.fillMaxSize()) {
         val availableWidth = maxWidth
 
-        // 1. Continuous deep album-tinted atmospheric background (2B)
-        DeepContextualCanvas(albumAccent = albumAccent)
+        // 1. Continuous deep album-tinted atmospheric background recorded for circular glass controls
+        DeepContextualCanvas(
+            albumAccent = albumAccent,
+            modifier = Modifier.auroBackdropSource(canvasBackdropState, deepBase)
+        )
 
         // 2. Scrollable hero + editorial tracklist flowing behind Mini Player & Bottom Bar
         LazyColumn(
@@ -137,6 +152,10 @@ fun AuroDsAlbumScreen(
                     onSubtitleClick = onArtistClick,
                     albumAccent = albumAccent,
                     isFavorite = isFavorite,
+                    backdropState = canvasBackdropState,
+                    glassSpec = glassSpec,
+                    shadowSpec = shadowSpec,
+                    reducedTransparency = reducedTransparency,
                     onPlay = onPlayAll,
                     onShuffle = onShuffle,
                     onFavoriteClick = onFavoriteClick,
@@ -281,6 +300,10 @@ fun AuroDsAlbumScreen(
             title = title,
             deepBase = deepBase,
             listState = listState,
+            backdropState = canvasBackdropState,
+            glassSpec = glassSpec,
+            shadowSpec = shadowSpec,
+            reducedTransparency = reducedTransparency,
             onBack = onBack,
             onMenuClick = onMenuClick
         )
@@ -311,6 +334,8 @@ fun AuroDsArtistScreen(
     modifier: Modifier = Modifier,
     isFavorite: Boolean = false,
     reducedTransparency: Boolean = false,
+    glassSpec: AuroDsOrganicGlassSpec = AuroDsOrganicGlassSpec.Crystal,
+    shadowSpec: AuroDsGlassShadowSpec = AuroDsGlassShadowSpec.Default,
     onFavoriteClick: () -> Unit = {},
     listState: LazyListState = rememberLazyListState(),
     heroArtwork: @Composable () -> Unit,
@@ -318,6 +343,10 @@ fun AuroDsArtistScreen(
     albumTileArtwork: @Composable (AuroDsArtistAlbumItem) -> Unit
 ) {
     val deepBase = albumAccent.deepBackdrop
+    val heroBackdropState = rememberAuroBackdropState(backgroundColor = deepBase) {
+        listState.firstVisibleItemIndex
+        listState.firstVisibleItemScrollOffset
+    }
 
     Box(modifier = modifier.fillMaxSize()) {
         // 1. Continuous deep tinted canvas (2B)
@@ -339,6 +368,9 @@ fun AuroDsArtistScreen(
                     listState = listState,
                     isFavorite = isFavorite,
                     reducedTransparency = reducedTransparency,
+                    backdropState = heroBackdropState,
+                    glassSpec = glassSpec,
+                    shadowSpec = shadowSpec,
                     onPlay = onPlayPopular,
                     onShuffle = onShuffle,
                     onFavoriteClick = onFavoriteClick,
@@ -501,6 +533,10 @@ fun AuroDsArtistScreen(
             title = name,
             deepBase = deepBase,
             listState = listState,
+            backdropState = heroBackdropState,
+            glassSpec = glassSpec,
+            shadowSpec = shadowSpec,
+            reducedTransparency = reducedTransparency,
             onBack = onBack,
             onMenuClick = onMenuClick
         )
@@ -508,13 +544,16 @@ fun AuroDsArtistScreen(
 }
 
 @Composable
-private fun DeepContextualCanvas(albumAccent: AuroDsAlbumAccent) {
+private fun DeepContextualCanvas(
+    albumAccent: AuroDsAlbumAccent,
+    modifier: Modifier = Modifier
+) {
     val deepBase = albumAccent.deepBackdrop
     val upperTint = lerp(albumAccent.dominant, deepBase, 0.35f)
     val floorTint = lerp(deepBase, Color.Black, 0.28f)
 
     Box(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxSize()
             .background(deepBase)
             .drawWithCache {
@@ -553,36 +592,95 @@ private fun DeepContextualCanvas(albumAccent: AuroDsAlbumAccent) {
 }
 
 @Composable
+private fun CircularGlassIconButton(
+    size: Dp,
+    backdropState: AuroDsBackdropState?,
+    glassSpec: AuroDsOrganicGlassSpec,
+    reducedTransparency: Boolean,
+    pressedScale: Float,
+    onClick: () -> Unit,
+    content: @Composable () -> Unit
+) {
+    val interaction = remember { MutableInteractionSource() }
+    val radius = size / 2f
+    val inner: @Composable () -> Unit = {
+        Box(
+            contentAlignment = Alignment.Center,
+            modifier = Modifier
+                .fillMaxSize()
+                .clickable(
+                    interactionSource = interaction,
+                    indication = null,
+                    onClick = onClick
+                )
+        ) {
+            content()
+        }
+    }
+    if (backdropState != null) {
+        AuroDsOrganicGlassBox(
+            backdropState = backdropState,
+            topStart = radius,
+            topEnd = radius,
+            bottomEnd = radius,
+            bottomStart = radius,
+            cornerSmoothing = 0f,
+            spec = glassSpec,
+            reducedTransparency = reducedTransparency,
+            modifier = Modifier
+                .size(size)
+                .auroPressScale(interaction, pressedScale = pressedScale)
+        ) {
+            inner()
+        }
+    } else {
+        Box(
+            modifier = Modifier
+                .size(size)
+                .auroPressScale(interaction, pressedScale = pressedScale)
+                .auroStaticCrystalSurface(
+                    shape = CircleShape,
+                    spec = glassSpec,
+                    reducedTransparency = reducedTransparency
+                )
+        ) {
+            inner()
+        }
+    }
+}
+
+@Composable
 private fun CircularActionTrio(
     isFavorite: Boolean,
     albumAccent: AuroDsAlbumAccent,
+    backdropState: AuroDsBackdropState?,
+    glassSpec: AuroDsOrganicGlassSpec,
+    shadowSpec: AuroDsGlassShadowSpec,
+    reducedTransparency: Boolean,
     onPlay: () -> Unit,
     onShuffle: () -> Unit,
     onFavorite: () -> Unit
 ) {
+    val useGlassShadow = !reducedTransparency
     Row(
         horizontalArrangement = Arrangement.spacedBy(20.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        val shuffleInteraction = remember { MutableInteractionSource() }
-        Box(
-            contentAlignment = Alignment.Center,
-            modifier = Modifier
-                .size(48.dp)
-                .auroPressScale(shuffleInteraction, pressedScale = 0.90f)
-                .clip(CircleShape)
-                .background(Color.White.copy(alpha = 0.16f))
-                .clickable(
-                    interactionSource = shuffleInteraction,
-                    indication = null,
-                    onClick = onShuffle
-                )
+        CircularGlassIconButton(
+            size = 48.dp,
+            backdropState = backdropState,
+            glassSpec = glassSpec,
+            reducedTransparency = reducedTransparency,
+            pressedScale = 0.90f,
+            onClick = onShuffle
         ) {
-            Icon(
+            AuroDsGlassIcon(
                 imageVector = Icons.Rounded.Shuffle,
                 contentDescription = "Aleatório",
                 tint = Color.White,
-                modifier = Modifier.size(20.dp)
+                iconSize = 20.dp,
+                shadowSpec = shadowSpec,
+                enableShadow = useGlassShadow
             )
         }
 
@@ -608,25 +706,21 @@ private fun CircularActionTrio(
             )
         }
 
-        val favoriteInteraction = remember { MutableInteractionSource() }
-        Box(
-            contentAlignment = Alignment.Center,
-            modifier = Modifier
-                .size(48.dp)
-                .auroPressScale(favoriteInteraction, pressedScale = 0.90f)
-                .clip(CircleShape)
-                .background(Color.White.copy(alpha = 0.16f))
-                .clickable(
-                    interactionSource = favoriteInteraction,
-                    indication = null,
-                    onClick = onFavorite
-                )
+        CircularGlassIconButton(
+            size = 48.dp,
+            backdropState = backdropState,
+            glassSpec = glassSpec,
+            reducedTransparency = reducedTransparency,
+            pressedScale = 0.90f,
+            onClick = onFavorite
         ) {
-            Icon(
+            AuroDsGlassIcon(
                 imageVector = if (isFavorite) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
                 contentDescription = if (isFavorite) "Remover dos favoritos" else "Favoritar",
                 tint = if (isFavorite) albumAccent.vibrant else Color.White,
-                modifier = Modifier.size(22.dp)
+                iconSize = 22.dp,
+                shadowSpec = shadowSpec,
+                enableShadow = useGlassShadow
             )
         }
     }
@@ -641,6 +735,10 @@ private fun SquareAlbumHeroHeader(
     onSubtitleClick: () -> Unit,
     albumAccent: AuroDsAlbumAccent,
     isFavorite: Boolean,
+    backdropState: AuroDsBackdropState?,
+    glassSpec: AuroDsOrganicGlassSpec,
+    shadowSpec: AuroDsGlassShadowSpec,
+    reducedTransparency: Boolean,
     onPlay: () -> Unit,
     onShuffle: () -> Unit,
     onFavoriteClick: () -> Unit,
@@ -755,6 +853,10 @@ private fun SquareAlbumHeroHeader(
         CircularActionTrio(
             isFavorite = isFavorite,
             albumAccent = albumAccent,
+            backdropState = backdropState,
+            glassSpec = glassSpec,
+            shadowSpec = shadowSpec,
+            reducedTransparency = reducedTransparency,
             onPlay = onPlay,
             onShuffle = onShuffle,
             onFavorite = onFavoriteClick
@@ -772,6 +874,9 @@ private fun ProgressiveHeroHeader(
     listState: LazyListState,
     isFavorite: Boolean,
     reducedTransparency: Boolean,
+    backdropState: AuroDsBackdropState,
+    glassSpec: AuroDsOrganicGlassSpec,
+    shadowSpec: AuroDsGlassShadowSpec,
     onPlay: () -> Unit,
     onShuffle: () -> Unit,
     onFavoriteClick: () -> Unit,
@@ -785,54 +890,63 @@ private fun ProgressiveHeroHeader(
             .height(height)
             .clipToBounds()
     ) {
-        // Scroll-linked parallax inside artwork so the bottom alpha fade mask remains pinned to hero edge
-        AuroDsArtistHeroMelt(
-            modifier = Modifier.fillMaxSize(),
-            reducedTransparency = reducedTransparency,
-            artwork = {
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .graphicsLayer {
-                            translationY = if (reduceMotion) {
-                                0f
-                            } else {
-                                val scroll = if (listState.firstVisibleItemIndex == 0) {
-                                    listState.firstVisibleItemScrollOffset.toFloat()
-                                } else {
-                                    1200f
-                                }
-                                scroll * 0.22f
-                            }
-                        }
-                ) {
-                    artwork()
-                }
-            }
-        )
-
-        // Subtle dithered top veil for floating icons (no bottom dark layer above "Músicas")
+        // Background sibling recorded into heroBackdropState so Shuffle/Favorite/Back/Menu refract real portrait & fog
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .drawWithCache {
-                    val topVeil = Brush.verticalGradient(
-                        0.00f to deepBase.copy(alpha = 0.36f),
-                        0.14f to deepBase.copy(alpha = 0.10f),
-                        0.26f to Color.Transparent
-                    ) as ShaderBrush
-                    val topVeilPaint = Paint().apply {
-                        asFrameworkPaint().isDither = true
-                    }
-                    topVeil.applyTo(size, topVeilPaint, 1f)
-                    val bounds = Rect(Offset.Zero, size)
-                    onDrawBehind {
-                        drawIntoCanvas { canvas ->
-                            canvas.drawRect(bounds, topVeilPaint)
-                        }
+                .auroBackdropSource(backdropState, deepBase)
+        ) {
+            DeepContextualCanvas(albumAccent = albumAccent)
+
+            // Scroll-linked parallax inside artwork so the bottom alpha fade mask remains pinned to hero edge
+            AuroDsArtistHeroMelt(
+                modifier = Modifier.fillMaxSize(),
+                reducedTransparency = reducedTransparency,
+                artwork = {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .graphicsLayer {
+                                translationY = if (reduceMotion) {
+                                    0f
+                                } else {
+                                    val scroll = if (listState.firstVisibleItemIndex == 0) {
+                                        listState.firstVisibleItemScrollOffset.toFloat()
+                                    } else {
+                                        1200f
+                                    }
+                                    scroll * 0.22f
+                                }
+                            }
+                    ) {
+                        artwork()
                     }
                 }
-        )
+            )
+
+            // Subtle dithered top veil for floating icons (no bottom dark layer above "Músicas")
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .drawWithCache {
+                        val topVeil = Brush.verticalGradient(
+                            0.00f to deepBase.copy(alpha = 0.36f),
+                            0.14f to deepBase.copy(alpha = 0.10f),
+                            0.26f to Color.Transparent
+                        ) as ShaderBrush
+                        val topVeilPaint = Paint().apply {
+                            asFrameworkPaint().isDither = true
+                        }
+                        topVeil.applyTo(size, topVeilPaint, 1f)
+                        val bounds = Rect(Offset.Zero, size)
+                        onDrawBehind {
+                            drawIntoCanvas { canvas ->
+                                canvas.drawRect(bounds, topVeilPaint)
+                            }
+                        }
+                    }
+            )
+        }
 
         // Centered editorial metadata + circular action trio anchored over melted lower zone
         Column(
@@ -882,6 +996,10 @@ private fun ProgressiveHeroHeader(
             CircularActionTrio(
                 isFavorite = isFavorite,
                 albumAccent = albumAccent,
+                backdropState = backdropState,
+                glassSpec = glassSpec,
+                shadowSpec = shadowSpec,
+                reducedTransparency = reducedTransparency,
                 onPlay = onPlay,
                 onShuffle = onShuffle,
                 onFavorite = onFavoriteClick
@@ -895,9 +1013,14 @@ private fun CollapsingFloatingTopBar(
     title: String,
     deepBase: Color,
     listState: LazyListState,
+    backdropState: AuroDsBackdropState?,
+    glassSpec: AuroDsOrganicGlassSpec,
+    shadowSpec: AuroDsGlassShadowSpec,
+    reducedTransparency: Boolean,
     onBack: () -> Unit,
     onMenuClick: () -> Unit
 ) {
+    val useGlassShadow = !reducedTransparency
     Box(modifier = Modifier.fillMaxWidth()) {
         // Fading deep tinted background bar (read strictly inside graphicsLayer)
         Box(
@@ -922,25 +1045,21 @@ private fun CollapsingFloatingTopBar(
                 .height(56.dp)
                 .padding(horizontal = 10.dp)
         ) {
-            val backInteraction = remember { MutableInteractionSource() }
-            Box(
-                contentAlignment = Alignment.Center,
-                modifier = Modifier
-                    .size(44.dp)
-                    .auroPressScale(backInteraction, pressedScale = 0.92f)
-                    .clip(AuroDs.shapes.pill)
-                    .background(Color.Black.copy(alpha = 0.28f))
-                    .clickable(
-                        interactionSource = backInteraction,
-                        indication = null,
-                        onClick = onBack
-                    )
+            CircularGlassIconButton(
+                size = 44.dp,
+                backdropState = backdropState,
+                glassSpec = glassSpec,
+                reducedTransparency = reducedTransparency,
+                pressedScale = 0.92f,
+                onClick = onBack
             ) {
-                Icon(
+                AuroDsGlassIcon(
                     imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
                     contentDescription = "Voltar",
                     tint = Color.White,
-                    modifier = Modifier.size(22.dp)
+                    iconSize = 22.dp,
+                    shadowSpec = shadowSpec,
+                    enableShadow = useGlassShadow
                 )
             }
 
@@ -964,25 +1083,21 @@ private fun CollapsingFloatingTopBar(
                     }
             )
 
-            val menuInteraction = remember { MutableInteractionSource() }
-            Box(
-                contentAlignment = Alignment.Center,
-                modifier = Modifier
-                    .size(44.dp)
-                    .auroPressScale(menuInteraction, pressedScale = 0.92f)
-                    .clip(AuroDs.shapes.pill)
-                    .background(Color.Black.copy(alpha = 0.28f))
-                    .clickable(
-                        interactionSource = menuInteraction,
-                        indication = null,
-                        onClick = onMenuClick
-                    )
+            CircularGlassIconButton(
+                size = 44.dp,
+                backdropState = backdropState,
+                glassSpec = glassSpec,
+                reducedTransparency = reducedTransparency,
+                pressedScale = 0.92f,
+                onClick = onMenuClick
             ) {
-                Icon(
+                AuroDsGlassIcon(
                     imageVector = Icons.Rounded.MoreVert,
                     contentDescription = "Opções",
                     tint = Color.White,
-                    modifier = Modifier.size(22.dp)
+                    iconSize = 22.dp,
+                    shadowSpec = shadowSpec,
+                    enableShadow = useGlassShadow
                 )
             }
         }

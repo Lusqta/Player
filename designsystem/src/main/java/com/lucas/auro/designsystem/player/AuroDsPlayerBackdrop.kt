@@ -17,7 +17,9 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
+import androidx.compose.runtime.State
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.BlurredEdgeTreatment
@@ -41,6 +43,28 @@ import kotlin.math.floor
 import kotlin.math.pow
 
 /**
+ * Shared animated ambient drift tick (`-1f..1f`) so sibling [AuroDsBackdropState] consumers
+ * invalidate in Lockstep inside the Draw phase without recomposing the Player or Lyrics trees.
+ */
+@Composable
+fun rememberAuroAmbientDriftState(animate: Boolean): State<Float> {
+    return if (animate) {
+        val transition = rememberInfiniteTransition(label = "auro_backdrop_drift")
+        transition.animateFloat(
+            initialValue = -1f,
+            targetValue = 1f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 16000, easing = FastOutSlowInEasing),
+                repeatMode = RepeatMode.Reverse
+            ),
+            label = "drift"
+        )
+    } else {
+        remember { mutableFloatStateOf(0f) }
+    }
+}
+
+/**
  * Full-bleed atmospheric Player backdrop with an organic 4-band Progressive Blur
  * artwork melt dissolving smoothly into a deep album-derived canvas.
  *
@@ -55,10 +79,12 @@ fun AuroDsPlayerBackdrop(
     animateBackdrop: Boolean = true,
     showHeroArtwork: Boolean = true,
     reducedTransparency: Boolean = false,
+    ambientDriftState: State<Float>? = null,
     scrimAlpha: () -> Float = { 1f },
     artwork: @Composable () -> Unit
 ) {
     val reduceMotion = rememberSystemReduceMotion()
+    val resolvedDrift = ambientDriftState ?: rememberAuroAmbientDriftState(animateBackdrop && !reduceMotion)
     val deepBase = albumAccent.deepBackdrop
     val upperTint = lerp(albumAccent.dominant, deepBase, 0.42f)
     val floorTint = lerp(deepBase, Color.Black, 0.24f)
@@ -83,26 +109,36 @@ fun AuroDsPlayerBackdrop(
                     )
                     val radialGlow = Brush.radialGradient(
                         colors = listOf(
-                            midGlow.copy(alpha = 0.34f),
-                            albumAccent.dominant.copy(alpha = 0.14f),
+                            midGlow.copy(alpha = 0.40f),
+                            albumAccent.dominant.copy(alpha = 0.22f),
                             Color.Transparent
                         ),
                         center = Offset(size.width * 0.50f, size.height * 0.62f),
                         radius = size.maxDimension * 0.62f
                     )
+                    val lowerDeckGlow = Brush.radialGradient(
+                        colors = listOf(
+                            albumAccent.vibrant.copy(alpha = 0.14f),
+                            Color.Transparent
+                        ),
+                        center = Offset(size.width * 0.50f, size.height * 0.84f),
+                        radius = size.maxDimension * 0.46f
+                    )
                     onDrawBehind {
                         drawRect(baseVertical)
                         if (!reducedTransparency) {
                             drawRect(radialGlow)
+                            drawRect(lowerDeckGlow)
                         }
                     }
                 }
         )
 
-        // 1b. Subtle drifted ambient artwork blur behind the lower scrim (API 31+, skipped under reducedTransparency)
+        // 1b. Drifted ambient artwork blur behind the lower scrim (API 31+, skipped under reducedTransparency)
         if (!reducedTransparency && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             AmbientBlurredUnderlay(
                 deepBase = deepBase,
+                driftState = resolvedDrift,
                 animate = animateBackdrop && !reduceMotion,
                 artwork = artwork
             )
@@ -287,10 +323,10 @@ fun AuroDsPlayerAtmosphericScrim(
             val bottomAtmosphere = Brush.verticalGradient(
                 0.00f to Color.Transparent,
                 0.44f to Color.Transparent,
-                0.56f to deepBase.copy(alpha = 0.14f),
-                0.68f to deepBase.copy(alpha = 0.42f),
-                0.82f to deepBase.copy(alpha = 0.68f),
-                1.00f to floorTint.copy(alpha = 0.86f)
+                0.56f to deepBase.copy(alpha = 0.10f),
+                0.68f to deepBase.copy(alpha = 0.28f),
+                0.82f to deepBase.copy(alpha = 0.44f),
+                1.00f to floorTint.copy(alpha = 0.56f)
             )
             onDrawBehind {
                 drawRect(topVeil)
@@ -303,24 +339,13 @@ fun AuroDsPlayerAtmosphericScrim(
 @Composable
 private fun AmbientBlurredUnderlay(
     deepBase: Color,
+    driftState: State<Float>,
     animate: Boolean,
     artwork: @Composable () -> Unit
 ) {
-    val driftProgress: Float
-    val scaleProgress: Float
-
-    if (animate) {
-        val transition = rememberInfiniteTransition(label = "auro_backdrop_drift")
-        val drift by transition.animateFloat(
-            initialValue = -1f,
-            targetValue = 1f,
-            animationSpec = infiniteRepeatable(
-                animation = tween(durationMillis = 16000, easing = FastOutSlowInEasing),
-                repeatMode = RepeatMode.Reverse
-            ),
-            label = "drift"
-        )
-        val breathe by transition.animateFloat(
+    val scaleState: State<Float> = if (animate) {
+        val transition = rememberInfiniteTransition(label = "auro_backdrop_breathe")
+        transition.animateFloat(
             initialValue = 1.52f,
             targetValue = 1.66f,
             animationSpec = infiniteRepeatable(
@@ -329,11 +354,8 @@ private fun AmbientBlurredUnderlay(
             ),
             label = "breathe"
         )
-        driftProgress = drift
-        scaleProgress = breathe
     } else {
-        driftProgress = 0f
-        scaleProgress = 1.55f
+        remember { mutableFloatStateOf(1.55f) }
     }
 
     Box(modifier = Modifier.fillMaxSize()) {
@@ -342,13 +364,15 @@ private fun AmbientBlurredUnderlay(
             modifier = Modifier
                 .fillMaxSize()
                 .graphicsLayer {
+                    val driftProgress = driftState.value
+                    val scaleProgress = scaleState.value
                     scaleX = scaleProgress
                     scaleY = scaleProgress
                     translationX = driftProgress * 28.dp.toPx()
                     translationY = size.height * 0.14f + driftProgress * 14.dp.toPx()
-                    alpha = 0.30f
+                    alpha = 0.56f
                 }
-                .blur(48.dp, BlurredEdgeTreatment.Unbounded)
+                .blur(36.dp, BlurredEdgeTreatment.Unbounded)
         ) {
             artwork()
         }
@@ -359,10 +383,10 @@ private fun AmbientBlurredUnderlay(
                 .fillMaxSize()
                 .drawWithCache {
                     val unifyingScrim = Brush.verticalGradient(
-                        0.00f to deepBase.copy(alpha = 0.56f),
-                        0.55f to deepBase.copy(alpha = 0.62f),
-                        0.82f to deepBase.copy(alpha = 0.76f),
-                        1.00f to deepBase.copy(alpha = 0.84f)
+                        0.00f to deepBase.copy(alpha = 0.42f),
+                        0.55f to deepBase.copy(alpha = 0.46f),
+                        0.82f to deepBase.copy(alpha = 0.54f),
+                        1.00f to deepBase.copy(alpha = 0.62f)
                     )
                     onDrawBehind { drawRect(unifyingScrim) }
                 }

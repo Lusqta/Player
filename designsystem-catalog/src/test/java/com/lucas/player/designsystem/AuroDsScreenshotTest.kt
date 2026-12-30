@@ -382,4 +382,32 @@ class AuroDsScreenshotTest {
         composeRule.waitForIdle()
         composeRule.onRoot().captureRoboImage("build/outputs/roborazzi/ds_audit_lyrics_reduced_transparency.png")
     }
+
+    @Test
+    fun ds_transition_p20() {
+        composeRule.setContent {
+            CatalogRoot(
+                initialTab = 0,
+                initialAlbumIndex = 0,
+                animateBackdrop = false,
+                initialPlayerProgress = 0.20f
+            )
+        }
+        composeRule.waitForIdle()
+        composeRule.onRoot().captureRoboImage("build/outputs/roborazzi/ds_transition_p20.png")
+    }
+
+    @Test
+    fun ds_transition_p72() {
+        composeRule.setContent {
+            CatalogRoot(
+                initialTab = 0,
+                initialAlbumIndex = 0,
+                animateBackdrop = false,
+                initialPlayerProgress = 0.72f
+            )
+        }
+        composeRule.waitForIdle()
+        composeRule.onRoot().captureRoboImage("build/outputs/roborazzi/ds_transition_p72.png")
+    }
 }

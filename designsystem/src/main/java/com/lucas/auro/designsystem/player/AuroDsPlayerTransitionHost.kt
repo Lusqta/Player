@@ -20,6 +20,12 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Outline
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.util.VelocityTracker
@@ -28,17 +34,24 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.lerp
 import com.lucas.auro.designsystem.glass.AuroDsBackdropState
 import com.lucas.auro.designsystem.glass.AuroDsGlassShadowSpec
 import com.lucas.auro.designsystem.glass.AuroDsOrganicGlassSpec
+import com.lucas.auro.designsystem.glass.auroBackdropSource
+import com.lucas.auro.designsystem.glass.rememberAuroBackdropState
 import com.lucas.auro.designsystem.shape.ContinuousRoundedCornerShape
 import com.lucas.auro.designsystem.shape.concentricCornerRadius
 import com.lucas.auro.designsystem.shape.rememberAuroDeviceCornerRadius
 import com.lucas.auro.designsystem.theme.AuroDsAlbumAccent
 import kotlinx.coroutines.launch
+import kotlin.math.PI
 import kotlin.math.roundToInt
+import kotlin.math.sin
 
 enum class AuroDsPlayerMotionPreset(val label: String, val subtitle: String) {
     FLUID_IOS("Fluida iOS", "Firme, sem quique"),
@@ -138,11 +151,45 @@ fun rememberSystemReduceMotion(): Boolean {
 private fun lerpFloat(start: Float, stop: Float, fraction: Float): Float =
     start + (stop - start) * fraction
 
+private fun smoothstep(edge0: Float, edge1: Float, x: Float): Float {
+    val t = ((x - edge0) / (edge1 - edge0)).coerceIn(0f, 1f)
+    return t * t * (3f - 2f * t)
+}
+
+/**
+ * Clips a full-screen static child to a moving rounded squircle window without triggering relayout.
+ */
+private class WindowClipShape(
+    private val leftPx: Float,
+    private val topPx: Float,
+    private val widthPx: Float,
+    private val heightPx: Float,
+    private val radius: Dp,
+    private val cornerSmoothing: Float = 0.6f
+) : Shape {
+    override fun createOutline(size: Size, layoutDirection: LayoutDirection, density: Density): Outline {
+        val inner = ContinuousRoundedCornerShape(size = radius, cornerSmoothing = cornerSmoothing)
+            .createOutline(
+                Size(widthPx.coerceAtLeast(1f), heightPx.coerceAtLeast(1f)),
+                layoutDirection,
+                density
+            )
+        val path = when (inner) {
+            is Outline.Generic -> inner.path
+            is Outline.Rounded -> Path().apply { addRoundRect(inner.roundRect) }
+            is Outline.Rectangle -> Path().apply { addRect(inner.rect) }
+        }
+        path.translate(Offset(leftPx, topPx))
+        return Outline.Generic(path)
+    }
+}
+
 /**
  * Continuous gesture-driven host coordinating:
  * 1. Scrolling content layer (`content`)
- * 2. Floating crystal Mini Player + edge-to-edge Bottom Bar
- * 3. Shared-element expanding Player sheet (pausing backdrop shader completely when `progress == 0f`)
+ * 2. Floating crystal Mini Player flush against the edge-to-edge Bottom Bar (`0.dp` gap)
+ * 3. Shared-element expanding Player sheet with exact 1:1 square-preserving cover morph
+ *    and live `playerBackdropState` feeding the 5 organic crystal glass deck tiles.
  */
 @Composable
 fun AuroDsPlayerTransitionHost(
@@ -184,14 +231,25 @@ fun AuroDsPlayerTransitionHost(
 
     val miniMarginDp = 12.dp
     val miniHeightDp = 64.dp
-    val miniGapDp = 8.dp
+    val miniGapDp = 0.dp
     val miniCornerRadius = concentricCornerRadius(screenRadius, miniMarginDp, minRadius = 18.dp)
 
     var bottomBarHeightPx by remember { mutableIntStateOf(with(density) { 64.dp.roundToPx() }) }
 
+    val playerDriftState = rememberAuroAmbientDriftState(
+        animate = animateBackdrop && !reduceMotion && sheetState.progress > 0.95f
+    )
+    val playerBackdropState = rememberAuroBackdropState(
+        backgroundColor = albumAccent.deepBackdrop
+    ) {
+        sheetState.progress
+        playerDriftState.value
+    }
+
     BoxWithConstraints(modifier = modifier.fillMaxSize()) {
         val fullWidthPx = constraints.maxWidth.toFloat()
         val fullHeightPx = constraints.maxHeight.toFloat()
+        val heroHeightPx = fullHeightPx * 0.78f
         val miniMarginPx = with(density) { miniMarginDp.toPx() }
         val miniHeightPx = with(density) { miniHeightDp.toPx() }
         val miniGapPx = with(density) { miniGapDp.toPx() }
@@ -199,11 +257,13 @@ fun AuroDsPlayerTransitionHost(
         val miniTopPx = (fullHeightPx - bottomBarHeightPx - miniGapPx - miniHeightPx).coerceAtLeast(0f)
         val travelPx = miniTopPx.coerceAtLeast(with(density) { 260.dp.toPx() })
         val bottomBarHeightDp = with(density) { bottomBarHeightPx.toDp() }
+        val floatLiftPx = with(density) { 20.dp.toPx() }
+        val floatShadowPx = with(density) { 18.dp.toPx() }
 
         // Layer 1: Edge-to-edge scrolling feed / active screen content
         content()
 
-        // Layer 2: Floating Mini Player & Bottom Bar (retract quickly during 0.00..0.25)
+        // Layer 2: Bottom Bar flush beneath floating Mini Player (retract quickly during 0.00..0.25)
         if (sheetState.progress < 0.995f) {
             Box(
                 modifier = Modifier
@@ -224,8 +284,9 @@ fun AuroDsPlayerTransitionHost(
                         .align(Alignment.BottomCenter)
                         .padding(bottom = bottomBarHeightDp + miniGapDp)
                         .graphicsLayer {
-                            val t = (sheetState.progress / 0.24f).coerceIn(0f, 1f)
+                            val t = (sheetState.progress / 0.16f).coerceIn(0f, 1f)
                             alpha = 1f - t
+                            translationY = -10.dp.toPx() * t
                         }
                         .pointerInput(motionPreset, reduceMotion, travelPx) {
                             val velocityTracker = VelocityTracker()
@@ -262,6 +323,7 @@ fun AuroDsPlayerTransitionHost(
                         shadowSpec = shadowSpec,
                         reducedTransparency = reducedTransparency,
                         horizontalMargin = miniMarginDp,
+                        artworkAlpha = { if (sheetState.isOverlayActive) 0f else 1f },
                         onClick = {
                             scope.launch { sheetState.expand(motionPreset, reduceMotion) }
                         },
@@ -305,102 +367,129 @@ fun AuroDsPlayerTransitionHost(
                     }
             ) {
                 val p = sheetState.progress
+                val cardX = if (reduceMotion) 0f else lerpFloat(miniMarginPx, 0f, p)
+                val cardY = if (reduceMotion) 0f else lerpFloat(miniTopPx, 0f, p)
+                val cardW = if (reduceMotion) fullWidthPx else lerpFloat(miniWidthPx, fullWidthPx, p)
+                val cardH = if (reduceMotion) fullHeightPx else lerpFloat(miniHeightPx, fullHeightPx, p)
+                val cardRadius = if (reduceMotion) screenRadius else lerp(miniCornerRadius, screenRadius, p)
 
-                // 3a. Single expanding Player container clipping backdrop, artwork melt, and scrim cohesively
-                val containerShape = remember(p, miniCornerRadius, screenRadius, reduceMotion) {
-                    val radius = if (reduceMotion) screenRadius else lerp(miniCornerRadius, screenRadius, p)
-                    ContinuousRoundedCornerShape(size = radius, cornerSmoothing = 0.6f)
+                val windowShape = remember(cardX, cardY, cardW, cardH, cardRadius) {
+                    WindowClipShape(cardX, cardY, cardW, cardH, cardRadius, cornerSmoothing = 0.6f)
                 }
+
+                // Shared cover geometry: exact 1:1 square lift -> centered floating card -> full-bleed melt
+                val widthP = if (reduceMotion) 1f else lerpFloat(p, smoothstep(0f, 0.72f, p), 0.65f)
+                val artW = if (reduceMotion) fullWidthPx else lerpFloat(miniHeightPx, cardW, widthP)
+                val tailP = if (reduceMotion) 1f else smoothstep(0.45f, 0.88f, p)
+                val artH = if (reduceMotion) {
+                    heroHeightPx
+                } else {
+                    lerpFloat(artW, heroHeightPx, tailP).coerceAtMost(cardH)
+                }
+                val centerP = if (reduceMotion) 1f else smoothstep(0.00f, 0.42f, p)
+                val artX = if (reduceMotion) 0f else cardX + (cardW - artW) * 0.5f * centerP
+                val floatBell = if (reduceMotion) 0f else sin((p / 0.76f).coerceIn(0f, 1f) * PI.toFloat())
+                val artY = if (reduceMotion) 0f else cardY + floatBell * floatLiftPx
+
+                val unbleed = 1f - smoothstep(0.55f, 0.78f, p)
+                val coverLeftR = if (reduceMotion) 0.dp else lerp(0.dp, miniCornerRadius, unbleed)
+                val coverRightR = if (reduceMotion) 0.dp else lerp(0.dp, 20.dp, smoothstep(0.02f, 0.25f, p) * unbleed)
+                val coverShape = remember(coverLeftR, coverRightR) {
+                    ContinuousRoundedCornerShape(
+                        topStart = coverLeftR,
+                        bottomStart = coverLeftR,
+                        topEnd = coverRightR,
+                        bottomEnd = coverRightR,
+                        cornerSmoothing = 0.6f
+                    )
+                }
+
+                // 3a. Full-screen Player backdrop sibling clipped smoothly in Draw phase (zero relayout)
                 Box(
                     modifier = Modifier
-                        .layout { measurable, _ ->
-                            val targetX = if (reduceMotion) 0 else lerpFloat(miniMarginPx, 0f, p).roundToInt()
-                            val targetY = if (reduceMotion) 0 else lerpFloat(miniTopPx, 0f, p).roundToInt()
-                            val targetW = if (reduceMotion) fullWidthPx.roundToInt() else lerpFloat(miniWidthPx, fullWidthPx, p).roundToInt()
-                            val targetH = if (reduceMotion) fullHeightPx.roundToInt() else lerpFloat(miniHeightPx, fullHeightPx, p).roundToInt()
-                            val placeable = measurable.measure(
-                                Constraints.fixed(targetW.coerceAtLeast(1), targetH.coerceAtLeast(1))
-                            )
-                            layout(fullWidthPx.roundToInt(), fullHeightPx.roundToInt()) {
-                                placeable.place(targetX, targetY)
-                            }
-                        }
+                        .fillMaxSize()
                         .graphicsLayer {
                             clip = !reduceMotion && p < 0.999f
-                            shape = containerShape
-                            alpha = if (reduceMotion) p else (p / 0.18f).coerceIn(0f, 1f)
+                            shape = windowShape
+                            alpha = if (reduceMotion) p else (p / 0.14f).coerceIn(0f, 1f)
                         }
                 ) {
-                    AuroDsPlayerBackdrop(
-                        albumAccent = albumAccent,
-                        animateBackdrop = animateBackdrop && !reduceMotion && p > 0.95f,
-                        showHeroArtwork = false,
-                        reducedTransparency = reducedTransparency,
-                        artwork = artwork
-                    )
-
-                    // Shared expanding artwork filling card width quickly (0.00..0.34f cubic-out)
                     Box(
                         modifier = Modifier
-                            .layout { measurable, constraints ->
-                                val containerW = constraints.maxWidth.toFloat()
-                                val containerH = constraints.maxHeight.toFloat()
-                                val wFrac = (p / 0.34f).coerceIn(0f, 1f)
-                                val wEased = 1f - (1f - wFrac) * (1f - wFrac) * (1f - wFrac)
-                                val artW = if (reduceMotion) {
-                                    containerW.roundToInt()
-                                } else {
-                                    lerpFloat(miniHeightPx, containerW, wEased).roundToInt()
-                                }
-                                val artH = if (reduceMotion) {
-                                    (fullHeightPx * 0.78f).coerceAtMost(containerH).roundToInt()
-                                } else {
-                                    lerpFloat(miniHeightPx, fullHeightPx * 0.78f, p).coerceAtMost(containerH).roundToInt()
-                                }
-                                val placeable = measurable.measure(
-                                    Constraints.fixed(artW.coerceAtLeast(1), artH.coerceAtLeast(1))
-                                )
-                                layout(constraints.maxWidth, constraints.maxHeight) {
-                                    placeable.place(0, 0)
-                                }
-                            }
+                            .fillMaxSize()
+                            .auroBackdropSource(
+                                state = playerBackdropState,
+                                backgroundColor = albumAccent.deepBackdrop
+                            )
                     ) {
+                        AuroDsPlayerBackdrop(
+                            albumAccent = albumAccent,
+                            animateBackdrop = animateBackdrop && !reduceMotion && p > 0.95f,
+                            showHeroArtwork = false,
+                            reducedTransparency = reducedTransparency,
+                            ambientDriftState = playerDriftState,
+                            artwork = artwork
+                        )
+
+                        // Shared artwork morphing seamlessly inside the recorded backdrop source
                         Box(
                             modifier = Modifier
-                                .fillMaxSize()
+                                .layout { measurable, _ ->
+                                    val placeable = measurable.measure(
+                                        Constraints.fixed(
+                                            artW.roundToInt().coerceAtLeast(1),
+                                            artH.roundToInt().coerceAtLeast(1)
+                                        )
+                                    )
+                                    layout(fullWidthPx.roundToInt(), fullHeightPx.roundToInt()) {
+                                        placeable.place(artX.roundToInt(), artY.roundToInt())
+                                    }
+                                }
                                 .graphicsLayer {
-                                    val melt = ((sheetState.progress - 0.34f) / 0.56f).coerceIn(0f, 1f)
-                                    alpha = if (reduceMotion) 0f else 1f - melt
+                                    shadowElevation = floatBell * floatShadowPx
+                                    ambientShadowColor = Color.Black
+                                    spotShadowColor = Color.Black
+                                    shape = coverShape
+                                    clip = !reduceMotion && (coverLeftR > 0.dp || coverRightR > 0.dp)
                                 }
                         ) {
-                            artwork()
-                        }
-                        if (reduceMotion || p > 0.34f) {
-                            AuroDsPlayerHeroMelt(
-                                reducedTransparency = reducedTransparency,
+                            Box(
                                 modifier = Modifier
                                     .fillMaxSize()
                                     .graphicsLayer {
-                                        val melt = ((sheetState.progress - 0.34f) / 0.56f).coerceIn(0f, 1f)
-                                        alpha = if (reduceMotion) 1f else melt
-                                    },
-                                artwork = artwork
-                            )
-                        }
-                    }
-
-                    // Atmospheric scrim veils clipped inside the same expanding container
-                    AuroDsPlayerAtmosphericScrim(
-                        albumAccent = albumAccent,
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .graphicsLayer {
-                                alpha = if (reduceMotion) p else ((sheetState.progress - 0.34f) / 0.56f).coerceIn(0f, 1f)
+                                        val melt = if (reduceMotion) 1f else smoothstep(0.40f, 0.76f, sheetState.progress)
+                                        alpha = 1f - melt
+                                    }
+                            ) {
+                                artwork()
                             }
-                    )
+                            if (reduceMotion || p > 0.38f) {
+                                AuroDsPlayerHeroMelt(
+                                    reducedTransparency = reducedTransparency,
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .graphicsLayer {
+                                            val melt = if (reduceMotion) 1f else smoothstep(0.40f, 0.76f, sheetState.progress)
+                                            alpha = melt
+                                        },
+                                    artwork = artwork
+                                )
+                            }
+                        }
+
+                        // Atmospheric scrim veils inside the same recorded backdrop source
+                        AuroDsPlayerAtmosphericScrim(
+                            albumAccent = albumAccent,
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .graphicsLayer {
+                                    alpha = if (reduceMotion) p else smoothstep(0.38f, 0.92f, sheetState.progress)
+                                }
+                        )
+                    }
                 }
 
-                // 3b. Staggered Player controls riding smoothly inside the expanding card bounds
+                // 3b. Staggered Player controls with real organic crystal glass reading playerBackdropState
                 AuroDsPlayerScreen(
                     title = title,
                     artist = artist,
@@ -413,6 +502,9 @@ fun AuroDsPlayerTransitionHost(
                     animateBackdrop = animateBackdrop,
                     showBackdrop = false,
                     reducedTransparency = reducedTransparency,
+                    backdropState = playerBackdropState,
+                    glassSpec = glassSpec,
+                    shadowSpec = shadowSpec,
                     controlsProgress = { sheetState.progress },
                     topInsetOffsetPx = { if (reduceMotion) 0f else lerpFloat(miniTopPx, 0f, sheetState.progress) },
                     bottomInsetOffsetPx = { if (reduceMotion) 0f else (miniTopPx + miniHeightPx - fullHeightPx) * (1f - sheetState.progress) },

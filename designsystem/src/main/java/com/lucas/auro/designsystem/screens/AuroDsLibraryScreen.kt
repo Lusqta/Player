@@ -43,6 +43,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.lucas.auro.designsystem.components.AuroDsAlbumGridTile
 import com.lucas.auro.designsystem.components.auroPressScale
+import com.lucas.auro.designsystem.glass.auroStaticCrystalSurface
 import com.lucas.auro.designsystem.theme.AuroDs
 import java.text.NumberFormat
 import java.util.Locale
@@ -150,8 +151,7 @@ fun AuroDsLibraryScreen(
                         modifier = Modifier
                             .auroPressScale(shuffleInteraction, pressedScale = 0.92f)
                             .size(44.dp)
-                            .clip(CircleShape)
-                            .background(Color.White.copy(alpha = 0.08f))
+                            .auroStaticCrystalSurface(CircleShape)
                             .clickable(
                                 interactionSource = shuffleInteraction,
                                 indication = null,
@@ -171,8 +171,7 @@ fun AuroDsLibraryScreen(
                         modifier = Modifier
                             .auroPressScale(settingsInteraction, pressedScale = 0.92f)
                             .size(44.dp)
-                            .clip(CircleShape)
-                            .background(Color.White.copy(alpha = 0.08f))
+                            .auroStaticCrystalSurface(CircleShape)
                             .clickable(
                                 interactionSource = settingsInteraction,
                                 indication = null,

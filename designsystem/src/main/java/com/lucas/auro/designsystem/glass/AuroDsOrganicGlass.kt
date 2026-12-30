@@ -34,10 +34,13 @@ import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.graphics.Shape
 import com.lucas.auro.designsystem.shape.ContinuousRoundedCornerShape
 import java.util.Locale
 import kotlin.math.roundToInt
@@ -46,7 +49,7 @@ import kotlin.math.roundToInt
  * Optical recipe matched strictly to the 10s reference crystal video (`pin_ref.mp4`):
  * - Pure neutral crystal with subtle physical volume (`glassLift`) over pure OLED black.
  * - Strictly inward (`-n`) convex lens refraction — never samples black voids outside the control.
- * - Razor-thin (`0.65dp`) light-reactive Fresnel hairline with zero dark crease moat.
+ * - Razor-thin light-reactive Fresnel hairline with zero dark crease moat.
  */
 @Immutable
 data class AuroDsOrganicGlassSpec(
@@ -93,9 +96,9 @@ data class AuroDsOrganicGlassSpec(
         /** User-calibrated organic crystal preset with subtle automatic bright-cover protection. */
         val Crystal = AuroDsOrganicGlassSpec(
             name = "Cristal Orgânico",
-            blur = 5.0.dp,
-            band = 16.4.dp,
-            bend = 17.0.dp,
+            blur = 2.1.dp,
+            band = 7.5.dp,
+            bend = 20.0.dp,
             causticStrength = 0.25f,
             ambientRim = 0.13f,
             rimWidth = 1.10.dp,
@@ -166,13 +169,52 @@ fun Modifier.auroBackdropSource(
         }
 }
 
+/**
+ * Lightweight Draw-phase crystal surface for controls resting directly over pure `#000000` OLED
+ * (where refraction over flat black is visually identical to the calibrated obsidian plate),
+ * preserving the exact `glassLift` volume, whisper top sheen, and vertical Fresnel hairline rim.
+ */
+fun Modifier.auroStaticCrystalSurface(
+    shape: Shape,
+    spec: AuroDsOrganicGlassSpec = AuroDsOrganicGlassSpec.Crystal,
+    reducedTransparency: Boolean = false
+): Modifier = this
+    .clip(shape)
+    .drawWithCache {
+        val basePlate = if (reducedTransparency) Color(0xFF141418) else Color(0xFF101013)
+        val sheenBrush = Brush.verticalGradient(
+            0.00f to Color.White.copy(alpha = 0.032f),
+            0.40f to Color.Transparent
+        )
+        val rimAlpha = spec.ambientRim.coerceIn(0.08f, 0.35f)
+        val rimWidthPx = spec.rimWidth.toPx().coerceAtLeast(0.5.dp.toPx())
+        val outline = shape.createOutline(size, layoutDirection, this)
+        val rimBrush = Brush.verticalGradient(
+            0.00f to Color.White.copy(alpha = rimAlpha * if (reducedTransparency) 1.25f else 1.0f),
+            0.45f to Color.White.copy(alpha = rimAlpha * 0.28f),
+            1.00f to Color.White.copy(alpha = rimAlpha * 0.40f)
+        )
+        onDrawBehind {
+            drawRect(basePlate)
+            if (!reducedTransparency) {
+                drawRect(sheenBrush)
+            }
+            drawOutline(
+                outline = outline,
+                brush = rimBrush,
+                style = Stroke(width = rimWidthPx)
+            )
+        }
+    }
+
 private class OriginHolder(var value: Offset = Offset.Zero)
 
 private const val AURO_CRYSTAL_GLASS_AGSL = """
 uniform shader uContent;
 uniform float2 uSize;
 uniform float  uPad;
-uniform float  uRadius;
+uniform float4 uRadii;
+uniform float  uExp;
 uniform float  uBand;
 uniform float  uBend;
 uniform float  uCaustic;
@@ -184,11 +226,15 @@ uniform float  uSaturation;
 uniform float  uAdaptiveDarken;
 uniform float  uAdaptiveStart;
 
-float sdSquircleBox(float2 p, float2 h, float r) {
+float sdSquircleBox4(float2 p, float2 h, float4 radii, float expVal) {
+    float rTop = (p.x < 0.0) ? radii.x : radii.y;
+    float rBot = (p.x < 0.0) ? radii.w : radii.z;
+    float r = (p.y < 0.0) ? rTop : rBot;
+    r = min(r, min(h.x, h.y));
     float2 q = abs(p) - h + float2(r);
     float2 pos = max(q, float2(0.0));
     float lp = (pos.x + pos.y > 0.0001)
-        ? pow(pow(max(pos.x, 0.00001), 3.2) + pow(max(pos.y, 0.00001), 3.2), 0.3125)
+        ? pow(pow(max(pos.x, 0.00001), expVal) + pow(max(pos.y, 0.00001), expVal), 1.0 / expVal)
         : 0.0;
     return min(max(q.x, q.y), 0.0) + lp - r;
 }
@@ -196,13 +242,12 @@ float sdSquircleBox(float2 p, float2 h, float r) {
 half4 main(float2 coord) {
     float2 h = uSize * 0.5;
     float2 p = coord - float2(uPad) - h;
-    float r = min(uRadius, min(h.x, h.y));
-    float d = sdSquircleBox(p, h, r);
+    float d = sdSquircleBox4(p, h, uRadii, uExp);
     if (d > 0.5) return half4(0.0);
 
     float2 n = float2(
-        sdSquircleBox(p + float2(1.0, 0.0), h, r) - sdSquircleBox(p - float2(1.0, 0.0), h, r),
-        sdSquircleBox(p + float2(0.0, 1.0), h, r) - sdSquircleBox(p - float2(0.0, 1.0), h, r));
+        sdSquircleBox4(p + float2(1.0, 0.0), h, uRadii, uExp) - sdSquircleBox4(p - float2(1.0, 0.0), h, uRadii, uExp),
+        sdSquircleBox4(p + float2(0.0, 1.0), h, uRadii, uExp) - sdSquircleBox4(p - float2(0.0, 1.0), h, uRadii, uExp));
     n /= max(length(n), 0.0001);
 
     // Strictly inward (-n) convex lens refraction — never pulls black void from outside the control
@@ -210,7 +255,8 @@ half4 main(float2 coord) {
     float band = min(safeBand, min(uSize.x, uSize.y) * 0.45);
     float t = clamp(1.0 + d / band, 0.0, 1.0);
     float bendCurve = pow(max(t, 0.00001), 2.2);
-    float2 sampleCoord = coord - n * (bendCurve * uBend * (band / safeBand));
+    float effBend = min(uBend, min(h.x, h.y) * 0.92);
+    float2 sampleCoord = coord - n * (bendCurve * effBend * (band / safeBand));
 
     float3 col = uContent.eval(sampleCoord).rgb;
 
@@ -245,12 +291,6 @@ half4 main(float2 coord) {
 
 /**
  * Reusable organic crystal glass container clipped to a continuous G2 squircle ([ContinuousRoundedCornerShape]).
- *
- * - Reduced transparency: opaque dark neutral surface with directional hairline rim (zero blur/refraction).
- * - Android 13+ (API 33+): single silky hardware Gaussian blur + strictly inward (`-n`) AGSL
- *   convex lens refraction + razor-thin light-reactive Fresnel hairline (zero dark moat).
- * - Android 12 (API 31–32): real live [RenderEffect.createBlurEffect] + subtle volume + thin hairline.
- * - Android 8–11 (API 26–30): dark obsidian translucent plate fallback with soft top sheen.
  */
 @Composable
 fun AuroDsOrganicGlassBox(
@@ -261,8 +301,51 @@ fun AuroDsOrganicGlassBox(
     modifier: Modifier = Modifier,
     content: @Composable BoxScope.() -> Unit
 ) {
-    val shape = remember(cornerRadius) {
-        ContinuousRoundedCornerShape(size = cornerRadius, cornerSmoothing = 0.6f)
+    AuroDsOrganicGlassBox(
+        backdropState = backdropState,
+        topStart = cornerRadius,
+        topEnd = cornerRadius,
+        bottomEnd = cornerRadius,
+        bottomStart = cornerRadius,
+        cornerSmoothing = 0.6f,
+        spec = spec,
+        reducedTransparency = reducedTransparency,
+        modifier = modifier,
+        content = content
+    )
+}
+
+/**
+ * Full 4-corner organic crystal glass container supporting asymmetric concentric corners
+ * (`cornerSmoothing = 0.6f` for G2 squircles, `0.0f` for true circles/pills).
+ *
+ * - Reduced transparency: opaque dark neutral surface with directional hairline rim (zero blur/refraction).
+ * - Android 13+ (API 33+): single silky hardware Gaussian blur + strictly inward (`-n`) AGSL
+ *   convex lens refraction + razor-thin light-reactive Fresnel hairline (zero dark moat).
+ * - Android 12 (API 31–32): real live [RenderEffect.createBlurEffect] + subtle volume + thin hairline.
+ * - Android 8–11 (API 26–30): dark obsidian translucent plate fallback with soft top sheen.
+ */
+@Composable
+fun AuroDsOrganicGlassBox(
+    backdropState: AuroDsBackdropState,
+    topStart: Dp,
+    topEnd: Dp,
+    bottomEnd: Dp,
+    bottomStart: Dp,
+    cornerSmoothing: Float = 0.6f,
+    spec: AuroDsOrganicGlassSpec = AuroDsOrganicGlassSpec.Crystal,
+    reducedTransparency: Boolean = false,
+    modifier: Modifier = Modifier,
+    content: @Composable BoxScope.() -> Unit
+) {
+    val shape = remember(topStart, topEnd, bottomEnd, bottomStart, cornerSmoothing) {
+        ContinuousRoundedCornerShape(
+            topStart = topStart,
+            topEnd = topEnd,
+            bottomEnd = bottomEnd,
+            bottomStart = bottomStart,
+            cornerSmoothing = cornerSmoothing
+        )
     }
 
     when {
@@ -278,7 +361,11 @@ fun AuroDsOrganicGlassBox(
             OrganicGlassApi33(
                 backdropState = backdropState,
                 shape = shape,
-                cornerRadius = cornerRadius,
+                topStart = topStart,
+                topEnd = topEnd,
+                bottomEnd = bottomEnd,
+                bottomStart = bottomStart,
+                cornerSmoothing = cornerSmoothing,
                 spec = spec,
                 modifier = modifier,
                 content = content
@@ -342,12 +429,17 @@ private fun OrganicGlassSolid(
 private fun OrganicGlassApi33(
     backdropState: AuroDsBackdropState,
     shape: ContinuousRoundedCornerShape,
-    cornerRadius: Dp,
+    topStart: Dp,
+    topEnd: Dp,
+    bottomEnd: Dp,
+    bottomStart: Dp,
+    cornerSmoothing: Float,
     spec: AuroDsOrganicGlassSpec,
     modifier: Modifier,
     content: @Composable BoxScope.() -> Unit
 ) {
     val density = LocalDensity.current
+    val layoutDirection = LocalLayoutDirection.current
     val originHolder = remember { OriginHolder() }
     var measuredSize by remember { mutableStateOf(IntSize.Zero) }
     val shader = remember { RuntimeShader(AURO_CRYSTAL_GLASS_AGSL) }
@@ -356,16 +448,46 @@ private fun OrganicGlassApi33(
     val maxPadPx = with(density) { 80.dp.toPx().roundToInt() }
     val pad = (blurPx * 2.2f).roundToInt().coerceIn(2, maxPadPx)
 
-    val effect = remember(measuredSize, spec, cornerRadius, density) {
+    val effect = remember(
+        measuredSize,
+        spec,
+        topStart,
+        topEnd,
+        bottomEnd,
+        bottomStart,
+        cornerSmoothing,
+        layoutDirection,
+        density
+    ) {
         if (measuredSize == IntSize.Zero) {
             null
         } else {
             with(density) {
-                val safeRadiusPx = cornerRadius.toPx()
-                    .coerceAtMost(minOf(measuredSize.width, measuredSize.height) * 0.5f)
-                shader.setFloatUniform("uSize", measuredSize.width.toFloat(), measuredSize.height.toFloat())
+                val isRtl = layoutDirection == LayoutDirection.Rtl
+                val w = measuredSize.width.toFloat()
+                val h = measuredSize.height.toFloat()
+                val tlRaw = (if (isRtl) topEnd else topStart).toPx()
+                val trRaw = (if (isRtl) topStart else topEnd).toPx()
+                val brRaw = (if (isRtl) bottomStart else bottomEnd).toPx()
+                val blRaw = (if (isRtl) bottomEnd else bottomStart).toPx()
+                val scale = minOf(
+                    if (tlRaw + trRaw > w && tlRaw + trRaw > 0f) w / (tlRaw + trRaw) else 1f,
+                    if (blRaw + brRaw > w && blRaw + brRaw > 0f) w / (blRaw + brRaw) else 1f,
+                    if (tlRaw + blRaw > h && tlRaw + blRaw > 0f) h / (tlRaw + blRaw) else 1f,
+                    if (trRaw + brRaw > h && trRaw + brRaw > 0f) h / (trRaw + brRaw) else 1f
+                ).coerceIn(0f, 1f)
+                val expVal = 2.0f + cornerSmoothing.coerceIn(0f, 1f) * 2.0f
+
+                shader.setFloatUniform("uSize", w, h)
                 shader.setFloatUniform("uPad", pad.toFloat())
-                shader.setFloatUniform("uRadius", safeRadiusPx)
+                shader.setFloatUniform(
+                    "uRadii",
+                    (tlRaw * scale).coerceAtLeast(0f),
+                    (trRaw * scale).coerceAtLeast(0f),
+                    (brRaw * scale).coerceAtLeast(0f),
+                    (blRaw * scale).coerceAtLeast(0f)
+                )
+                shader.setFloatUniform("uExp", expVal)
                 shader.setFloatUniform("uBand", spec.band.toPx())
                 shader.setFloatUniform("uBend", spec.bend.toPx())
                 shader.setFloatUniform("uCaustic", spec.causticStrength)

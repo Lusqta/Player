@@ -55,6 +55,13 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.lucas.auro.designsystem.components.auroPressScale
+import com.lucas.auro.designsystem.glass.AuroDsGlassIcon
+import com.lucas.auro.designsystem.glass.AuroDsGlassShadowSpec
+import com.lucas.auro.designsystem.glass.AuroDsGlassText
+import com.lucas.auro.designsystem.glass.AuroDsOrganicGlassBox
+import com.lucas.auro.designsystem.glass.AuroDsOrganicGlassSpec
+import com.lucas.auro.designsystem.glass.auroBackdropSource
+import com.lucas.auro.designsystem.glass.rememberAuroBackdropState
 import com.lucas.auro.designsystem.theme.AuroDs
 import com.lucas.auro.designsystem.theme.AuroDsAlbumAccent
 
@@ -67,7 +74,7 @@ data class AuroDsLyricLine(
 
 /**
  * Minimal editorial full-screen synchronized `.lrc` lyrics view (Etapa 4 — refined):
- * - Top bar only: artwork + title/artist, circular Play/Pause button, and collapse chevron.
+ * - Top bar only: artwork + title/artist, organic crystal Play/Pause circle, and collapse chevron.
  * - Uninterrupted lyrics all the way to the bottom edge (zero bottom buttons/bars).
  * - Apple Music depth-of-field: active line crisp white; inactive lines softly faded & blurred (API 31+),
  *   switching to crisp unblurred opacity hierarchy when Reduce Motion or [reducedTransparency] is enabled.
@@ -87,6 +94,8 @@ fun AuroDsLyricsScreen(
     albumAccent: AuroDsAlbumAccent = AuroDs.albumAccent,
     animateBackdrop: Boolean = true,
     reducedTransparency: Boolean = false,
+    glassSpec: AuroDsOrganicGlassSpec = AuroDsOrganicGlassSpec.Crystal,
+    shadowSpec: AuroDsGlassShadowSpec = AuroDsGlassShadowSpec.Default,
     onLineClick: (AuroDsLyricLine) -> Unit = {},
     onSeek: (Float) -> Unit = {},
     onPrevious: () -> Unit = {},
@@ -99,6 +108,13 @@ fun AuroDsLyricsScreen(
     val listState = rememberLazyListState()
     val reduceMotion = rememberSystemReduceMotion()
     val disableBlur = reduceMotion || reducedTransparency
+    val useGlassShadow = !reducedTransparency
+    val driftState = rememberAuroAmbientDriftState(animate = animateBackdrop && !reduceMotion)
+    val lyricsBackdropState = rememberAuroBackdropState(
+        backgroundColor = albumAccent.deepBackdrop
+    ) {
+        driftState.value
+    }
 
     LaunchedEffect(activeLineIndex, lines.size, reduceMotion) {
         if (lines.isNotEmpty() && activeLineIndex in lines.indices) {
@@ -117,31 +133,40 @@ fun AuroDsLyricsScreen(
     }
 
     Box(modifier = modifier.fillMaxSize()) {
-        // 1. Live atmospheric Player backdrop (reused with showHeroArtwork = false)
-        AuroDsPlayerBackdrop(
-            albumAccent = albumAccent,
-            animateBackdrop = animateBackdrop && !reduceMotion,
-            showHeroArtwork = false,
-            reducedTransparency = reducedTransparency,
-            artwork = artwork
-        )
-
-        // Subtle calming dark veil preserving album glow behind bright lyric typography
+        // 1. Live atmospheric Player backdrop + calming veil recorded into lyricsBackdropState
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .drawWithCache {
-                    val veil = Brush.verticalGradient(
-                        0.00f to Color.Black.copy(alpha = 0.24f),
-                        0.50f to Color.Black.copy(alpha = 0.14f),
-                        1.00f to Color.Black.copy(alpha = 0.30f)
-                    )
-                    onDrawBehind { drawRect(veil) }
-                }
-        )
+                .auroBackdropSource(
+                    state = lyricsBackdropState,
+                    backgroundColor = albumAccent.deepBackdrop
+                )
+        ) {
+            AuroDsPlayerBackdrop(
+                albumAccent = albumAccent,
+                animateBackdrop = animateBackdrop && !reduceMotion,
+                showHeroArtwork = false,
+                reducedTransparency = reducedTransparency,
+                ambientDriftState = driftState,
+                artwork = artwork
+            )
+
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .drawWithCache {
+                        val veil = Brush.verticalGradient(
+                            0.00f to Color.Black.copy(alpha = 0.24f),
+                            0.50f to Color.Black.copy(alpha = 0.14f),
+                            1.00f to Color.Black.copy(alpha = 0.30f)
+                        )
+                        onDrawBehind { drawRect(veil) }
+                    }
+            )
+        }
 
         Column(modifier = Modifier.fillMaxSize()) {
-            // 2. Clean top bar: track header + circular Play/Pause + collapse chevron
+            // 2. Clean top bar: track header + organic crystal Play/Pause + collapse chevron
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier
@@ -185,25 +210,38 @@ fun AuroDsLyricsScreen(
                 }
 
                 val playInteraction = remember { MutableInteractionSource() }
-                Box(
-                    contentAlignment = Alignment.Center,
+                AuroDsOrganicGlassBox(
+                    backdropState = lyricsBackdropState,
+                    topStart = 21.dp,
+                    topEnd = 21.dp,
+                    bottomEnd = 21.dp,
+                    bottomStart = 21.dp,
+                    cornerSmoothing = 0f,
+                    spec = glassSpec,
+                    reducedTransparency = reducedTransparency,
                     modifier = Modifier
                         .auroPressScale(playInteraction, pressedScale = 0.92f)
                         .size(42.dp)
-                        .clip(CircleShape)
-                        .background(Color.White.copy(alpha = 0.16f))
-                        .clickable(
-                            interactionSource = playInteraction,
-                            indication = null,
-                            onClick = onPlayPause
-                        )
                 ) {
-                    Icon(
-                        imageVector = if (isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
-                        contentDescription = if (isPlaying) "Pausar" else "Reproduzir",
-                        tint = Color.White,
-                        modifier = Modifier.size(22.dp)
-                    )
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .clickable(
+                                interactionSource = playInteraction,
+                                indication = null,
+                                onClick = onPlayPause
+                            )
+                    ) {
+                        AuroDsGlassIcon(
+                            imageVector = if (isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                            contentDescription = if (isPlaying) "Pausar" else "Reproduzir",
+                            tint = Color.White,
+                            iconSize = 22.dp,
+                            shadowSpec = shadowSpec,
+                            enableShadow = useGlassShadow
+                        )
+                    }
                 }
 
                 Spacer(Modifier.width(6.dp))
@@ -255,20 +293,39 @@ fun AuroDsLyricsScreen(
                         textAlign = TextAlign.Center
                     )
                     Spacer(Modifier.height(18.dp))
-                    Box(
-                        contentAlignment = Alignment.Center,
+                    val backPillInteraction = remember { MutableInteractionSource() }
+                    AuroDsOrganicGlassBox(
+                        backdropState = lyricsBackdropState,
+                        topStart = 22.dp,
+                        topEnd = 22.dp,
+                        bottomEnd = 22.dp,
+                        bottomStart = 22.dp,
+                        cornerSmoothing = 0f,
+                        spec = glassSpec,
+                        reducedTransparency = reducedTransparency,
                         modifier = Modifier
+                            .auroPressScale(backPillInteraction, pressedScale = 0.95f)
                             .height(44.dp)
-                            .clip(AuroDs.shapes.pill)
-                            .background(AuroDs.controlMaterial.restingFill)
-                            .clickable(onClick = onClose)
-                            .padding(horizontal = 20.dp)
                     ) {
-                        Text(
-                            text = "Voltar ao player",
-                            style = AuroDs.typography.label.copy(fontWeight = FontWeight.SemiBold),
-                            color = Color.White
-                        )
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .clickable(
+                                    interactionSource = backPillInteraction,
+                                    indication = null,
+                                    onClick = onClose
+                                )
+                                .padding(horizontal = 20.dp)
+                        ) {
+                            AuroDsGlassText(
+                                text = "Voltar ao player",
+                                style = AuroDs.typography.label.copy(fontWeight = FontWeight.SemiBold),
+                                color = Color.White,
+                                shadowSpec = shadowSpec,
+                                enableShadow = useGlassShadow
+                            )
+                        }
                     }
                 }
             } else {

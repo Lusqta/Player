@@ -161,7 +161,7 @@ fun AuroDsBottomBar(
     val isSeamlessProgressive = useProgressiveGlass &&
         spec.topCurve == AuroDsBottomBarTopCurve.STRAIGHT &&
         spec.topBorder == AuroDsBottomBarTopBorder.NONE
-    val topFadeApron = if (isSeamlessProgressive) 12.dp else 0.dp
+    val topFadeApron = 0.dp
 
     val resolvedActive = spec.resolvedActiveStyle()
     val originHolder = remember { BarOriginHolder() }
