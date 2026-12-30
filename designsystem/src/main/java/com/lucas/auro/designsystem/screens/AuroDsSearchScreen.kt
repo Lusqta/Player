@@ -1,7 +1,14 @@
 package com.lucas.auro.designsystem.screens
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -21,16 +28,16 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
-import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.material.icons.automirrored.rounded.QueueMusic
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Favorite
+import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.GraphicEq
-import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.SearchOff
@@ -44,11 +51,15 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.lucas.auro.designsystem.components.AuroDsAlbumGridTile
+import com.lucas.auro.designsystem.components.AuroDsRowSwipeAction
+import com.lucas.auro.designsystem.components.AuroDsSwipeableTrackRow
 import com.lucas.auro.designsystem.components.auroPressScale
 import com.lucas.auro.designsystem.glass.AuroDsOrganicGlassSpec
 import com.lucas.auro.designsystem.glass.auroStaticCrystalSurface
@@ -95,6 +106,7 @@ data class AuroDsSearchTrackHit(
  * - Estado inicial com buscas recentes + grade 2 colunas de tocados recentemente.
  * - Resultados agrupados com capas quadradas `0.dp`, artistas circulares e tempos `tnum`.
  */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun AuroDsSearchScreen(
     query: String,
@@ -119,11 +131,16 @@ fun AuroDsSearchScreen(
     glassSpec: AuroDsOrganicGlassSpec = AuroDsOrganicGlassSpec.Buttons,
     reducedTransparency: Boolean = false,
     listState: LazyListState = rememberLazyListState(),
+    favoriteTrackIds: Set<String> = emptySet(),
+    onTrackSwipeQueue: ((AuroDsSearchTrackHit) -> Unit)? = null,
+    onTrackSwipeFavorite: ((AuroDsSearchTrackHit) -> Unit)? = null,
     artwork: @Composable (Int) -> Unit,
     artistArtwork: @Composable (AuroDsSearchArtistHit) -> Unit
 ) {
     val spacing = AuroDs.spacing
+    val haptic = LocalHapticFeedback.current
     val chipShape = ContinuousRoundedCornerShape(12.dp, 0.6f)
+    val recentPillShape = ContinuousRoundedCornerShape(18.dp, 0.6f)
     val showArtists = (selectedFilter == AuroDsSearchFilter.ALL || selectedFilter == AuroDsSearchFilter.ARTISTS) && matchedArtists.isNotEmpty()
     val showAlbums = (selectedFilter == AuroDsSearchFilter.ALL || selectedFilter == AuroDsSearchFilter.ALBUMS) && matchedAlbums.isNotEmpty()
     val showTracks = (selectedFilter == AuroDsSearchFilter.ALL || selectedFilter == AuroDsSearchFilter.TRACKS) && matchedTracks.isNotEmpty()
@@ -236,43 +253,50 @@ fun AuroDsSearchScreen(
             }
         }
 
-        Spacer(Modifier.height(12.dp))
-
-        // Filter chips (tonal elevation without border + tactile press scale)
-        LazyRow(
-            contentPadding = PaddingValues(horizontal = spacing.screenHorizontal),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            modifier = Modifier.fillMaxWidth()
+        // Filter chips revealed progressively ONLY while typing (#4)
+        AnimatedVisibility(
+            visible = query.isNotBlank(),
+            enter = expandVertically() + fadeIn(),
+            exit = shrinkVertically() + fadeOut()
         ) {
-            items(
-                items = AuroDsSearchFilter.entries,
-                key = { it.name },
-                contentType = { "search_filter" }
-            ) { filter ->
-                val selected = filter == selectedFilter
-                val chipInteraction = remember { MutableInteractionSource() }
-                Box(
-                    contentAlignment = Alignment.Center,
-                    modifier = Modifier
-                        .auroPressScale(chipInteraction, pressedScale = 0.94f)
-                        .defaultMinSize(minHeight = 36.dp)
-                        .clip(chipShape)
-                        .background(if (selected) Color.White else AuroDs.colors.surface)
-                        .clickable(
-                            interactionSource = chipInteraction,
-                            indication = null,
-                            onClick = { onFilterChange(filter) }
-                        )
-                        .padding(horizontal = 14.dp, vertical = 8.dp)
+            Column(modifier = Modifier.fillMaxWidth()) {
+                Spacer(Modifier.height(12.dp))
+                LazyRow(
+                    contentPadding = PaddingValues(horizontal = spacing.screenHorizontal),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.fillMaxWidth()
                 ) {
-                    Text(
-                        text = filter.label,
-                        style = AuroDs.typography.label.copy(
-                            fontSize = 13.sp,
-                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium
-                        ),
-                        color = if (selected) Color.Black else AuroDs.colors.textSecondary
-                    )
+                    items(
+                        items = AuroDsSearchFilter.entries,
+                        key = { it.name },
+                        contentType = { "search_filter" }
+                    ) { filter ->
+                        val selected = filter == selectedFilter
+                        val chipInteraction = remember { MutableInteractionSource() }
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier
+                                .auroPressScale(chipInteraction, pressedScale = 0.94f)
+                                .defaultMinSize(minHeight = 36.dp)
+                                .clip(chipShape)
+                                .background(if (selected) Color.White else AuroDs.colors.surface)
+                                .clickable(
+                                    interactionSource = chipInteraction,
+                                    indication = null,
+                                    onClick = { onFilterChange(filter) }
+                                )
+                                .padding(horizontal = 14.dp, vertical = 8.dp)
+                        ) {
+                            Text(
+                                text = filter.label,
+                                style = AuroDs.typography.label.copy(
+                                    fontSize = 13.sp,
+                                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium
+                                ),
+                                color = if (selected) Color.Black else AuroDs.colors.textSecondary
+                            )
+                        }
+                    }
                 }
             }
         }
@@ -298,11 +322,11 @@ fun AuroDsSearchScreen(
                                     start = spacing.screenHorizontal,
                                     end = 8.dp,
                                     top = 12.dp,
-                                    bottom = 4.dp
+                                    bottom = 8.dp
                                 )
                         ) {
                             Text(
-                                text = "Buscas recentes",
+                                text = "Recentes",
                                 style = AuroDs.typography.title,
                                 color = AuroDs.colors.textPrimary,
                                 modifier = Modifier.weight(1f)
@@ -319,58 +343,49 @@ fun AuroDsSearchScreen(
                         }
                     }
 
-                    itemsIndexed(
-                        items = recentQueries,
-                        key = { idx, term -> "rq_${idx}_$term" },
-                        contentType = { _, _ -> "recent_query" }
-                    ) { idx, term ->
-                        Column(modifier = Modifier.fillMaxWidth()) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(48.dp)
-                                    .clickable { onRecentQueryClick(term) }
-                                    .padding(start = spacing.screenHorizontal, end = 6.dp)
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.History,
-                                    contentDescription = null,
-                                    tint = AuroDs.colors.textTertiary,
-                                    modifier = Modifier.size(18.dp)
-                                )
-                                Spacer(Modifier.width(12.dp))
-                                Text(
-                                    text = term,
-                                    style = AuroDs.typography.body,
-                                    color = AuroDs.colors.textPrimary,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.weight(1f)
-                                )
+                    // Compact horizontal strip of recent queries elevating album art (#4)
+                    item(key = "recent_queries_strip", contentType = "recent_strip") {
+                        LazyRow(
+                            contentPadding = PaddingValues(horizontal = spacing.screenHorizontal),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(bottom = 6.dp)
+                        ) {
+                            items(
+                                items = recentQueries,
+                                key = { "rq_$it" },
+                                contentType = { "recent_pill" }
+                            ) { term ->
+                                val pillInteraction = remember(term) { MutableInteractionSource() }
                                 Box(
                                     contentAlignment = Alignment.Center,
                                     modifier = Modifier
-                                        .size(44.dp)
-                                        .clip(CircleShape)
-                                        .clickable { onRemoveRecentQuery(term) }
+                                        .auroPressScale(pillInteraction, pressedScale = 0.94f)
+                                        .defaultMinSize(minHeight = 36.dp)
+                                        .clip(recentPillShape)
+                                        .background(AuroDs.colors.surface)
+                                        .combinedClickable(
+                                            interactionSource = pillInteraction,
+                                            indication = null,
+                                            onClick = { onRecentQueryClick(term) },
+                                            onLongClick = {
+                                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                                onRemoveRecentQuery(term)
+                                            }
+                                        )
+                                        .padding(horizontal = 14.dp, vertical = 8.dp)
                                 ) {
-                                    Icon(
-                                        imageVector = Icons.Rounded.Close,
-                                        contentDescription = "Remover $term",
-                                        tint = AuroDs.colors.textTertiary,
-                                        modifier = Modifier.size(16.dp)
+                                    Text(
+                                        text = term,
+                                        style = AuroDs.typography.label.copy(
+                                            fontSize = 13.sp,
+                                            fontWeight = FontWeight.Medium
+                                        ),
+                                        color = AuroDs.colors.textPrimary,
+                                        maxLines = 1
                                     )
                                 }
-                            }
-                            if (idx < recentQueries.lastIndex) {
-                                Box(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(start = 46.dp, end = spacing.screenHorizontal)
-                                        .height(0.5.dp)
-                                        .background(AuroDs.colors.border.copy(alpha = 0.6f))
-                                )
                             }
                         }
                     }
@@ -385,23 +400,24 @@ fun AuroDsSearchScreen(
                             modifier = Modifier.padding(
                                 start = spacing.screenHorizontal,
                                 end = spacing.screenHorizontal,
-                                top = 22.dp,
+                                top = 18.dp,
                                 bottom = spacing.sm
                             )
                         )
                     }
 
                     val pairs = recentAlbums.chunked(spacing.albumGridColumns)
-                    itemsIndexed(
+                    items(
                         items = pairs,
-                        key = { rowIdx, pair -> "sr_row_${rowIdx}_${pair.first().id}" },
-                        contentType = { _, _ -> "recent_album_row" }
-                    ) { rowIdx, pair ->
+                        key = { pair -> "sr_row_${pair.first().id}" },
+                        contentType = { "recent_album_row" }
+                    ) { pair ->
                         Row(
                             horizontalArrangement = Arrangement.spacedBy(spacing.itemGap),
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .padding(horizontal = spacing.screenHorizontal)
+                                .padding(bottom = spacing.itemGap)
                         ) {
                             pair.forEach { album ->
                                 AuroDsAlbumGridTile(
@@ -417,9 +433,6 @@ fun AuroDsSearchScreen(
                             if (pair.size < spacing.albumGridColumns) {
                                 Spacer(Modifier.weight(1f))
                             }
-                        }
-                        if (rowIdx < pairs.lastIndex) {
-                            Spacer(Modifier.height(spacing.itemGap))
                         }
                     }
                 }
@@ -466,65 +479,48 @@ fun AuroDsSearchScreen(
                             )
                         )
                     }
-                    itemsIndexed(
+                    items(
                         items = matchedArtists,
-                        key = { _, item -> "hit_artist_${item.id}" },
-                        contentType = { _, _ -> "artist_hit" }
-                    ) { idx, hit ->
-                        Column(modifier = Modifier.fillMaxWidth()) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
+                        key = { item -> "hit_artist_${item.id}" },
+                        contentType = { "artist_hit" }
+                    ) { hit ->
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .defaultMinSize(minHeight = spacing.trackRowHeight)
+                                .clickable { onArtistClick(hit) }
+                                .padding(horizontal = spacing.screenHorizontal, vertical = 8.dp)
+                        ) {
+                            Box(
                                 modifier = Modifier
-                                    .fillMaxWidth()
-                                    .defaultMinSize(minHeight = spacing.trackRowHeight)
-                                    .clickable { onArtistClick(hit) }
-                                    .padding(horizontal = spacing.screenHorizontal, vertical = 8.dp)
+                                    .size(spacing.trackThumbSize)
+                                    .clip(CircleShape)
                             ) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(spacing.trackThumbSize)
-                                        .clip(CircleShape)
-                                ) {
-                                    artistArtwork(hit)
-                                }
-                                Spacer(Modifier.width(12.dp))
-                                Column(modifier = Modifier.weight(1f)) {
+                                artistArtwork(hit)
+                            }
+                            Spacer(Modifier.width(12.dp))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = hit.name,
+                                    style = AuroDs.typography.label.copy(
+                                        fontSize = 15.sp,
+                                        fontWeight = FontWeight.Medium
+                                    ),
+                                    color = AuroDs.colors.textPrimary,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                if (hit.subtitle.isNotBlank()) {
+                                    Spacer(Modifier.height(2.dp))
                                     Text(
-                                        text = hit.name,
-                                        style = AuroDs.typography.label.copy(
-                                            fontSize = 15.sp,
-                                            fontWeight = FontWeight.Medium
-                                        ),
-                                        color = AuroDs.colors.textPrimary,
+                                        text = hit.subtitle,
+                                        style = AuroDs.typography.caption,
+                                        color = AuroDs.colors.textSecondary,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis
                                     )
-                                    if (hit.subtitle.isNotBlank()) {
-                                        Spacer(Modifier.height(2.dp))
-                                        Text(
-                                            text = hit.subtitle,
-                                            style = AuroDs.typography.caption,
-                                            color = AuroDs.colors.textSecondary,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
-                                    }
                                 }
-                                Icon(
-                                    imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
-                                    contentDescription = null,
-                                    tint = AuroDs.colors.textTertiary,
-                                    modifier = Modifier.size(18.dp)
-                                )
-                            }
-                            if (idx < matchedArtists.lastIndex) {
-                                Box(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(start = 72.dp, end = spacing.screenHorizontal)
-                                        .height(0.5.dp)
-                                        .background(AuroDs.colors.border.copy(alpha = 0.6f))
-                                )
                             }
                         }
                     }
@@ -544,63 +540,46 @@ fun AuroDsSearchScreen(
                             )
                         )
                     }
-                    itemsIndexed(
+                    items(
                         items = matchedAlbums,
-                        key = { _, item -> "hit_album_${item.id}" },
-                        contentType = { _, _ -> "album_hit" }
-                    ) { idx, hit ->
-                        Column(modifier = Modifier.fillMaxWidth()) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
+                        key = { item -> "hit_album_${item.id}" },
+                        contentType = { "album_hit" }
+                    ) { hit ->
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .defaultMinSize(minHeight = spacing.trackRowHeight)
+                                .clickable { onAlbumClick(hit) }
+                                .padding(horizontal = spacing.screenHorizontal, vertical = 8.dp)
+                        ) {
+                            Box(
                                 modifier = Modifier
-                                    .fillMaxWidth()
-                                    .defaultMinSize(minHeight = spacing.trackRowHeight)
-                                    .clickable { onAlbumClick(hit) }
-                                    .padding(horizontal = spacing.screenHorizontal, vertical = 8.dp)
+                                    .size(spacing.trackThumbSize)
+                                    .clip(AuroDs.shapes.artwork)
                             ) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(spacing.trackThumbSize)
-                                        .clip(AuroDs.shapes.artwork)
-                                ) {
-                                    artwork(hit.albumIndex)
-                                }
-                                Spacer(Modifier.width(12.dp))
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        text = hit.title,
-                                        style = AuroDs.typography.label.copy(
-                                            fontSize = 15.sp,
-                                            fontWeight = FontWeight.Medium
-                                        ),
-                                        color = AuroDs.colors.textPrimary,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                    Spacer(Modifier.height(2.dp))
-                                    Text(
-                                        text = "${hit.artist} · ${hit.year}",
-                                        style = AuroDs.typography.numeric.copy(
-                                            color = AuroDs.colors.textSecondary
-                                        ),
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                }
-                                Icon(
-                                    imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
-                                    contentDescription = null,
-                                    tint = AuroDs.colors.textTertiary,
-                                    modifier = Modifier.size(18.dp)
-                                )
+                                artwork(hit.albumIndex)
                             }
-                            if (idx < matchedAlbums.lastIndex) {
-                                Box(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(start = 72.dp, end = spacing.screenHorizontal)
-                                        .height(0.5.dp)
-                                        .background(AuroDs.colors.border.copy(alpha = 0.6f))
+                            Spacer(Modifier.width(12.dp))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = hit.title,
+                                    style = AuroDs.typography.label.copy(
+                                        fontSize = 15.sp,
+                                        fontWeight = FontWeight.Medium
+                                    ),
+                                    color = AuroDs.colors.textPrimary,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Spacer(Modifier.height(2.dp))
+                                Text(
+                                    text = "${hit.artist} · ${hit.year}",
+                                    style = AuroDs.typography.numeric.copy(
+                                        color = AuroDs.colors.textSecondary
+                                    ),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
                                 )
                             }
                         }
@@ -621,19 +600,48 @@ fun AuroDsSearchScreen(
                             )
                         )
                     }
-                    itemsIndexed(
+                    items(
                         items = matchedTracks,
-                        key = { _, item -> "hit_track_${item.id}" },
-                        contentType = { _, _ -> "track_hit" }
-                    ) { idx, hit ->
+                        key = { item -> "hit_track_${item.id}" },
+                        contentType = { "track_hit" }
+                    ) { hit ->
                         val isActive = hit.id == activeTrackId
-                        Column(modifier = Modifier.fillMaxWidth()) {
+                        val isTrackFav = hit.id in favoriteTrackIds
+                        val queueAction = if (onTrackSwipeQueue != null) {
+                            AuroDsRowSwipeAction(
+                                label = "Fila",
+                                icon = Icons.AutoMirrored.Rounded.QueueMusic,
+                                tint = Color.White,
+                                containerColor = Color.White.copy(alpha = 0.16f)
+                            )
+                        } else null
+                        val favAction = if (onTrackSwipeFavorite != null) {
+                            AuroDsRowSwipeAction(
+                                label = if (isTrackFav) "Desfavoritar" else "Favoritar",
+                                icon = if (isTrackFav) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
+                                tint = Color.White,
+                                containerColor = Color.White.copy(alpha = 0.14f)
+                            )
+                        } else null
+
+                        AuroDsSwipeableTrackRow(
+                            startAction = queueAction,
+                            onStartAction = onTrackSwipeQueue?.let { handler -> { handler(hit) } },
+                            endAction = favAction,
+                            onEndAction = onTrackSwipeFavorite?.let { handler -> { handler(hit) } }
+                        ) {
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .defaultMinSize(minHeight = spacing.trackRowHeight)
-                                    .clickable { onTrackClick(hit) }
+                                    .combinedClickable(
+                                        onClick = { onTrackClick(hit) },
+                                        onLongClick = {
+                                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                            onTrackMenuClick(hit)
+                                        }
+                                    )
                                     .padding(start = spacing.screenHorizontal, end = 6.dp, top = 8.dp, bottom = 8.dp)
                             ) {
                                 Box(
@@ -696,15 +704,6 @@ fun AuroDsSearchScreen(
                                         modifier = Modifier.size(18.dp)
                                     )
                                 }
-                            }
-                            if (idx < matchedTracks.lastIndex) {
-                                Box(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(start = 72.dp, end = spacing.screenHorizontal)
-                                        .height(0.5.dp)
-                                        .background(AuroDs.colors.border.copy(alpha = 0.6f))
-                                )
                             }
                         }
                     }

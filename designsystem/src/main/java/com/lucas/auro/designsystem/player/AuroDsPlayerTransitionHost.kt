@@ -330,6 +330,7 @@ fun AuroDsPlayerTransitionHost(
                         },
                         onPlayPause = onPlayPause,
                         onNext = onNext,
+                        onPrevious = onPrevious,
                         artwork = artwork
                     )
                 }

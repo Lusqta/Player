@@ -1,7 +1,8 @@
 package com.lucas.auro.designsystem.components
 
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -24,6 +25,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -33,6 +36,7 @@ import com.lucas.auro.designsystem.theme.AuroDs
  * Balanced-density track list row (60.dp height, 44.dp square artwork, tabular duration).
  * Shows an inline audio-bars indicator when [isActive] is true so state never relies on color alone.
  */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun AuroDsTrackRow(
     title: String,
@@ -42,9 +46,11 @@ fun AuroDsTrackRow(
     modifier: Modifier = Modifier,
     isActive: Boolean = false,
     useAccentColor: Boolean = false,
+    onLongClick: (() -> Unit)? = null,
     artwork: @Composable () -> Unit
 ) {
     val spacing = AuroDs.spacing
+    val haptic = LocalHapticFeedback.current
     val activeTint = if (useAccentColor) AuroDs.albumAccent.vibrant else AuroDs.colors.textPrimary
     val titleColor = if (isActive) activeTint else AuroDs.colors.textPrimary
 
@@ -53,7 +59,15 @@ fun AuroDsTrackRow(
         modifier = modifier
             .fillMaxWidth()
             .height(spacing.trackRowHeight)
-            .clickable(onClick = onClick)
+            .combinedClickable(
+                onClick = onClick,
+                onLongClick = onLongClick?.let { handler ->
+                    {
+                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                        handler()
+                    }
+                }
+            )
             .padding(horizontal = spacing.screenHorizontal)
     ) {
         Box(
@@ -112,6 +126,7 @@ fun AuroDsTrackRow(
  * Square 1:1 album cover tile for Balanced-Density 2-column grids.
  * Stays strictly monochrome in neutral browsing views (#3) with a subtle dark playing pill on active covers.
  */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun AuroDsAlbumGridTile(
     title: String,
@@ -119,16 +134,24 @@ fun AuroDsAlbumGridTile(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     isSelected: Boolean = false,
+    onLongClick: (() -> Unit)? = null,
     artwork: @Composable () -> Unit
 ) {
     val interactionSource = remember { MutableInteractionSource() }
+    val haptic = LocalHapticFeedback.current
     Column(
         modifier = modifier
             .auroPressScale(interactionSource, pressedScale = 0.97f, pressedAlpha = 0.92f)
-            .clickable(
+            .combinedClickable(
                 interactionSource = interactionSource,
                 indication = null,
-                onClick = onClick
+                onClick = onClick,
+                onLongClick = onLongClick?.let { handler ->
+                    {
+                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                        handler()
+                    }
+                }
             )
     ) {
         Box(

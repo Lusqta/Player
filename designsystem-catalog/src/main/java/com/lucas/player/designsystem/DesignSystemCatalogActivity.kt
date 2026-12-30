@@ -263,8 +263,7 @@ private val SAMPLE_MENU_ACTIONS = listOf(
     AuroDsMenuAction("playlist", "Adicionar à playlist", Icons.AutoMirrored.Rounded.PlaylistAdd, group = 0),
     AuroDsMenuAction("album", "Ir ao álbum", Icons.Rounded.Album, group = 1),
     AuroDsMenuAction("artist", "Ir ao artista", Icons.Rounded.Person, group = 1),
-    AuroDsMenuAction("track_info", "Informações da faixa", Icons.Rounded.Info, group = 2),
-    AuroDsMenuAction("audio_info", "Informações do arquivo de áudio", Icons.Rounded.GraphicEq, group = 2)
+    AuroDsMenuAction("audio_info", "Detalhes da faixa e áudio", Icons.Rounded.Info, group = 2)
 )
 
 private fun sampleAlbumYear(albumIndex: Int): String = when (albumIndex) {
@@ -276,38 +275,38 @@ private fun sampleAlbumYear(albumIndex: Int): String = when (albumIndex) {
 
 private fun sampleAlbumTracks(albumIndex: Int): List<AuroDsAlbumTrack> = when (albumIndex) {
     0 -> listOf(
-        AuroDsAlbumTrack("sza_1", 1, "SOS", "SZA", "1:57", isExplicit = true),
-        AuroDsAlbumTrack("sza_2", 2, "Kill Bill", "SZA", "2:33"),
-        AuroDsAlbumTrack("sza_3", 3, "Seek & Destroy", "SZA", "3:23", isExplicit = true),
-        AuroDsAlbumTrack("sza_4", 4, "Low", "SZA", "3:01", isExplicit = true),
-        AuroDsAlbumTrack("sza_5", 5, "Love Language", "SZA", "3:03"),
-        AuroDsAlbumTrack("sza_6", 6, "Blind", "SZA", "2:30"),
-        AuroDsAlbumTrack("sza_7", 7, "Used ft. Don Toliver", "SZA, Don Toliver", "2:26"),
-        AuroDsAlbumTrack("sza_8", 8, "Snooze", "SZA", "3:21")
+        AuroDsAlbumTrack("sza_1", 1, "SOS", "SZA", "1:57", isExplicit = true, albumTitle = "SOS"),
+        AuroDsAlbumTrack("sza_2", 2, "Kill Bill", "SZA", "2:33", albumTitle = "SOS"),
+        AuroDsAlbumTrack("sza_3", 3, "Seek & Destroy", "SZA", "3:23", isExplicit = true, albumTitle = "SOS"),
+        AuroDsAlbumTrack("sza_4", 4, "Low", "SZA", "3:01", isExplicit = true, albumTitle = "SOS"),
+        AuroDsAlbumTrack("sza_5", 5, "Love Language", "SZA", "3:03", albumTitle = "SOS"),
+        AuroDsAlbumTrack("sza_6", 6, "Blind", "SZA", "2:30", albumTitle = "SOS"),
+        AuroDsAlbumTrack("sza_7", 7, "Used ft. Don Toliver", "SZA, Don Toliver", "2:26", albumTitle = "SOS"),
+        AuroDsAlbumTrack("sza_8", 8, "Snooze", "SZA", "3:21", albumTitle = "SOS")
     )
     1 -> listOf(
-        AuroDsAlbumTrack("m83_1", 1, "Intro", "M83, Zola Jesus", "5:22"),
-        AuroDsAlbumTrack("m83_2", 2, "Midnight City", "M83", "4:03"),
-        AuroDsAlbumTrack("m83_3", 3, "Reunion", "M83", "3:55"),
-        AuroDsAlbumTrack("m83_4", 4, "Wait", "M83", "5:43"),
-        AuroDsAlbumTrack("m83_5", 5, "Raconte-moi une histoire", "M83", "4:04"),
-        AuroDsAlbumTrack("m83_6", 6, "Outro", "M83", "4:07")
+        AuroDsAlbumTrack("m83_1", 1, "Intro", "M83, Zola Jesus", "5:22", albumTitle = "Hurry Up, We're Dreaming"),
+        AuroDsAlbumTrack("m83_2", 2, "Midnight City", "M83", "4:03", albumTitle = "Hurry Up, We're Dreaming"),
+        AuroDsAlbumTrack("m83_3", 3, "Reunion", "M83", "3:55", albumTitle = "Hurry Up, We're Dreaming"),
+        AuroDsAlbumTrack("m83_4", 4, "Wait", "M83", "5:43", albumTitle = "Hurry Up, We're Dreaming"),
+        AuroDsAlbumTrack("m83_5", 5, "Raconte-moi une histoire", "M83", "4:04", albumTitle = "Hurry Up, We're Dreaming"),
+        AuroDsAlbumTrack("m83_6", 6, "Outro", "M83", "4:07", albumTitle = "Hurry Up, We're Dreaming")
     )
     2 -> listOf(
-        AuroDsAlbumTrack("dp_1", 1, "Give Life Back to Music", "Daft Punk", "4:35"),
-        AuroDsAlbumTrack("dp_2", 2, "Instant Crush", "Daft Punk, Julian Casablancas", "5:37"),
-        AuroDsAlbumTrack("dp_3", 3, "Lose Yourself to Dance", "Daft Punk, Pharrell", "5:53"),
-        AuroDsAlbumTrack("dp_4", 4, "Get Lucky", "Daft Punk, Pharrell", "6:09"),
-        AuroDsAlbumTrack("dp_5", 5, "Touch", "Daft Punk, Paul Williams", "8:18"),
-        AuroDsAlbumTrack("dp_6", 6, "Contact", "Daft Punk", "6:21")
+        AuroDsAlbumTrack("dp_1", 1, "Give Life Back to Music", "Daft Punk", "4:35", albumTitle = "Random Access Memories"),
+        AuroDsAlbumTrack("dp_2", 2, "Instant Crush", "Daft Punk, Julian Casablancas", "5:37", albumTitle = "Random Access Memories"),
+        AuroDsAlbumTrack("dp_3", 3, "Lose Yourself to Dance", "Daft Punk, Pharrell", "5:53", albumTitle = "Random Access Memories"),
+        AuroDsAlbumTrack("dp_4", 4, "Get Lucky", "Daft Punk, Pharrell", "6:09", albumTitle = "Random Access Memories"),
+        AuroDsAlbumTrack("dp_5", 5, "Touch", "Daft Punk, Paul Williams", "8:18", albumTitle = "Random Access Memories"),
+        AuroDsAlbumTrack("dp_6", 6, "Contact", "Daft Punk", "6:21", albumTitle = "Random Access Memories")
     )
     else -> listOf(
-        AuroDsAlbumTrack("ti_1", 1, "Let It Happen", "Tame Impala", "7:46"),
-        AuroDsAlbumTrack("ti_2", 2, "The Moment", "Tame Impala", "4:15"),
-        AuroDsAlbumTrack("ti_3", 3, "Yes I'm Changing", "Tame Impala", "4:30"),
-        AuroDsAlbumTrack("ti_4", 4, "Eventually", "Tame Impala", "5:18"),
-        AuroDsAlbumTrack("ti_5", 5, "The Less I Know the Better", "Tame Impala", "3:36"),
-        AuroDsAlbumTrack("ti_6", 6, "New Person, Same Old Mistakes", "Tame Impala", "6:03")
+        AuroDsAlbumTrack("ti_1", 1, "Let It Happen", "Tame Impala", "7:46", albumTitle = "Currents"),
+        AuroDsAlbumTrack("ti_2", 2, "The Moment", "Tame Impala", "4:15", albumTitle = "Currents"),
+        AuroDsAlbumTrack("ti_3", 3, "Yes I'm Changing", "Tame Impala", "4:30", albumTitle = "Currents"),
+        AuroDsAlbumTrack("ti_4", 4, "Eventually", "Tame Impala", "5:18", albumTitle = "Currents"),
+        AuroDsAlbumTrack("ti_5", 5, "The Less I Know the Better", "Tame Impala", "3:36", albumTitle = "Currents"),
+        AuroDsAlbumTrack("ti_6", 6, "New Person, Same Old Mistakes", "Tame Impala", "6:03", albumTitle = "Currents")
     )
 }
 
@@ -431,6 +430,15 @@ internal fun CatalogRoot(
     var progress by remember { mutableFloatStateOf(if (initialShowLyrics) 0.28f else 0.045f) }
     var queue by remember { mutableStateOf(initialQueueItems()) }
     var lastClearedQueue by remember { mutableStateOf<List<AuroDsQueueItem>?>(null) }
+    var undoQueueMessage by remember { mutableStateOf("Fila limpa") }
+    var favoriteTrackIds by remember { mutableStateOf(setOf("sza_2", "m83_2")) }
+    var toastMessage by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(toastMessage) {
+        if (toastMessage != null) {
+            delay(2400L)
+            toastMessage = null
+        }
+    }
     var isShuffleEnabled by remember { mutableStateOf(false) }
     var repeatMode by remember { mutableStateOf(AuroDsRepeatMode.OFF) }
     var tunedMiniGlassSpec by remember { mutableStateOf(AuroDsOrganicGlassSpec.Crystal) }
@@ -683,7 +691,7 @@ internal fun CatalogRoot(
 
                                 CatalogHomeRoute.LIBRARY -> AuroDsLibraryScreen(
                                     totalTracksCount = 1284,
-                                    folderSummary = "Música · FLAC",
+                                    folderSummary = null,
                                     categories = libraryCategories,
                                     pinnedItems = remember { sampleLibraryPins() },
                                     recentItems = remember { sampleLibraryRecents() },
@@ -763,6 +771,22 @@ internal fun CatalogRoot(
                                         glassSpec = tunedButtonGlassSpec,
                                         reducedTransparency = reducedTransparency,
                                         listState = searchListState,
+                                        favoriteTrackIds = favoriteTrackIds,
+                                        onTrackSwipeQueue = { hit ->
+                                            queue = queue + AuroDsQueueItem(
+                                                id = "q_${System.nanoTime()}",
+                                                title = hit.title,
+                                                artist = hit.artist,
+                                                durationLabel = hit.durationLabel,
+                                                albumIndex = hit.albumIndex
+                                            )
+                                            toastMessage = "\"${hit.title}\" adicionada à fila"
+                                        },
+                                        onTrackSwipeFavorite = { hit ->
+                                            val added = hit.id !in favoriteTrackIds
+                                            favoriteTrackIds = if (added) favoriteTrackIds + hit.id else favoriteTrackIds - hit.id
+                                            toastMessage = if (added) "Adicionada aos favoritos" else "Removida dos favoritos"
+                                        },
                                         onBack = { homeRoute = CatalogHomeRoute.FEED },
                                         onArtistClick = { hit ->
                                             selectedAlbum = hit.albumIndex.coerceIn(0, SAMPLE_ALBUMS.lastIndex)
@@ -876,6 +900,22 @@ internal fun CatalogRoot(
                                     shadowSpec = tunedShadowSpec,
                                     albumAccent = currentAlbum.accent,
                                     listState = albumListState,
+                                    favoriteTrackIds = favoriteTrackIds,
+                                    onTrackSwipeQueue = { track ->
+                                        queue = queue + AuroDsQueueItem(
+                                            id = "q_${System.nanoTime()}",
+                                            title = track.title,
+                                            artist = track.artist,
+                                            durationLabel = track.durationLabel,
+                                            albumIndex = selectedAlbum
+                                        )
+                                        toastMessage = "\"${track.title}\" adicionada à fila"
+                                    },
+                                    onTrackSwipeFavorite = { track ->
+                                        val added = track.id !in favoriteTrackIds
+                                        favoriteTrackIds = if (added) favoriteTrackIds + track.id else favoriteTrackIds - track.id
+                                        toastMessage = if (added) "Adicionada aos favoritos" else "Removida dos favoritos"
+                                    },
                                     onBack = { homeRoute = CatalogHomeRoute.FEED },
                                     onArtistClick = { homeRoute = CatalogHomeRoute.ARTIST },
                                     onPlayAll = {
@@ -921,6 +961,23 @@ internal fun CatalogRoot(
                                         shadowSpec = tunedShadowSpec,
                                         albumAccent = currentAlbum.accent,
                                         listState = artistListState,
+                                        favoriteTrackIds = favoriteTrackIds,
+                                        onTrackSwipeQueue = { track ->
+                                            queue = queue + AuroDsQueueItem(
+                                                id = "q_${System.nanoTime()}",
+                                                title = track.title,
+                                                artist = track.artist,
+                                                durationLabel = track.durationLabel,
+                                                albumIndex = selectedAlbum
+                                            )
+                                            toastMessage = "\"${track.title}\" adicionada à fila"
+                                        },
+                                        onTrackSwipeFavorite = { track ->
+                                            val added = track.id !in favoriteTrackIds
+                                            favoriteTrackIds = if (added) favoriteTrackIds + track.id else favoriteTrackIds - track.id
+                                            toastMessage = if (added) "Adicionada aos favoritos" else "Removida dos favoritos"
+                                        },
+                                        onAlbumLongClick = { activeSheet = CatalogOverlaySheet.TRACK_MENU },
                                         onBack = { homeRoute = CatalogHomeRoute.FEED },
                                         onPlayPopular = {
                                             isPlaying = true
@@ -1103,11 +1160,20 @@ internal fun CatalogRoot(
                     activeSheet = CatalogOverlaySheet.NONE
                 },
                 onRemoveItem = { item ->
+                    lastClearedQueue = queue
+                    undoQueueMessage = "\"${item.title}\" removida da fila"
                     queue = queue.filterNot { it.id == item.id }
                 },
+                onMoveToNext = { item ->
+                    lastClearedQueue = null
+                    queue = listOf(item) + queue.filterNot { it.id == item.id }
+                    toastMessage = "\"${item.title}\" movida para tocar a seguir"
+                },
+                onItemLongClick = { activeSheet = CatalogOverlaySheet.TRACK_MENU },
                 onClearQueue = {
                     if (queue.isNotEmpty()) {
                         lastClearedQueue = queue
+                        undoQueueMessage = "Fila limpa"
                         queue = emptyList()
                     }
                 },
@@ -1127,6 +1193,7 @@ internal fun CatalogRoot(
                     }
                 },
                 canUndoClear = lastClearedQueue != null,
+                undoMessage = undoQueueMessage,
                 onUndoClear = {
                     lastClearedQueue?.let { queue = it }
                     lastClearedQueue = null
@@ -1145,6 +1212,27 @@ internal fun CatalogRoot(
                 reducedTransparency = reducedTransparency,
                 artwork = { FullBleedAlbumArtwork(album = currentAlbum) }
             )
+
+            // Quick feedback pill for G1 swipe actions (Queue / Favorite)
+            toastMessage?.let { msg ->
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .padding(horizontal = 20.dp, vertical = 152.dp)
+                        .clip(AuroDs.shapes.pill)
+                        .background(Color(0xEB1D1F27))
+                        .padding(horizontal = 16.dp, vertical = 10.dp)
+                ) {
+                    Text(
+                        text = msg,
+                        style = AuroDs.typography.label,
+                        color = Color.White,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
         }
     }
 }
@@ -1175,9 +1263,9 @@ private fun sampleLibraryCategories(): List<AuroDsLibraryCategoryItem> = listOf(
 )
 
 private fun sampleLibraryPins(): List<AuroDsLibraryPinItem> = listOf(
-    AuroDsLibraryPinItem("pin_0", "SOS", "SZA · Álbum", 0),
-    AuroDsLibraryPinItem("pin_1", "Hurry Up, We're Dreaming", "M83 · Álbum", 1),
-    AuroDsLibraryPinItem("pin_2", "Random Access Memories", "Daft Punk · Álbum", 2)
+    AuroDsLibraryPinItem("pin_0", "SOS", "SZA", 0),
+    AuroDsLibraryPinItem("pin_1", "Hurry Up, We're Dreaming", "M83", 1),
+    AuroDsLibraryPinItem("pin_2", "Random Access Memories", "Daft Punk", 2)
 )
 
 private fun sampleLibraryRecents(): List<AuroDsLibraryRecentItem> = listOf(
@@ -1326,6 +1414,7 @@ private fun Etapa2HomeBalancedScreen(
                         artist = album.artist,
                         isSelected = actualIdx == selectedIndex,
                         onClick = { onSelectAlbum(actualIdx) },
+                        onLongClick = { onOpenMenu() },
                         modifier = Modifier.weight(1f)
                     ) {
                         FullBleedAlbumArtwork(album = album)
@@ -1380,7 +1469,8 @@ private fun Etapa2HomeBalancedScreen(
                 onClick = {
                     onSelectAlbum(idx)
                     onOpenPlayer()
-                }
+                },
+                onLongClick = { onOpenMenu() }
             ) {
                 FullBleedAlbumArtwork(album = album)
             }
@@ -1420,7 +1510,8 @@ private fun Etapa2HomeBalancedScreen(
                 onClick = {
                     onSelectAlbum(actualIdx)
                     onOpenPlayer()
-                }
+                },
+                onLongClick = { onOpenMenu() }
             ) {
                 FullBleedAlbumArtwork(album = album)
             }

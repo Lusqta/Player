@@ -1,7 +1,9 @@
 package com.lucas.auro.designsystem.screens
 
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -28,6 +30,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.material.icons.automirrored.rounded.QueueMusic
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.GraphicEq
@@ -54,12 +57,16 @@ import androidx.compose.ui.graphics.ShaderBrush
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.lucas.auro.designsystem.components.AuroDsRowSwipeAction
+import com.lucas.auro.designsystem.components.AuroDsSwipeableTrackRow
 import com.lucas.auro.designsystem.components.auroPressScale
 import com.lucas.auro.designsystem.glass.AuroDsBackdropState
 import com.lucas.auro.designsystem.glass.AuroDsGlassIcon
@@ -82,7 +89,8 @@ data class AuroDsAlbumTrack(
     val title: String,
     val artist: String,
     val durationLabel: String,
-    val isExplicit: Boolean = false
+    val isExplicit: Boolean = false,
+    val albumTitle: String = ""
 )
 
 @Immutable
@@ -99,6 +107,7 @@ data class AuroDsArtistAlbumItem(
  * - Editorial header with Play/Shuffle primary actions and Favorite toggle.
  * - Tabular track numbers & durations (`tnum`) with collapsing floating top bar.
  */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun AuroDsAlbumScreen(
     title: String,
@@ -123,10 +132,14 @@ fun AuroDsAlbumScreen(
     glassSpec: AuroDsOrganicGlassSpec = AuroDsOrganicGlassSpec.Buttons,
     shadowSpec: AuroDsGlassShadowSpec = AuroDsGlassShadowSpec.Default,
     listState: LazyListState = rememberLazyListState(),
+    favoriteTrackIds: Set<String> = emptySet(),
+    onTrackSwipeQueue: ((AuroDsAlbumTrack) -> Unit)? = null,
+    onTrackSwipeFavorite: ((AuroDsAlbumTrack) -> Unit)? = null,
     artwork: @Composable () -> Unit
 ) {
     val deepBase = albumAccent.deepBackdrop
     val canvasBackdropState = rememberAuroBackdropState(backgroundColor = deepBase)
+    val haptic = LocalHapticFeedback.current
 
     BoxWithConstraints(modifier = modifier.fillMaxSize()) {
         val availableWidth = maxWidth
@@ -167,15 +180,47 @@ fun AuroDsAlbumScreen(
                 items = tracks,
                 key = { _, item -> item.id },
                 contentType = { _, _ -> "album_track" }
-            ) { idx, track ->
+            ) { _, track ->
                 val isActive = track.id == activeTrackId
-                Column(modifier = Modifier.fillMaxWidth()) {
+                val isTrackFavorite = track.id in favoriteTrackIds
+                val showTrackArtist = track.artist.isNotBlank() &&
+                    !track.artist.trim().equals(artist.trim(), ignoreCase = true)
+
+                val queueAction = if (onTrackSwipeQueue != null) {
+                    AuroDsRowSwipeAction(
+                        label = "Fila",
+                        icon = Icons.AutoMirrored.Rounded.QueueMusic,
+                        tint = Color.White,
+                        containerColor = albumAccent.vibrant.copy(alpha = 0.30f)
+                    )
+                } else null
+                val favAction = if (onTrackSwipeFavorite != null) {
+                    AuroDsRowSwipeAction(
+                        label = if (isTrackFavorite) "Desfavoritar" else "Favoritar",
+                        icon = if (isTrackFavorite) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
+                        tint = Color.White,
+                        containerColor = albumAccent.vibrant.copy(alpha = 0.28f)
+                    )
+                } else null
+
+                AuroDsSwipeableTrackRow(
+                    startAction = queueAction,
+                    onStartAction = onTrackSwipeQueue?.let { handler -> { handler(track) } },
+                    endAction = favAction,
+                    onEndAction = onTrackSwipeFavorite?.let { handler -> { handler(track) } }
+                ) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .defaultMinSize(minHeight = AuroDs.spacing.trackRowHeight)
-                            .clickable { onTrackClick(track) }
+                            .defaultMinSize(minHeight = if (showTrackArtist) AuroDs.spacing.trackRowHeight else 54.dp)
+                            .combinedClickable(
+                                onClick = { onTrackClick(track) },
+                                onLongClick = {
+                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                    onTrackMenuClick(track)
+                                }
+                            )
                             .padding(start = 16.dp, end = 6.dp, top = 8.dp, bottom = 8.dp)
                     ) {
                         Box(
@@ -203,38 +248,41 @@ fun AuroDsAlbumScreen(
                         Spacer(Modifier.width(10.dp))
 
                         Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = track.title,
-                                style = AuroDs.typography.label.copy(
-                                    fontSize = 15.sp,
-                                    fontWeight = if (isActive) FontWeight.SemiBold else FontWeight.Medium
-                                ),
-                                color = if (isActive) albumAccent.vibrant else Color.White,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                            Spacer(Modifier.height(2.dp))
                             Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text(
+                                    text = track.title,
+                                    style = AuroDs.typography.label.copy(
+                                        fontSize = 15.sp,
+                                        fontWeight = if (isActive) FontWeight.SemiBold else FontWeight.Medium
+                                    ),
+                                    color = if (isActive) albumAccent.vibrant else Color.White,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f, fill = false)
+                                )
                                 if (track.isExplicit) {
+                                    Spacer(Modifier.width(6.dp))
                                     Box(
                                         contentAlignment = Alignment.Center,
                                         modifier = Modifier
-                                            .padding(end = 6.dp)
-                                            .size(16.dp)
+                                            .size(15.dp)
                                             .clip(ContinuousRoundedCornerShape(3.dp, 0.4f))
                                             .background(Color.White.copy(alpha = 0.20f))
                                     ) {
                                         Text(
                                             text = "E",
                                             style = AuroDs.typography.caption.copy(
-                                                fontSize = 10.5.sp,
-                                                lineHeight = 11.sp,
+                                                fontSize = 10.sp,
+                                                lineHeight = 10.sp,
                                                 fontWeight = FontWeight.Bold
                                             ),
                                             color = Color.White.copy(alpha = 0.90f)
                                         )
                                     }
                                 }
+                            }
+                            if (showTrackArtist) {
+                                Spacer(Modifier.height(2.dp))
                                 Text(
                                     text = track.artist,
                                     style = AuroDs.typography.caption,
@@ -267,16 +315,6 @@ fun AuroDsAlbumScreen(
                                 modifier = Modifier.size(18.dp)
                             )
                         }
-                    }
-
-                    if (idx < tracks.lastIndex) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(start = 54.dp, end = 16.dp)
-                                .height(0.5.dp)
-                                .background(Color.White.copy(alpha = 0.06f))
-                        )
                     }
                 }
             }
@@ -314,8 +352,9 @@ fun AuroDsAlbumScreen(
  * Contextual Artist screen (Etapa 4 — refined offline layout):
  * - Full-bleed Progressive Blur hero dissolving into a continuous deep tinted canvas.
  * - Clean centered name + circular action trio (zero streaming stats or album count labels).
- * - "Músicas" tracklist + horizontal square "Álbuns" carousel.
+ * - "Músicas" tracklist (showing album title subtitle, zero dividers #9) + horizontal square "Álbuns" carousel.
  */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun AuroDsArtistScreen(
     name: String,
@@ -338,6 +377,10 @@ fun AuroDsArtistScreen(
     shadowSpec: AuroDsGlassShadowSpec = AuroDsGlassShadowSpec.Default,
     onFavoriteClick: () -> Unit = {},
     listState: LazyListState = rememberLazyListState(),
+    favoriteTrackIds: Set<String> = emptySet(),
+    onTrackSwipeQueue: ((AuroDsAlbumTrack) -> Unit)? = null,
+    onTrackSwipeFavorite: ((AuroDsAlbumTrack) -> Unit)? = null,
+    onAlbumLongClick: ((AuroDsArtistAlbumItem) -> Unit)? = null,
     heroArtwork: @Composable () -> Unit,
     trackArtwork: @Composable (AuroDsAlbumTrack) -> Unit,
     albumTileArtwork: @Composable (AuroDsArtistAlbumItem) -> Unit
@@ -347,6 +390,7 @@ fun AuroDsArtistScreen(
         listState.firstVisibleItemIndex
         listState.firstVisibleItemScrollOffset
     }
+    val haptic = LocalHapticFeedback.current
 
     Box(modifier = modifier.fillMaxSize()) {
         // 1. Continuous deep tinted canvas (2B)
@@ -391,15 +435,47 @@ fun AuroDsArtistScreen(
                 items = popularTracks,
                 key = { _, item -> item.id },
                 contentType = { _, _ -> "popular_track" }
-            ) { idx, track ->
+            ) { _, track ->
                 val isActive = track.id == activeTrackId
-                Column(modifier = Modifier.fillMaxWidth()) {
+                val isTrackFavorite = track.id in favoriteTrackIds
+                val trackSub = track.albumTitle.ifBlank {
+                    track.artist.takeIf { !it.trim().equals(name.trim(), ignoreCase = true) }.orEmpty()
+                }
+                val queueAction = if (onTrackSwipeQueue != null) {
+                    AuroDsRowSwipeAction(
+                        label = "Fila",
+                        icon = Icons.AutoMirrored.Rounded.QueueMusic,
+                        tint = Color.White,
+                        containerColor = albumAccent.vibrant.copy(alpha = 0.30f)
+                    )
+                } else null
+                val favAction = if (onTrackSwipeFavorite != null) {
+                    AuroDsRowSwipeAction(
+                        label = if (isTrackFavorite) "Desfavoritar" else "Favoritar",
+                        icon = if (isTrackFavorite) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
+                        tint = Color.White,
+                        containerColor = albumAccent.vibrant.copy(alpha = 0.28f)
+                    )
+                } else null
+
+                AuroDsSwipeableTrackRow(
+                    startAction = queueAction,
+                    onStartAction = onTrackSwipeQueue?.let { handler -> { handler(track) } },
+                    endAction = favAction,
+                    onEndAction = onTrackSwipeFavorite?.let { handler -> { handler(track) } }
+                ) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         modifier = Modifier
                             .fillMaxWidth()
                             .defaultMinSize(minHeight = AuroDs.spacing.trackRowHeight)
-                            .clickable { onTrackClick(track) }
+                            .combinedClickable(
+                                onClick = { onTrackClick(track) },
+                                onLongClick = {
+                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                    onTrackMenuClick(track)
+                                }
+                            )
                             .padding(start = 16.dp, end = 6.dp, top = 6.dp, bottom = 6.dp)
                     ) {
                         Box(
@@ -433,14 +509,16 @@ fun AuroDsArtistScreen(
                                     overflow = TextOverflow.Ellipsis
                                 )
                             }
-                            Spacer(Modifier.height(2.dp))
-                            Text(
-                                text = track.artist,
-                                style = AuroDs.typography.caption,
-                                color = Color.White.copy(alpha = 0.62f),
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
+                            if (trackSub.isNotBlank()) {
+                                Spacer(Modifier.height(2.dp))
+                                Text(
+                                    text = trackSub,
+                                    style = AuroDs.typography.caption,
+                                    color = Color.White.copy(alpha = 0.62f),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
                         }
                         Spacer(Modifier.width(8.dp))
                         Text(
@@ -462,16 +540,6 @@ fun AuroDsArtistScreen(
                                 modifier = Modifier.size(18.dp)
                             )
                         }
-                    }
-
-                    if (idx < popularTracks.lastIndex) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(start = 72.dp, end = 16.dp)
-                                .height(0.5.dp)
-                                .background(Color.White.copy(alpha = 0.06f))
-                        )
                     }
                 }
             }
@@ -499,7 +567,15 @@ fun AuroDsArtistScreen(
                         Column(
                             modifier = Modifier
                                 .width(152.dp)
-                                .clickable { onAlbumClick(album) }
+                                .combinedClickable(
+                                    onClick = { onAlbumClick(album) },
+                                    onLongClick = onAlbumLongClick?.let { handler ->
+                                        {
+                                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                            handler(album)
+                                        }
+                                    }
+                                )
                         ) {
                             Box(
                                 modifier = Modifier
@@ -803,9 +879,8 @@ private fun SquareAlbumHeroHeader(
         Spacer(Modifier.height(6.dp))
 
         val artistInteraction = remember { MutableInteractionSource() }
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.Center,
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
             modifier = Modifier.fillMaxWidth()
         ) {
             Row(
@@ -818,12 +893,12 @@ private fun SquareAlbumHeroHeader(
                         indication = null,
                         onClick = onSubtitleClick
                     )
-                    .padding(start = 6.dp, end = 2.dp, top = 2.dp, bottom = 2.dp)
+                    .padding(horizontal = 8.dp, vertical = 2.dp)
             ) {
                 Text(
                     text = artist,
                     style = AuroDs.typography.label.copy(
-                        fontSize = 13.5.sp,
+                        fontSize = 14.sp,
                         fontWeight = FontWeight.SemiBold,
                         color = Color.White
                     ),
@@ -837,11 +912,12 @@ private fun SquareAlbumHeroHeader(
                     modifier = Modifier.size(15.dp)
                 )
             }
+            Spacer(Modifier.height(2.dp))
             Text(
-                text = " · $metaSuffix",
+                text = metaSuffix,
                 style = AuroDs.typography.numeric.copy(
-                    fontSize = 13.sp,
-                    color = Color.White.copy(alpha = 0.68f)
+                    fontSize = 12.5.sp,
+                    color = Color.White.copy(alpha = 0.62f)
                 ),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis

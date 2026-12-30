@@ -3,6 +3,7 @@ package com.lucas.auro.designsystem.screens
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -10,6 +11,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -28,26 +30,34 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.rounded.Check
-import androidx.compose.material.icons.rounded.KeyboardArrowDown
-import androidx.compose.material.icons.rounded.KeyboardArrowUp
+import androidx.compose.material.icons.rounded.DragHandle
 import androidx.compose.material.icons.rounded.Shuffle
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.zIndex
 import com.lucas.auro.designsystem.components.AuroDsAlbumGridTile
 import com.lucas.auro.designsystem.components.auroPressScale
 import com.lucas.auro.designsystem.glass.AuroDsOrganicGlassSpec
@@ -88,7 +98,7 @@ data class AuroDsLibraryRecentItem(
 @Composable
 fun AuroDsLibraryScreen(
     totalTracksCount: Int,
-    folderSummary: String?,
+    folderSummary: String? = null,
     categories: List<AuroDsLibraryCategoryItem>,
     pinnedItems: List<AuroDsLibraryPinItem>,
     recentItems: List<AuroDsLibraryRecentItem>,
@@ -110,6 +120,9 @@ fun AuroDsLibraryScreen(
     recentArtwork: @Composable (AuroDsLibraryRecentItem) -> Unit
 ) {
     val spacing = AuroDs.spacing
+    val density = LocalDensity.current
+    val haptic = LocalHapticFeedback.current
+    val rowStepPx = with(density) { 48.dp.toPx() }
     val numberFmt = NumberFormat.getIntegerInstance(Locale("pt", "BR"))
     val countLabel = "${numberFmt.format(totalTracksCount)} faixas"
     val subtitle = if (!folderSummary.isNullOrBlank()) {
@@ -118,6 +131,11 @@ fun AuroDsLibraryScreen(
         countLabel
     }
     var isEditingCategories by remember(initialEditingCategories) { mutableStateOf(initialEditingCategories) }
+    var draggingCategoryId by remember { mutableStateOf<String?>(null) }
+    var dragDeltaY by remember { mutableFloatStateOf(0f) }
+    var draggingIndex by remember { mutableIntStateOf(-1) }
+    val currentCategories by rememberUpdatedState(categories)
+    val currentOnReorder by rememberUpdatedState(onReorderCategories)
     val activeIds = enabledCategoryIds ?: remember(categories) { categories.map { it.id }.toSet() }
     val displayedCategories = if (isEditingCategories) {
         categories
@@ -297,24 +315,23 @@ fun AuroDsLibraryScreen(
                                 contentAlignment = Alignment.Center,
                                 modifier = Modifier
                                     .auroPressScale(editInteraction, pressedScale = 0.94f)
+                                    .defaultMinSize(minHeight = 36.dp)
                                     .clip(AuroDs.shapes.pill)
-                                    .background(
-                                        if (isEditingCategories) Color.White else AuroDs.colors.surfaceVariant
-                                    )
+                                    .background(if (isEditingCategories) Color.White else Color.Transparent)
                                     .clickable(
                                         interactionSource = editInteraction,
                                         indication = null,
                                         onClick = { isEditingCategories = !isEditingCategories }
                                     )
-                                    .padding(horizontal = 14.dp, vertical = 6.dp)
+                                    .padding(horizontal = if (isEditingCategories) 14.dp else 8.dp, vertical = 6.dp)
                             ) {
                                 Text(
                                     text = if (isEditingCategories) "OK" else "Editar",
                                     style = AuroDs.typography.caption.copy(
-                                        fontWeight = FontWeight.SemiBold,
-                                        fontSize = 12.sp
+                                        fontWeight = if (isEditingCategories) FontWeight.SemiBold else FontWeight.Medium,
+                                        fontSize = 13.sp
                                     ),
-                                    color = if (isEditingCategories) Color.Black else Color.White
+                                    color = if (isEditingCategories) Color.Black else Color.White.copy(alpha = 0.72f)
                                 )
                             }
                         }
@@ -387,141 +404,155 @@ fun AuroDsLibraryScreen(
             items = displayedCategories,
             key = { _, item -> item.id },
             contentType = { _, _ -> "lib_category" }
-        ) { idx, category ->
+        ) { _, category ->
             val isEnabled = category.id in activeIds
-            Column(modifier = Modifier.fillMaxWidth()) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(48.dp)
-                        .clickable {
-                            if (isEditingCategories && onEnabledCategoryIdsChange != null) {
-                                val nextIds = if (isEnabled) {
-                                    if (activeIds.size > 1) activeIds - category.id else activeIds
-                                } else {
-                                    activeIds + category.id
-                                }
-                                onEnabledCategoryIdsChange(nextIds)
+            val isDragging = draggingCategoryId == category.id
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .zIndex(if (isDragging) 1f else 0f)
+                    .graphicsLayer {
+                        if (isDragging) {
+                            translationY = dragDeltaY
+                            alpha = 0.92f
+                            scaleX = 1.01f
+                            scaleY = 1.01f
+                        }
+                    }
+                    .background(if (isDragging) AuroDs.colors.surface else Color.Transparent)
+                    .height(48.dp)
+                    .clickable {
+                        if (isEditingCategories && onEnabledCategoryIdsChange != null) {
+                            val nextIds = if (isEnabled) {
+                                if (activeIds.size > 1) activeIds - category.id else activeIds
                             } else {
-                                onCategoryClick(category)
+                                activeIds + category.id
                             }
+                            onEnabledCategoryIdsChange(nextIds)
+                        } else {
+                            onCategoryClick(category)
                         }
-                        .padding(horizontal = spacing.screenHorizontal)
-                ) {
-                    if (isEditingCategories && onEnabledCategoryIdsChange != null) {
-                        Box(
-                            contentAlignment = Alignment.Center,
-                            modifier = Modifier
-                                .size(22.dp)
-                                .clip(CircleShape)
-                                .background(if (isEnabled) Color.White else Color.Transparent)
-                                .then(
-                                    if (!isEnabled) {
-                                        Modifier.border(1.5.dp, AuroDs.colors.textTertiary, CircleShape)
-                                    } else {
-                                        Modifier
-                                    }
-                                )
-                        ) {
-                            if (isEnabled) {
-                                Icon(
-                                    imageVector = Icons.Rounded.Check,
-                                    contentDescription = "Visível",
-                                    tint = Color.Black,
-                                    modifier = Modifier.size(14.dp)
-                                )
-                            }
-                        }
-                        Spacer(Modifier.width(12.dp))
                     }
-
-                    val rowAlpha = if (!isEditingCategories || isEnabled) 1f else 0.42f
-                    Icon(
-                        imageVector = category.icon,
-                        contentDescription = null,
-                        tint = Color.White.copy(alpha = 0.86f * rowAlpha),
-                        modifier = Modifier.size(22.dp)
-                    )
+                    .padding(horizontal = spacing.screenHorizontal)
+            ) {
+                if (isEditingCategories && onEnabledCategoryIdsChange != null) {
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier
+                            .size(22.dp)
+                            .clip(CircleShape)
+                            .background(if (isEnabled) Color.White else Color.Transparent)
+                            .then(
+                                if (!isEnabled) {
+                                    Modifier.border(1.5.dp, AuroDs.colors.textTertiary, CircleShape)
+                                } else {
+                                    Modifier
+                                }
+                            )
+                    ) {
+                        if (isEnabled) {
+                            Icon(
+                                imageVector = Icons.Rounded.Check,
+                                contentDescription = "Visível",
+                                tint = Color.Black,
+                                modifier = Modifier.size(14.dp)
+                            )
+                        }
+                    }
                     Spacer(Modifier.width(12.dp))
-                    Text(
-                        text = category.label,
-                        style = AuroDs.typography.body.copy(fontWeight = FontWeight.Medium),
-                        color = AuroDs.colors.textPrimary.copy(alpha = rowAlpha),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f)
-                    )
-
-                    if (isEditingCategories && onReorderCategories != null) {
-                        val canMoveUp = idx > 0
-                        val canMoveDown = idx < displayedCategories.lastIndex
-                        Box(
-                            contentAlignment = Alignment.Center,
-                            modifier = Modifier
-                                .size(36.dp)
-                                .clip(CircleShape)
-                                .clickable(enabled = canMoveUp) {
-                                    val nextList = categories.toMutableList()
-                                    val item = nextList.removeAt(idx)
-                                    nextList.add(idx - 1, item)
-                                    onReorderCategories(nextList)
-                                }
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.KeyboardArrowUp,
-                                contentDescription = "Subir",
-                                tint = Color.White.copy(alpha = if (canMoveUp) 0.86f else 0.22f),
-                                modifier = Modifier.size(20.dp)
-                            )
-                        }
-                        Box(
-                            contentAlignment = Alignment.Center,
-                            modifier = Modifier
-                                .size(36.dp)
-                                .clip(CircleShape)
-                                .clickable(enabled = canMoveDown) {
-                                    val nextList = categories.toMutableList()
-                                    val item = nextList.removeAt(idx)
-                                    nextList.add(idx + 1, item)
-                                    onReorderCategories(nextList)
-                                }
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.KeyboardArrowDown,
-                                contentDescription = "Descer",
-                                tint = Color.White.copy(alpha = if (canMoveDown) 0.86f else 0.22f),
-                                modifier = Modifier.size(20.dp)
-                            )
-                        }
-                    } else {
-                        Text(
-                            text = numberFmt.format(category.count),
-                            style = AuroDs.typography.numeric.copy(
-                                fontSize = 13.sp,
-                                color = AuroDs.colors.textSecondary
-                            )
-                        )
-                        Spacer(Modifier.width(6.dp))
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
-                            contentDescription = null,
-                            tint = AuroDs.colors.textTertiary,
-                            modifier = Modifier.size(18.dp)
-                        )
-                    }
                 }
 
-                if (idx < displayedCategories.lastIndex) {
+                val rowAlpha = if (!isEditingCategories || isEnabled) 1f else 0.42f
+                Icon(
+                    imageVector = category.icon,
+                    contentDescription = null,
+                    tint = Color.White.copy(alpha = 0.86f * rowAlpha),
+                    modifier = Modifier.size(22.dp)
+                )
+                Spacer(Modifier.width(12.dp))
+                Text(
+                    text = category.label,
+                    style = AuroDs.typography.body.copy(fontWeight = FontWeight.Medium),
+                    color = AuroDs.colors.textPrimary.copy(alpha = rowAlpha),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
+                )
+
+                if (isEditingCategories && onReorderCategories != null) {
                     Box(
+                        contentAlignment = Alignment.Center,
                         modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(
-                                start = if (isEditingCategories) 86.dp else 52.dp,
-                                end = spacing.screenHorizontal
-                            )
-                            .height(0.5.dp)
-                            .background(AuroDs.colors.border.copy(alpha = 0.6f))
+                            .size(44.dp)
+                            .pointerInput(category.id, isEditingCategories) {
+                                detectVerticalDragGestures(
+                                    onDragStart = {
+                                        val startIdx = currentCategories.indexOfFirst { it.id == category.id }
+                                        if (startIdx >= 0) {
+                                            draggingCategoryId = category.id
+                                            draggingIndex = startIdx
+                                            dragDeltaY = 0f
+                                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                        }
+                                    },
+                                    onDragEnd = {
+                                        draggingCategoryId = null
+                                        draggingIndex = -1
+                                        dragDeltaY = 0f
+                                    },
+                                    onDragCancel = {
+                                        draggingCategoryId = null
+                                        draggingIndex = -1
+                                        dragDeltaY = 0f
+                                    },
+                                    onVerticalDrag = { change, dragAmount ->
+                                        change.consume()
+                                        if (draggingIndex < 0) return@detectVerticalDragGestures
+                                        dragDeltaY += dragAmount
+                                        val list = currentCategories
+                                        if (dragDeltaY > rowStepPx && draggingIndex < list.lastIndex) {
+                                            val nextList = list.toMutableList()
+                                            val item = nextList.removeAt(draggingIndex)
+                                            draggingIndex += 1
+                                            nextList.add(draggingIndex, item)
+                                            dragDeltaY -= rowStepPx
+                                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                            currentOnReorder?.invoke(nextList)
+                                        } else if (dragDeltaY < -rowStepPx && draggingIndex > 0) {
+                                            val nextList = list.toMutableList()
+                                            val item = nextList.removeAt(draggingIndex)
+                                            draggingIndex -= 1
+                                            nextList.add(draggingIndex, item)
+                                            dragDeltaY += rowStepPx
+                                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                            currentOnReorder?.invoke(nextList)
+                                        }
+                                    }
+                                )
+                            }
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.DragHandle,
+                            contentDescription = "Arrastar para reordenar ${category.label}",
+                            tint = Color.White.copy(alpha = if (isDragging) 0.96f else 0.56f),
+                            modifier = Modifier.size(22.dp)
+                        )
+                    }
+                } else {
+                    Text(
+                        text = numberFmt.format(category.count),
+                        style = AuroDs.typography.numeric.copy(
+                            fontSize = 13.sp,
+                            color = AuroDs.colors.textSecondary
+                        )
+                    )
+                    Spacer(Modifier.width(6.dp))
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                        contentDescription = null,
+                        tint = AuroDs.colors.textTertiary,
+                        modifier = Modifier.size(18.dp)
                     )
                 }
             }

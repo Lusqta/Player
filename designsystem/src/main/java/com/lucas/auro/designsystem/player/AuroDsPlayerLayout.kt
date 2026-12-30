@@ -7,6 +7,8 @@ import androidx.compose.animation.core.spring
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -16,6 +18,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -41,6 +44,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -49,13 +53,19 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.positionChange
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalViewConfiguration
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlin.math.abs
 import com.lucas.auro.designsystem.components.auroPressScale
 import com.lucas.auro.designsystem.glass.AuroDsBackdropState
 import com.lucas.auro.designsystem.glass.AuroDsGlassIcon
@@ -129,6 +139,14 @@ fun AuroDsPlayerScreen(
     }
     val effectiveBackdropState = backdropState ?: if (showBackdrop) internalBackdropState else null
     val useGlassShadow = !reducedTransparency
+    val density = LocalDensity.current
+    val haptic = LocalHapticFeedback.current
+    val viewConfig = LocalViewConfiguration.current
+    val currentOnNext by rememberUpdatedState(onNext)
+    val currentOnPrevious by rememberUpdatedState(onPrevious)
+    val currentControlsProgress by rememberUpdatedState(controlsProgress)
+    val coverSwipeThresholdPx = with(density) { 64.dp.toPx() }
+    val coverTouchSlop = viewConfig.touchSlop
 
     Box(modifier = modifier.fillMaxSize()) {
         // 1. Edge-to-edge Progressive Blur backdrop (recorded into internalBackdropState when standalone)
@@ -149,6 +167,65 @@ fun AuroDsPlayerScreen(
                 artwork = artwork
             )
         }
+
+        // 1b. Safe artwork-only horizontal swipe zone (G3) away from screen edges and deck buttons
+        Box(
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .fillMaxWidth()
+                .fillMaxHeight(0.54f)
+                .statusBarsPadding()
+                .padding(top = 56.dp, start = 28.dp, end = 28.dp)
+                .pointerInput(coverSwipeThresholdPx) {
+                    awaitEachGesture {
+                        val down = awaitFirstDown(requireUnconsumed = false)
+                        if (currentControlsProgress() <= 0.92f) return@awaitEachGesture
+
+                        var totalDx = 0f
+                        var totalDy = 0f
+                        var lockedHorizontal = false
+                        var crossed = false
+
+                        while (true) {
+                            val event = awaitPointerEvent()
+                            val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                            if (!change.pressed) break
+
+                            val delta = change.positionChange()
+                            totalDx += delta.x
+                            totalDy += delta.y
+
+                            if (!lockedHorizontal) {
+                                if (abs(totalDy) > coverTouchSlop && abs(totalDy) >= abs(totalDx)) {
+                                    return@awaitEachGesture
+                                }
+                                if (abs(totalDx) > coverTouchSlop && abs(totalDx) > abs(totalDy) * 1.4f) {
+                                    lockedHorizontal = true
+                                }
+                            }
+
+                            if (lockedHorizontal) {
+                                change.consume()
+                                val isOver = abs(totalDx) >= coverSwipeThresholdPx
+                                if (isOver && !crossed) {
+                                    crossed = true
+                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                } else if (!isOver && crossed) {
+                                    crossed = false
+                                }
+                            }
+                        }
+
+                        if (lockedHorizontal) {
+                            if (totalDx <= -coverSwipeThresholdPx) {
+                                currentOnNext()
+                            } else if (totalDx >= coverSwipeThresholdPx) {
+                                currentOnPrevious()
+                            }
+                        }
+                    }
+                }
+        )
 
         // 2. Minimal top-left collapse chevron respecting status bar inset
         val collapseInteraction = remember { MutableInteractionSource() }

@@ -7,8 +7,10 @@ import androidx.annotation.RequiresApi
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -37,6 +39,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.QueueMusic
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.GraphicEq
@@ -46,6 +49,8 @@ import androidx.compose.material.icons.rounded.RepeatOne
 import androidx.compose.material.icons.rounded.Shuffle
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
+import com.lucas.auro.designsystem.components.AuroDsRowSwipeAction
+import com.lucas.auro.designsystem.components.AuroDsSwipeableTrackRow
 import com.lucas.auro.designsystem.components.auroPressScale
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
@@ -71,20 +76,19 @@ import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.lucas.auro.designsystem.glass.AuroDsBackdropState
-import com.lucas.auro.designsystem.glass.AuroDsGlassIcon
 import com.lucas.auro.designsystem.glass.AuroDsGlassShadowSpec
-import com.lucas.auro.designsystem.glass.AuroDsGlassText
-import com.lucas.auro.designsystem.glass.AuroDsOrganicGlassBox
 import com.lucas.auro.designsystem.glass.AuroDsOrganicGlassSpec
 import com.lucas.auro.designsystem.player.rememberSystemReduceMotion
 import com.lucas.auro.designsystem.shape.ContinuousRoundedCornerShape
@@ -482,6 +486,7 @@ data class AuroDsQueueItem(
  * - Quick Shuffle and Repeat toggles on the "A seguir" header row (#10).
  * - Clean item rows (no non-functional drag handle #5) plus optional undo banner after clearing.
  */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun AuroDsQueueSheet(
     visible: Boolean,
@@ -495,14 +500,18 @@ fun AuroDsQueueSheet(
     onDismiss: () -> Unit,
     backdropState: AuroDsBackdropState? = null,
     reducedTransparency: Boolean = false,
-    glassSpec: AuroDsOrganicGlassSpec = AuroDsOrganicGlassSpec.Buttons,
-    shadowSpec: AuroDsGlassShadowSpec = AuroDsGlassShadowSpec.Default,
+    @Suppress("UNUSED_PARAMETER") glassSpec: AuroDsOrganicGlassSpec = AuroDsOrganicGlassSpec.Buttons,
+    @Suppress("UNUSED_PARAMETER") shadowSpec: AuroDsGlassShadowSpec = AuroDsGlassShadowSpec.Default,
     isShuffleEnabled: Boolean = false,
     repeatMode: AuroDsRepeatMode = AuroDsRepeatMode.OFF,
     onToggleShuffle: (() -> Unit)? = null,
     onCycleRepeat: (() -> Unit)? = null,
     canUndoClear: Boolean = false,
     onUndoClear: (() -> Unit)? = null,
+    undoMessage: String = "Fila limpa",
+    onMoveToNext: ((AuroDsQueueItem) -> Unit)? = null,
+    onItemLongClick: ((AuroDsQueueItem) -> Unit)? = null,
+    showRowRemoveButton: Boolean = false,
     nowPlayingArtwork: @Composable () -> Unit,
     itemArtwork: @Composable (AuroDsQueueItem) -> Unit
 ) {
@@ -510,6 +519,7 @@ fun AuroDsQueueSheet(
     val progress = remember { Animatable(if (visible) 1f else 0f) }
     var dragOffsetPx by remember { mutableFloatStateOf(0f) }
     val density = LocalDensity.current
+    val haptic = LocalHapticFeedback.current
 
     LaunchedEffect(visible, reduceMotion) {
         dragOffsetPx = 0f
@@ -527,7 +537,6 @@ fun AuroDsQueueSheet(
     val useFrostedGlass = !reducedTransparency &&
         backdropState != null &&
         Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
-    val useGlassShadow = !reducedTransparency
     val originHolder = remember { SheetOriginHolder() }
     val dismissThresholdPx = with(density) { 120.dp.toPx() }
     val cardShape = remember { ContinuousRoundedCornerShape(14.dp, 0.6f) }
@@ -656,7 +665,7 @@ fun AuroDsQueueSheet(
                     }
                 }
 
-                // Now playing highlight card (real organic crystal glass when backdropState != null)
+                // Now playing highlight card (calm flat tonal surface — zero glass-on-glass #1)
                 Column(modifier = Modifier.padding(horizontal = 16.dp)) {
                     Text(
                         text = "Tocando agora",
@@ -664,87 +673,58 @@ fun AuroDsQueueSheet(
                         color = Color.White.copy(alpha = 0.62f),
                         modifier = Modifier.padding(start = 4.dp, bottom = 6.dp)
                     )
-                    val nowPlayingContent: @Composable () -> Unit = {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 10.dp, vertical = 9.dp)
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(46.dp)
-                                    .clip(AuroDs.shapes.artwork)
-                            ) {
-                                nowPlayingArtwork()
-                            }
-                            Spacer(Modifier.width(12.dp))
-                            Column(modifier = Modifier.weight(1f)) {
-                                AuroDsGlassText(
-                                    text = nowPlayingTitle,
-                                    style = AuroDs.typography.label.copy(fontWeight = FontWeight.SemiBold),
-                                    color = AuroDs.albumAccent.vibrant,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                    shadowSpec = shadowSpec,
-                                    enableShadow = useGlassShadow
-                                )
-                                Spacer(Modifier.height(1.dp))
-                                AuroDsGlassText(
-                                    text = nowPlayingArtist,
-                                    style = AuroDs.typography.caption,
-                                    color = Color.White.copy(alpha = 0.72f),
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                    shadowSpec = shadowSpec,
-                                    enableShadow = useGlassShadow
-                                )
-                            }
-                            Spacer(Modifier.width(8.dp))
-                            AuroDsGlassText(
-                                text = nowPlayingDuration,
-                                style = AuroDs.typography.numeric,
-                                color = AuroDs.albumAccent.vibrant,
-                                shadowSpec = shadowSpec,
-                                enableShadow = useGlassShadow
-                            )
-                            Spacer(Modifier.width(8.dp))
-                            AuroDsGlassIcon(
-                                imageVector = Icons.Rounded.GraphicEq,
-                                contentDescription = null,
-                                tint = AuroDs.albumAccent.vibrant,
-                                iconSize = 18.dp,
-                                shadowSpec = shadowSpec,
-                                enableShadow = useGlassShadow
-                            )
-                        }
-                    }
-
-                    if (backdropState != null) {
-                        AuroDsOrganicGlassBox(
-                            backdropState = backdropState,
-                            cornerRadius = 14.dp,
-                            spec = glassSpec,
-                            reducedTransparency = reducedTransparency,
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            nowPlayingContent()
-                        }
-                    } else {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(cardShape)
+                            .background(Color.White.copy(alpha = 0.07f))
+                            .padding(horizontal = 10.dp, vertical = 9.dp)
+                    ) {
                         Box(
                             modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(cardShape)
-                                .background(Color.White.copy(alpha = 0.08f))
+                                .size(46.dp)
+                                .clip(AuroDs.shapes.artwork)
                         ) {
-                            nowPlayingContent()
+                            nowPlayingArtwork()
                         }
+                        Spacer(Modifier.width(12.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = nowPlayingTitle,
+                                style = AuroDs.typography.label.copy(fontWeight = FontWeight.SemiBold),
+                                color = AuroDs.albumAccent.vibrant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Spacer(Modifier.height(1.dp))
+                            Text(
+                                text = nowPlayingArtist,
+                                style = AuroDs.typography.caption,
+                                color = Color.White.copy(alpha = 0.72f),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        Spacer(Modifier.width(8.dp))
+                        Text(
+                            text = nowPlayingDuration,
+                            style = AuroDs.typography.numeric,
+                            color = AuroDs.albumAccent.vibrant
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        Icon(
+                            imageVector = Icons.Rounded.GraphicEq,
+                            contentDescription = null,
+                            tint = AuroDs.albumAccent.vibrant,
+                            modifier = Modifier.size(18.dp)
+                        )
                     }
                 }
 
                 Spacer(Modifier.height(18.dp))
 
-                // "A seguir" header + organic crystal Shuffle & Repeat capsule toggles (#10)
+                // "A seguir" header + calm flat Shuffle & Repeat toggles (#1)
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier
@@ -759,16 +739,12 @@ fun AuroDsQueueSheet(
                     )
 
                     if (onToggleShuffle != null || onCycleRepeat != null) {
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             if (onToggleShuffle != null) {
-                                QueueGlassToggleCapsule(
+                                QueueMinimalToggle(
                                     label = "Aleatório",
                                     icon = Icons.Rounded.Shuffle,
                                     isActive = isShuffleEnabled,
-                                    backdropState = backdropState,
-                                    glassSpec = glassSpec,
-                                    shadowSpec = shadowSpec,
-                                    reducedTransparency = reducedTransparency,
                                     onClick = onToggleShuffle
                                 )
                             }
@@ -780,14 +756,10 @@ fun AuroDsQueueSheet(
                                     Icons.Rounded.Repeat
                                 }
                                 val repeatLabel = if (repeatMode == AuroDsRepeatMode.ONE) "Repetir 1" else "Repetir"
-                                QueueGlassToggleCapsule(
+                                QueueMinimalToggle(
                                     label = repeatLabel,
                                     icon = repeatIcon,
                                     isActive = isActive,
-                                    backdropState = backdropState,
-                                    glassSpec = glassSpec,
-                                    shadowSpec = shadowSpec,
-                                    reducedTransparency = reducedTransparency,
                                     onClick = onCycleRepeat
                                 )
                             }
@@ -836,59 +808,97 @@ fun AuroDsQueueSheet(
                             key = { it.id },
                             contentType = { "queue_item" }
                         ) { item ->
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                modifier = Modifier
-                                    .animateItem()
-                                    .fillMaxWidth()
-                                    .defaultMinSize(minHeight = 62.dp)
-                                    .clickable { onSelectItem(item) }
-                                    .padding(start = 20.dp, end = 10.dp, top = 7.dp, bottom = 7.dp)
-                            ) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(46.dp)
-                                        .clip(AuroDs.shapes.artwork)
-                                ) {
-                                    itemArtwork(item)
-                                }
-                                Spacer(Modifier.width(12.dp))
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        text = item.title,
-                                        style = AuroDs.typography.label.copy(fontSize = 15.sp),
-                                        color = Color.White,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                    Spacer(Modifier.height(2.dp))
-                                    Text(
-                                        text = item.artist,
-                                        style = AuroDs.typography.caption,
-                                        color = Color.White.copy(alpha = 0.66f),
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                }
-                                Spacer(Modifier.width(8.dp))
-                                Text(
-                                    text = item.durationLabel,
-                                    style = AuroDs.typography.numeric,
-                                    color = Color.White.copy(alpha = 0.62f)
+                            val removeAction = AuroDsRowSwipeAction(
+                                label = "Remover",
+                                icon = Icons.Rounded.DeleteOutline,
+                                tint = Color.White,
+                                containerColor = AuroDs.colors.danger.copy(alpha = 0.34f),
+                                isDestructive = true
+                            )
+                            val moveNextAction = if (onMoveToNext != null) {
+                                AuroDsRowSwipeAction(
+                                    label = "A seguir",
+                                    icon = Icons.AutoMirrored.Rounded.QueueMusic,
+                                    tint = Color.White,
+                                    containerColor = AuroDs.albumAccent.vibrant.copy(alpha = 0.30f)
                                 )
-                                Box(
-                                    contentAlignment = Alignment.Center,
+                            } else null
+
+                            AuroDsSwipeableTrackRow(
+                                startAction = moveNextAction,
+                                onStartAction = onMoveToNext?.let { handler -> { handler(item) } },
+                                endAction = removeAction,
+                                onEndAction = { onRemoveItem(item) },
+                                modifier = Modifier.animateItem()
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
                                     modifier = Modifier
-                                        .size(44.dp)
-                                        .clip(AuroDs.shapes.pill)
-                                        .clickable { onRemoveItem(item) }
+                                        .fillMaxWidth()
+                                        .defaultMinSize(minHeight = 62.dp)
+                                        .combinedClickable(
+                                            onClick = { onSelectItem(item) },
+                                            onLongClick = onItemLongClick?.let { handler ->
+                                                {
+                                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                                    handler(item)
+                                                }
+                                            }
+                                        )
+                                        .padding(
+                                            start = 20.dp,
+                                            end = if (showRowRemoveButton) 10.dp else 20.dp,
+                                            top = 7.dp,
+                                            bottom = 7.dp
+                                        )
                                 ) {
-                                    Icon(
-                                        imageVector = Icons.Rounded.Close,
-                                        contentDescription = "Remover ${item.title}",
-                                        tint = Color.White.copy(alpha = 0.64f),
-                                        modifier = Modifier.size(18.dp)
+                                    Box(
+                                        modifier = Modifier
+                                            .size(46.dp)
+                                            .clip(AuroDs.shapes.artwork)
+                                    ) {
+                                        itemArtwork(item)
+                                    }
+                                    Spacer(Modifier.width(12.dp))
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = item.title,
+                                            style = AuroDs.typography.label.copy(fontSize = 15.sp),
+                                            color = Color.White,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                        Spacer(Modifier.height(2.dp))
+                                        Text(
+                                            text = item.artist,
+                                            style = AuroDs.typography.caption,
+                                            color = Color.White.copy(alpha = 0.66f),
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                    Spacer(Modifier.width(8.dp))
+                                    Text(
+                                        text = item.durationLabel,
+                                        style = AuroDs.typography.numeric,
+                                        color = Color.White.copy(alpha = 0.62f)
                                     )
+                                    if (showRowRemoveButton) {
+                                        Box(
+                                            contentAlignment = Alignment.Center,
+                                            modifier = Modifier
+                                                .size(44.dp)
+                                                .clip(AuroDs.shapes.pill)
+                                                .clickable { onRemoveItem(item) }
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Rounded.Close,
+                                                contentDescription = "Remover ${item.title}",
+                                                tint = Color.White.copy(alpha = 0.64f),
+                                                modifier = Modifier.size(18.dp)
+                                            )
+                                        }
+                                    }
                                 }
                             }
                         }
@@ -896,7 +906,7 @@ fun AuroDsQueueSheet(
                 }
             }
 
-            // 3. Elevated Undo bar after clearing the queue (#5)
+            // 3. Elevated Undo bar after removing an item or clearing the queue
             if (canUndoClear && onUndoClear != null) {
                 val undoInteraction = remember { MutableInteractionSource() }
                 Row(
@@ -911,7 +921,7 @@ fun AuroDsQueueSheet(
                         .padding(start = 16.dp, end = 8.dp, top = 8.dp, bottom = 8.dp)
                 ) {
                     Text(
-                        text = "Fila limpa",
+                        text = undoMessage,
                         style = AuroDs.typography.label.copy(fontSize = 14.sp),
                         color = Color.White,
                         modifier = Modifier.weight(1f)
@@ -1066,13 +1076,10 @@ fun AuroDsAudioInfoSheet(
             )
 
             val rows = listOf(
-                "Formato" to spec.codec,
-                "Taxa de amostragem" to spec.sampleRate,
-                "Profundidade" to spec.bitDepth,
                 "Canais" to spec.channels,
                 "Tamanho" to spec.fileSize,
                 "Duração" to spec.duration,
-                "Arquivo" to spec.filePath
+                "Local do arquivo" to spec.filePath
             )
 
             rows.forEachIndexed { idx, (label, value) ->
@@ -1149,90 +1156,47 @@ private fun AudioStatPill(
 }
 
 @Composable
-private fun QueueGlassToggleCapsule(
+private fun QueueMinimalToggle(
     label: String,
     icon: ImageVector,
     isActive: Boolean,
-    backdropState: AuroDsBackdropState?,
-    glassSpec: AuroDsOrganicGlassSpec,
-    shadowSpec: AuroDsGlassShadowSpec,
-    reducedTransparency: Boolean,
     onClick: () -> Unit
 ) {
     val interactionSource = remember { MutableInteractionSource() }
-    val useGlassShadow = !reducedTransparency
-    val tint = if (isActive) AuroDs.albumAccent.vibrant else Color.White.copy(alpha = 0.88f)
-    val innerContent: @Composable () -> Unit = {
-        Box(
-            contentAlignment = Alignment.Center,
-            modifier = Modifier
-                .defaultMinSize(minHeight = 34.dp)
-                .then(
-                    if (isActive) {
-                        Modifier.background(AuroDs.albumAccent.vibrant.copy(alpha = 0.18f))
-                    } else {
-                        Modifier
-                    }
-                )
-                .clickable(
-                    interactionSource = interactionSource,
-                    indication = null,
-                    onClick = onClick
-                )
-                .padding(horizontal = 11.dp, vertical = 6.dp)
-        ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                AuroDsGlassIcon(
-                    imageVector = icon,
-                    contentDescription = null,
-                    tint = tint,
-                    iconSize = 15.dp,
-                    shadowSpec = shadowSpec,
-                    enableShadow = useGlassShadow
-                )
-                Spacer(Modifier.width(5.dp))
-                AuroDsGlassText(
-                    text = label,
-                    style = AuroDs.typography.caption.copy(
-                        fontSize = 12.sp,
-                        fontWeight = if (isActive) FontWeight.SemiBold else FontWeight.Medium
-                    ),
-                    color = tint,
-                    maxLines = 1,
-                    shadowSpec = shadowSpec,
-                    enableShadow = useGlassShadow
-                )
-            }
-        }
-    }
+    val tint = if (isActive) AuroDs.albumAccent.vibrant else Color.White.copy(alpha = 0.78f)
+    val bgColor = if (isActive) AuroDs.albumAccent.vibrant.copy(alpha = 0.16f) else Color.White.copy(alpha = 0.06f)
 
-    if (backdropState != null) {
-        AuroDsOrganicGlassBox(
-            backdropState = backdropState,
-            topStart = 17.dp,
-            topEnd = 17.dp,
-            bottomEnd = 17.dp,
-            bottomStart = 17.dp,
-            cornerSmoothing = 0f,
-            spec = glassSpec,
-            reducedTransparency = reducedTransparency,
-            modifier = Modifier.auroPressScale(interactionSource, pressedScale = 0.94f)
-        ) {
-            innerContent()
-        }
-    } else {
-        val fallbackFill = if (isActive) {
-            AuroDs.albumAccent.vibrant.copy(alpha = 0.22f)
-        } else {
-            Color.White.copy(alpha = 0.09f)
-        }
-        Box(
-            modifier = Modifier
-                .auroPressScale(interactionSource, pressedScale = 0.94f)
-                .clip(AuroDs.shapes.pill)
-                .background(fallbackFill)
-        ) {
-            innerContent()
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = Modifier
+            .auroPressScale(interactionSource, pressedScale = 0.94f)
+            .defaultMinSize(minHeight = 36.dp)
+            .clip(AuroDs.shapes.pill)
+            .background(bgColor)
+            .clickable(
+                interactionSource = interactionSource,
+                indication = null,
+                onClick = onClick
+            )
+            .padding(horizontal = 11.dp, vertical = 6.dp)
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = tint,
+                modifier = Modifier.size(15.dp)
+            )
+            Spacer(Modifier.width(5.dp))
+            Text(
+                text = label,
+                style = AuroDs.typography.caption.copy(
+                    fontSize = 12.sp,
+                    fontWeight = if (isActive) FontWeight.SemiBold else FontWeight.Medium
+                ),
+                color = tint,
+                maxLines = 1
+            )
         }
     }
 }
