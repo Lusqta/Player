@@ -50,6 +50,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.lucas.auro.designsystem.components.AuroDsAlbumGridTile
 import com.lucas.auro.designsystem.components.auroPressScale
+import com.lucas.auro.designsystem.glass.AuroDsOrganicGlassSpec
 import com.lucas.auro.designsystem.glass.auroStaticCrystalSurface
 import com.lucas.auro.designsystem.shape.ContinuousRoundedCornerShape
 import com.lucas.auro.designsystem.theme.AuroDs
@@ -115,6 +116,8 @@ fun AuroDsSearchScreen(
     onTrackMenuClick: (AuroDsSearchTrackHit) -> Unit,
     onBack: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
+    glassSpec: AuroDsOrganicGlassSpec = AuroDsOrganicGlassSpec.Buttons,
+    reducedTransparency: Boolean = false,
     listState: LazyListState = rememberLazyListState(),
     artwork: @Composable (Int) -> Unit,
     artistArtwork: @Composable (AuroDsSearchArtistHit) -> Unit
@@ -151,7 +154,7 @@ fun AuroDsSearchScreen(
                     modifier = Modifier
                         .auroPressScale(backInteraction, pressedScale = 0.92f)
                         .size(44.dp)
-                        .auroStaticCrystalSurface(CircleShape)
+                        .auroStaticCrystalSurface(CircleShape, spec = glassSpec, reducedTransparency = reducedTransparency)
                         .clickable(
                             interactionSource = backInteraction,
                             indication = null,

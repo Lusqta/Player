@@ -495,7 +495,7 @@ fun AuroDsQueueSheet(
     onDismiss: () -> Unit,
     backdropState: AuroDsBackdropState? = null,
     reducedTransparency: Boolean = false,
-    glassSpec: AuroDsOrganicGlassSpec = AuroDsOrganicGlassSpec.Crystal,
+    glassSpec: AuroDsOrganicGlassSpec = AuroDsOrganicGlassSpec.Buttons,
     shadowSpec: AuroDsGlassShadowSpec = AuroDsGlassShadowSpec.Default,
     isShuffleEnabled: Boolean = false,
     repeatMode: AuroDsRepeatMode = AuroDsRepeatMode.OFF,

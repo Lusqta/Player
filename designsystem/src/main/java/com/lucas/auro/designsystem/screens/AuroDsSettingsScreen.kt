@@ -53,6 +53,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.lucas.auro.designsystem.components.AuroDsSwitch
 import com.lucas.auro.designsystem.components.auroPressScale
+import com.lucas.auro.designsystem.glass.AuroDsOrganicGlassSpec
 import com.lucas.auro.designsystem.glass.auroStaticCrystalSurface
 import com.lucas.auro.designsystem.shape.ContinuousRoundedCornerShape
 import com.lucas.auro.designsystem.theme.AuroDs
@@ -96,6 +97,8 @@ fun AuroDsSettingsScreen(
     onRestoreBackup: () -> Unit,
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
+    glassSpec: AuroDsOrganicGlassSpec = AuroDsOrganicGlassSpec.Buttons,
+    reducedTransparency: Boolean = false,
     listState: LazyListState = rememberLazyListState()
 ) {
     val cardShape = ContinuousRoundedCornerShape(18.dp, 0.6f)
@@ -122,7 +125,7 @@ fun AuroDsSettingsScreen(
                 modifier = Modifier
                     .size(44.dp)
                     .auroPressScale(backInteraction, pressedScale = 0.92f)
-                    .auroStaticCrystalSurface(CircleShape)
+                    .auroStaticCrystalSurface(CircleShape, spec = glassSpec, reducedTransparency = reducedTransparency)
                     .clickable(
                         interactionSource = backInteraction,
                         indication = null,

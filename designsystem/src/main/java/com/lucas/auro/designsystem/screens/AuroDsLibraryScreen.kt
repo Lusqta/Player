@@ -43,6 +43,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.lucas.auro.designsystem.components.AuroDsAlbumGridTile
 import com.lucas.auro.designsystem.components.auroPressScale
+import com.lucas.auro.designsystem.glass.AuroDsOrganicGlassSpec
 import com.lucas.auro.designsystem.glass.auroStaticCrystalSurface
 import com.lucas.auro.designsystem.theme.AuroDs
 import java.text.NumberFormat
@@ -90,6 +91,8 @@ fun AuroDsLibraryScreen(
     onPinClick: (AuroDsLibraryPinItem) -> Unit,
     onRecentClick: (AuroDsLibraryRecentItem) -> Unit,
     modifier: Modifier = Modifier,
+    glassSpec: AuroDsOrganicGlassSpec = AuroDsOrganicGlassSpec.Buttons,
+    reducedTransparency: Boolean = false,
     listState: LazyListState = rememberLazyListState(),
     pinArtwork: @Composable (AuroDsLibraryPinItem) -> Unit,
     recentArtwork: @Composable (AuroDsLibraryRecentItem) -> Unit
@@ -151,7 +154,7 @@ fun AuroDsLibraryScreen(
                         modifier = Modifier
                             .auroPressScale(shuffleInteraction, pressedScale = 0.92f)
                             .size(44.dp)
-                            .auroStaticCrystalSurface(CircleShape)
+                            .auroStaticCrystalSurface(CircleShape, spec = glassSpec, reducedTransparency = reducedTransparency)
                             .clickable(
                                 interactionSource = shuffleInteraction,
                                 indication = null,
@@ -171,7 +174,7 @@ fun AuroDsLibraryScreen(
                         modifier = Modifier
                             .auroPressScale(settingsInteraction, pressedScale = 0.92f)
                             .size(44.dp)
-                            .auroStaticCrystalSurface(CircleShape)
+                            .auroStaticCrystalSurface(CircleShape, spec = glassSpec, reducedTransparency = reducedTransparency)
                             .clickable(
                                 interactionSource = settingsInteraction,
                                 indication = null,

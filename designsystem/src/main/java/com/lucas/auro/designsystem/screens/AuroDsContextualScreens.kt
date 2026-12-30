@@ -120,7 +120,7 @@ fun AuroDsAlbumScreen(
     onTrackMenuClick: (AuroDsAlbumTrack) -> Unit,
     modifier: Modifier = Modifier,
     reducedTransparency: Boolean = false,
-    glassSpec: AuroDsOrganicGlassSpec = AuroDsOrganicGlassSpec.Crystal,
+    glassSpec: AuroDsOrganicGlassSpec = AuroDsOrganicGlassSpec.Buttons,
     shadowSpec: AuroDsGlassShadowSpec = AuroDsGlassShadowSpec.Default,
     listState: LazyListState = rememberLazyListState(),
     artwork: @Composable () -> Unit
@@ -334,7 +334,7 @@ fun AuroDsArtistScreen(
     modifier: Modifier = Modifier,
     isFavorite: Boolean = false,
     reducedTransparency: Boolean = false,
-    glassSpec: AuroDsOrganicGlassSpec = AuroDsOrganicGlassSpec.Crystal,
+    glassSpec: AuroDsOrganicGlassSpec = AuroDsOrganicGlassSpec.Buttons,
     shadowSpec: AuroDsGlassShadowSpec = AuroDsGlassShadowSpec.Default,
     onFavoriteClick: () -> Unit = {},
     listState: LazyListState = rememberLazyListState(),

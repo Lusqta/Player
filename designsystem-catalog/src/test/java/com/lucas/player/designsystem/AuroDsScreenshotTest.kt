@@ -410,4 +410,38 @@ class AuroDsScreenshotTest {
         composeRule.waitForIdle()
         composeRule.onRoot().captureRoboImage("build/outputs/roborazzi/ds_transition_p72.png")
     }
+
+    @Test
+    fun ds_crystal_glass_lab_buttons() {
+        composeRule.setContent {
+            CatalogRoot(
+                initialTab = 3,
+                initialAlbumIndex = 0,
+                animateBackdrop = false,
+                initialLabMode = 3,
+                initialLabTarget = 3,
+                initialEditTarget = 1,
+                initialTunerSection = 0
+            )
+        }
+        composeRule.waitForIdle()
+        composeRule.onRoot().captureRoboImage("build/outputs/roborazzi/ds_crystal_glass_lab_buttons.png")
+    }
+
+    @Test
+    fun ds_crystal_glass_lab_buttons_bw() {
+        composeRule.setContent {
+            CatalogRoot(
+                initialTab = 3,
+                initialAlbumIndex = 0,
+                animateBackdrop = false,
+                initialLabMode = 0,
+                initialLabTarget = 3,
+                initialEditTarget = 1,
+                initialTunerSection = 0
+            )
+        }
+        composeRule.waitForIdle()
+        composeRule.onRoot().captureRoboImage("build/outputs/roborazzi/ds_crystal_glass_lab_buttons_bw.png")
+    }
 }

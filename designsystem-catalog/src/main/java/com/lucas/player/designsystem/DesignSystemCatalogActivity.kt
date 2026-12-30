@@ -33,10 +33,12 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.Label
 import androidx.compose.material.icons.automirrored.outlined.QueueMusic
 import androidx.compose.material.icons.automirrored.outlined.TrendingUp
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.PlaylistAdd
 import androidx.compose.material.icons.automirrored.rounded.QueueMusic
 import androidx.compose.material.icons.outlined.Album
 import androidx.compose.material.icons.outlined.CalendarToday
+import androidx.compose.material.icons.outlined.ChatBubbleOutline
 import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material.icons.outlined.Group
 import androidx.compose.material.icons.outlined.History
@@ -47,12 +49,19 @@ import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material.icons.outlined.StarOutline
 import androidx.compose.material.icons.rounded.Album
 import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.FastForward
+import androidx.compose.material.icons.rounded.FastRewind
+import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Layers
+import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.Palette
+import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.Person
+import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Shuffle
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
@@ -92,7 +101,9 @@ import java.util.Locale
 import com.lucas.auro.designsystem.components.AuroDsAlbumGridTile
 import com.lucas.auro.designsystem.components.AuroDsTrackRow
 import com.lucas.auro.designsystem.glass.AuroDsBackdropState
+import com.lucas.auro.designsystem.glass.AuroDsGlassIcon
 import com.lucas.auro.designsystem.glass.AuroDsGlassShadowSpec
+import com.lucas.auro.designsystem.glass.AuroDsGlassText
 import com.lucas.auro.designsystem.glass.AuroDsOrganicGlassBox
 import com.lucas.auro.designsystem.glass.AuroDsOrganicGlassSpec
 import com.lucas.auro.designsystem.glass.auroBackdropSource
@@ -114,6 +125,7 @@ import com.lucas.auro.designsystem.overlays.AuroDsTrackMenuSheet
 import com.lucas.auro.designsystem.player.AuroDsLyricLine
 import com.lucas.auro.designsystem.player.AuroDsLyricsScreen
 import com.lucas.auro.designsystem.player.AuroDsMiniPlayer
+import com.lucas.auro.designsystem.player.AuroDsPlayerBackdrop
 import com.lucas.auro.designsystem.player.AuroDsPlayerMotionPreset
 import com.lucas.auro.designsystem.player.AuroDsPlayerTransitionHost
 import com.lucas.auro.designsystem.player.rememberAuroPlayerSheetState
@@ -389,6 +401,7 @@ internal fun CatalogRoot(
     animateBackdrop: Boolean = true,
     initialLabMode: Int = 0,
     initialLabTarget: Int = 0,
+    initialEditTarget: Int = 0,
     initialTunerSection: Int = 0,
     initialBottomBarSpec: AuroDsBottomBarSpec = AuroDsBottomBarSpec.Default,
     initialMotionPreset: AuroDsPlayerMotionPreset = AuroDsPlayerMotionPreset.FLUID_IOS,
@@ -418,7 +431,8 @@ internal fun CatalogRoot(
     var lastClearedQueue by remember { mutableStateOf<List<AuroDsQueueItem>?>(null) }
     var isShuffleEnabled by remember { mutableStateOf(false) }
     var repeatMode by remember { mutableStateOf(AuroDsRepeatMode.OFF) }
-    var tunedGlassSpec by remember { mutableStateOf(AuroDsOrganicGlassSpec.Crystal) }
+    var tunedMiniGlassSpec by remember { mutableStateOf(AuroDsOrganicGlassSpec.Crystal) }
+    var tunedButtonGlassSpec by remember { mutableStateOf(AuroDsOrganicGlassSpec.Buttons) }
     var tunedShadowSpec by remember { mutableStateOf(AuroDsGlassShadowSpec.Default) }
     var reducedTransparency by remember { mutableStateOf(initialReducedTransparency) }
     var bottomBarSpec by remember { mutableStateOf(initialBottomBarSpec) }
@@ -554,7 +568,8 @@ internal fun CatalogRoot(
                     isPlaying = isPlaying,
                     isFavorite = isFavorite,
                     albumAccent = currentAlbum.accent,
-                    glassSpec = tunedGlassSpec,
+                    glassSpec = tunedMiniGlassSpec,
+                    buttonGlassSpec = tunedButtonGlassSpec,
                     shadowSpec = tunedShadowSpec,
                     reducedTransparency = reducedTransparency,
                     animateBackdrop = animateBackdrop,
@@ -663,6 +678,8 @@ internal fun CatalogRoot(
                                     categories = remember { sampleLibraryCategories() },
                                     pinnedItems = remember { sampleLibraryPins() },
                                     recentItems = remember { sampleLibraryRecents() },
+                                    glassSpec = tunedButtonGlassSpec,
+                                    reducedTransparency = reducedTransparency,
                                     listState = libraryListState,
                                     onShuffleAll = {
                                         isPlaying = true
@@ -729,6 +746,8 @@ internal fun CatalogRoot(
                                         matchedAlbums = matchedAlbums,
                                         matchedTracks = matchedTracks,
                                         activeTrackId = activeTrackId,
+                                        glassSpec = tunedButtonGlassSpec,
+                                        reducedTransparency = reducedTransparency,
                                         listState = searchListState,
                                         onBack = { homeRoute = CatalogHomeRoute.FEED },
                                         onArtistClick = { hit ->
@@ -799,7 +818,9 @@ internal fun CatalogRoot(
                                         eqTrebleDb = 0f
                                         eqBalance = 0f
                                     },
-                                    onBack = { homeRoute = CatalogHomeRoute.FEED }
+                                    onBack = { homeRoute = CatalogHomeRoute.FEED },
+                                    glassSpec = tunedButtonGlassSpec,
+                                    reducedTransparency = reducedTransparency
                                 )
 
                                 CatalogHomeRoute.SETTINGS -> AuroDsSettingsScreen(
@@ -822,7 +843,9 @@ internal fun CatalogRoot(
                                     backupState = backupState,
                                     onExportBackup = {},
                                     onRestoreBackup = {},
-                                    onBack = { homeRoute = CatalogHomeRoute.FEED }
+                                    onBack = { homeRoute = CatalogHomeRoute.FEED },
+                                    glassSpec = tunedButtonGlassSpec,
+                                    reducedTransparency = reducedTransparency
                                 )
 
                                 CatalogHomeRoute.ALBUM -> AuroDsAlbumScreen(
@@ -835,7 +858,7 @@ internal fun CatalogRoot(
                                     activeTrackId = activeTrackId,
                                     isFavorite = isFavorite,
                                     reducedTransparency = reducedTransparency,
-                                    glassSpec = tunedGlassSpec,
+                                    glassSpec = tunedButtonGlassSpec,
                                     shadowSpec = tunedShadowSpec,
                                     albumAccent = currentAlbum.accent,
                                     listState = albumListState,
@@ -880,7 +903,7 @@ internal fun CatalogRoot(
                                         activeTrackId = activeTrackId,
                                         isFavorite = isFavorite,
                                         reducedTransparency = reducedTransparency,
-                                        glassSpec = tunedGlassSpec,
+                                        glassSpec = tunedButtonGlassSpec,
                                         shadowSpec = tunedShadowSpec,
                                         albumAccent = currentAlbum.accent,
                                         listState = artistListState,
@@ -947,16 +970,20 @@ internal fun CatalogRoot(
                                 albums = SAMPLE_ALBUMS,
                                 selectedIndex = selectedAlbum,
                                 isPlaying = isPlaying,
-                                glassSpec = tunedGlassSpec,
+                                miniGlassSpec = tunedMiniGlassSpec,
+                                buttonGlassSpec = tunedButtonGlassSpec,
                                 shadowSpec = tunedShadowSpec,
                                 reducedTransparency = reducedTransparency,
-                                onGlassSpecChange = { tunedGlassSpec = it },
+                                onMiniGlassSpecChange = { tunedMiniGlassSpec = it },
+                                onButtonGlassSpecChange = { tunedButtonGlassSpec = it },
                                 onShadowSpecChange = { tunedShadowSpec = it },
                                 onReducedTransparencyChange = { reducedTransparency = it },
                                 animateLab = animateBackdrop,
                                 initialMode = initialLabMode,
                                 initialTarget = initialLabTarget,
+                                initialEditTarget = initialEditTarget,
                                 initialTunerSection = initialTunerSection,
+                                onSelectAlbum = { selectedAlbum = it },
                                 onTogglePlay = { isPlaying = !isPlaying },
                                 onNext = { selectedAlbum = (selectedAlbum + 1) % SAMPLE_ALBUMS.size },
                                 onOpenPlayer = {
@@ -983,7 +1010,7 @@ internal fun CatalogRoot(
                         albumAccent = currentAlbum.accent,
                         animateBackdrop = animateBackdrop,
                         reducedTransparency = reducedTransparency,
-                        glassSpec = tunedGlassSpec,
+                        glassSpec = tunedButtonGlassSpec,
                         shadowSpec = tunedShadowSpec,
                         onLineClick = { line ->
                             val durationMs = (currentAlbum.durationSec * 1000f).coerceAtLeast(1f)
@@ -1073,7 +1100,7 @@ internal fun CatalogRoot(
                 onDismiss = { activeSheet = CatalogOverlaySheet.NONE },
                 backdropState = sheetBackdropState,
                 reducedTransparency = reducedTransparency,
-                glassSpec = tunedGlassSpec,
+                glassSpec = tunedButtonGlassSpec,
                 shadowSpec = tunedShadowSpec,
                 isShuffleEnabled = isShuffleEnabled,
                 repeatMode = repeatMode,
@@ -1535,38 +1562,50 @@ private fun CompactChip(
 
 /**
  * Interactive organic crystal glass tuner:
- * - Fixed live preview stage on top (P&B loop / colorful covers, +○□ capsule / Mini Player, pause/resume).
- * - Scrollable real-time sliders below with Resetar and Copiar (clipboard export).
+ * - Independent editing for Mini Player vs Botões (Player 3+2 deck, Album/Artist/Lyrics circles, Queue capsules).
+ * - Fixed live preview stage on top (P&B / Capas / Player / Claro backdrops, pause/resume, album switcher).
+ * - Scrollable real-time sliders below with Sólido, Resetar, Copiar (prefixed Mini:/Botões:), and Ver no Player.
  */
 @Composable
 private fun Etapa3GlassVideoLabScreen(
     albums: List<SampleAlbum>,
     selectedIndex: Int,
     isPlaying: Boolean,
-    glassSpec: AuroDsOrganicGlassSpec,
+    miniGlassSpec: AuroDsOrganicGlassSpec,
+    buttonGlassSpec: AuroDsOrganicGlassSpec,
     shadowSpec: AuroDsGlassShadowSpec,
     reducedTransparency: Boolean,
-    onGlassSpecChange: (AuroDsOrganicGlassSpec) -> Unit,
+    onMiniGlassSpecChange: (AuroDsOrganicGlassSpec) -> Unit,
+    onButtonGlassSpecChange: (AuroDsOrganicGlassSpec) -> Unit,
     onShadowSpecChange: (AuroDsGlassShadowSpec) -> Unit,
     onReducedTransparencyChange: (Boolean) -> Unit,
     animateLab: Boolean,
     initialMode: Int = 0,
     initialTarget: Int = 0,
+    initialEditTarget: Int = 0,
     initialTunerSection: Int = 0,
+    onSelectAlbum: (Int) -> Unit,
     onTogglePlay: () -> Unit,
     onNext: () -> Unit,
     onOpenPlayer: () -> Unit
 ) {
     val active = albums[selectedIndex]
     val clipboardManager = LocalClipboardManager.current
-    var mode by remember { mutableIntStateOf(initialMode.coerceIn(0, 2)) } // 0 = P&B, 1 = Capas, 2 = Claro
-    var previewTarget by remember { mutableIntStateOf(initialTarget.coerceIn(0, 2)) } // 0 = +○□, 1 = Mini, 2 = Auto
+    var mode by remember { mutableIntStateOf(initialMode.coerceIn(0, 3)) } // 0 = P&B, 1 = Capas, 2 = Claro, 3 = Player
+    var editTarget by remember { mutableIntStateOf(initialEditTarget.coerceIn(0, 1)) } // 0 = Mini, 1 = Botões
+    var previewTarget by remember { mutableIntStateOf(initialTarget.coerceIn(0, 3)) } // 0 = +○□, 1 = Mini, 2 = Auto, 3 = Botões
     var tunerSection by remember { mutableIntStateOf(initialTunerSection.coerceIn(0, 1)) } // 0 = Vidro, 1 = Sombra
     var isLoopRunning by remember { mutableStateOf(animateLab) }
     var copiedFeedback by remember { mutableStateOf(false) }
 
+    val activeGlassSpec = if (editTarget == 0) miniGlassSpec else buttonGlassSpec
+    fun setActiveGlassSpec(next: AuroDsOrganicGlassSpec) {
+        if (editTarget == 0) onMiniGlassSpecChange(next) else onButtonGlassSpecChange(next)
+    }
+
     // Freeze-frame capable 10s loop phase read strictly in Draw phase
     val phaseState = remember { mutableFloatStateOf(0.12f) }
+    val labDriftState = remember { mutableFloatStateOf(0f) }
     LaunchedEffect(isLoopRunning) {
         if (!isLoopRunning) return@LaunchedEffect
         var lastNanos = 0L
@@ -1574,7 +1613,9 @@ private fun Etapa3GlassVideoLabScreen(
             withFrameNanos { frameNanos ->
                 if (lastNanos != 0L) {
                     val dtSec = (frameNanos - lastNanos) / 1_000_000_000f
-                    phaseState.floatValue = (phaseState.floatValue + dtSec / 10f) % 1f
+                    val nextPhase = (phaseState.floatValue + dtSec / 10f) % 1f
+                    phaseState.floatValue = nextPhase
+                    labDriftState.floatValue = sin(nextPhase * 2.0 * PI).toFloat()
                 }
                 lastNanos = frameNanos
             }
@@ -1588,10 +1629,12 @@ private fun Etapa3GlassVideoLabScreen(
         }
     }
 
+    val stageBaseColor = if (mode == 3) active.accent.deepBackdrop else Color.Black
     val backdropState = rememberAuroBackdropState(
-        backgroundColor = Color.Black
+        backgroundColor = stageBaseColor
     ) {
-        phaseState.floatValue
+        @Suppress("UNUSED_EXPRESSION")
+        phaseState.floatValue + mode + selectedIndex
     }
 
     Column(
@@ -1603,144 +1646,161 @@ private fun Etapa3GlassVideoLabScreen(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(340.dp)
-                .background(Color.Black)
+                .height(352.dp)
+                .background(stageBaseColor)
         ) {
             // Sibling 1: Live animated backdrop recorded into backdropState
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .background(Color.Black)
-                    .auroBackdropSource(backdropState, Color.Black)
+                    .background(stageBaseColor)
+                    .auroBackdropSource(backdropState, stageBaseColor)
             ) {
-                if (mode == 0) {
-                    Canvas(modifier = Modifier.fillMaxSize()) {
-                        val t = phaseState.floatValue * 2.0 * PI
-                        val w = size.width
-                        val h = size.height
+                when (mode) {
+                    0 -> {
+                        Canvas(modifier = Modifier.fillMaxSize()) {
+                            val t = phaseState.floatValue * 2.0 * PI
+                            val w = size.width
+                            val h = size.height
 
-                        drawRect(Color.Black)
+                            drawRect(Color.Black)
 
-                        val cx1 = w * (0.76f + 0.52f * cos(t).toFloat())
-                        val cy1 = h * (0.34f + 0.36f * sin(t).toFloat())
-                        val r1 = size.minDimension * 0.62f
-                        drawCircle(
-                            brush = Brush.radialGradient(
-                                0.00f to Color(0xFFDCDCDC),
-                                0.55f to Color(0xFF9C9C9C),
-                                0.84f to Color(0xFF525252),
-                                0.94f to Color(0xFF1A1A1A),
-                                1.00f to Color.Transparent,
-                                center = Offset(cx1, cy1),
-                                radius = r1
-                            ),
-                            radius = r1,
-                            center = Offset(cx1, cy1)
-                        )
+                            val cx1 = w * (0.76f + 0.52f * cos(t).toFloat())
+                            val cy1 = h * (0.34f + 0.36f * sin(t).toFloat())
+                            val r1 = size.minDimension * 0.62f
+                            drawCircle(
+                                brush = Brush.radialGradient(
+                                    0.00f to Color(0xFFDCDCDC),
+                                    0.55f to Color(0xFF9C9C9C),
+                                    0.84f to Color(0xFF525252),
+                                    0.94f to Color(0xFF1A1A1A),
+                                    1.00f to Color.Transparent,
+                                    center = Offset(cx1, cy1),
+                                    radius = r1
+                                ),
+                                radius = r1,
+                                center = Offset(cx1, cy1)
+                            )
 
-                        val cx2 = w * (0.24f + 0.50f * sin(t + 1.1).toFloat())
-                        val cy2 = h * (0.70f + 0.28f * cos(t + 0.6).toFloat())
-                        val r2 = size.minDimension * 0.46f
-                        drawCircle(
-                            brush = Brush.radialGradient(
-                                0.00f to Color(0xFFE6E6E6),
-                                0.72f to Color(0xFFACACAC),
-                                0.88f to Color(0xFF686868),
-                                0.96f to Color(0xFF202020),
-                                1.00f to Color.Transparent,
-                                center = Offset(cx2, cy2),
-                                radius = r2
-                            ),
-                            radius = r2,
-                            center = Offset(cx2, cy2)
-                        )
+                            val cx2 = w * (0.24f + 0.50f * sin(t + 1.1).toFloat())
+                            val cy2 = h * (0.70f + 0.28f * cos(t + 0.6).toFloat())
+                            val r2 = size.minDimension * 0.46f
+                            drawCircle(
+                                brush = Brush.radialGradient(
+                                    0.00f to Color(0xFFE6E6E6),
+                                    0.72f to Color(0xFFACACAC),
+                                    0.88f to Color(0xFF686868),
+                                    0.96f to Color(0xFF202020),
+                                    1.00f to Color.Transparent,
+                                    center = Offset(cx2, cy2),
+                                    radius = r2
+                                ),
+                                radius = r2,
+                                center = Offset(cx2, cy2)
+                            )
 
-                        val cx3 = w * (0.50f + 0.65f * sin(t - 0.5).toFloat())
-                        val cy3 = h * (0.48f + 0.32f * cos(t + 2.2).toFloat())
-                        val r3 = size.minDimension * 0.50f
-                        drawCircle(
-                            brush = Brush.radialGradient(
-                                0.00f to Color.Black,
-                                0.64f to Color.Black.copy(alpha = 0.92f),
-                                0.88f to Color.Black.copy(alpha = 0.38f),
-                                1.00f to Color.Transparent,
-                                center = Offset(cx3, cy3),
-                                radius = r3
-                            ),
-                            radius = r3,
-                            center = Offset(cx3, cy3)
-                        )
+                            val cx3 = w * (0.50f + 0.65f * sin(t - 0.5).toFloat())
+                            val cy3 = h * (0.48f + 0.32f * cos(t + 2.2).toFloat())
+                            val r3 = size.minDimension * 0.50f
+                            drawCircle(
+                                brush = Brush.radialGradient(
+                                    0.00f to Color.Black,
+                                    0.64f to Color.Black.copy(alpha = 0.92f),
+                                    0.88f to Color.Black.copy(alpha = 0.38f),
+                                    1.00f to Color.Transparent,
+                                    center = Offset(cx3, cy3),
+                                    radius = r3
+                                ),
+                                radius = r3,
+                                center = Offset(cx3, cy3)
+                            )
+                        }
                     }
-                } else if (mode == 1) {
-                    val drift = (sin(phaseState.floatValue * 2.0 * PI).toFloat() * 0.5f + 0.5f)
-                    val shiftIdx = (drift * 2f).toInt()
-                    val ordered = listOf(
-                        albums[(0 + shiftIdx) % albums.size],
-                        albums[(1 + shiftIdx) % albums.size],
-                        albums[(2 + shiftIdx) % albums.size],
-                        albums[(3 + shiftIdx) % albums.size]
-                    )
-                    Column(
-                        verticalArrangement = Arrangement.spacedBy(6.dp),
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .padding(horizontal = 6.dp, vertical = 6.dp)
-                    ) {
-                        ordered.chunked(2).forEach { pair ->
-                            Row(
-                                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                modifier = Modifier.weight(1f).fillMaxWidth()
-                            ) {
-                                pair.forEach { alb ->
-                                    Box(modifier = Modifier.weight(1f).fillMaxSize()) {
-                                        FullBleedAlbumArtwork(album = alb)
+
+                    1 -> {
+                        val drift = (sin(phaseState.floatValue * 2.0 * PI).toFloat() * 0.5f + 0.5f)
+                        val shiftIdx = (drift * 2f).toInt()
+                        val ordered = listOf(
+                            albums[(0 + shiftIdx) % albums.size],
+                            albums[(1 + shiftIdx) % albums.size],
+                            albums[(2 + shiftIdx) % albums.size],
+                            albums[(3 + shiftIdx) % albums.size]
+                        )
+                        Column(
+                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .padding(horizontal = 6.dp, vertical = 6.dp)
+                        ) {
+                            ordered.chunked(2).forEach { pair ->
+                                Row(
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    modifier = Modifier.weight(1f).fillMaxWidth()
+                                ) {
+                                    pair.forEach { alb ->
+                                        Box(modifier = Modifier.weight(1f).fillMaxSize()) {
+                                            FullBleedAlbumArtwork(album = alb)
+                                        }
                                     }
                                 }
                             }
                         }
                     }
-                } else {
-                    // Bright white & light-silver cover stress grid (worst-case contrast test)
-                    val brightTiles = listOf(
-                        Triple(Color(0xFFFFFFFF), Color(0xFFECEEF3), "BRAT"),
-                        Triple(Color(0xFFF7F7FA), Color(0xFFDCDFE7), "PURE"),
-                        Triple(Color(0xFFECEEF3), Color(0xFFFFFFFF), "MONO"),
-                        Triple(Color(0xFFE5E7EE), Color(0xFFF7F7FA), "WHITE")
-                    )
-                    Column(
-                        verticalArrangement = Arrangement.spacedBy(6.dp),
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .background(Color(0xFFFFFFFF))
-                            .padding(horizontal = 6.dp, vertical = 6.dp)
-                    ) {
-                        brightTiles.chunked(2).forEach { pair ->
-                            Row(
-                                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                modifier = Modifier.weight(1f).fillMaxWidth()
-                            ) {
-                                pair.forEach { (top, bottom, code) ->
-                                    Box(
-                                        contentAlignment = Alignment.Center,
-                                        modifier = Modifier
-                                            .weight(1f)
-                                            .fillMaxSize()
-                                            .background(Brush.verticalGradient(listOf(top, bottom)))
-                                    ) {
-                                        Text(
-                                            text = code,
-                                            style = AuroDs.typography.display,
-                                            color = Color(0xFF1A1C22).copy(alpha = 0.22f)
-                                        )
+
+                    2 -> {
+                        // Bright white & light-silver cover stress grid (worst-case contrast test)
+                        val brightTiles = listOf(
+                            Triple(Color(0xFFFFFFFF), Color(0xFFECEEF3), "BRAT"),
+                            Triple(Color(0xFFF7F7FA), Color(0xFFDCDFE7), "PURE"),
+                            Triple(Color(0xFFECEEF3), Color(0xFFFFFFFF), "MONO"),
+                            Triple(Color(0xFFE5E7EE), Color(0xFFF7F7FA), "WHITE")
+                        )
+                        Column(
+                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .background(Color(0xFFFFFFFF))
+                                .padding(horizontal = 6.dp, vertical = 6.dp)
+                        ) {
+                            brightTiles.chunked(2).forEach { pair ->
+                                Row(
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    modifier = Modifier.weight(1f).fillMaxWidth()
+                                ) {
+                                    pair.forEach { (top, bottom, code) ->
+                                        Box(
+                                            contentAlignment = Alignment.Center,
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .fillMaxSize()
+                                                .background(Brush.verticalGradient(listOf(top, bottom)))
+                                        ) {
+                                            Text(
+                                                text = code,
+                                                style = AuroDs.typography.display,
+                                                color = Color(0xFF1A1C22).copy(alpha = 0.22f)
+                                            )
+                                        }
                                     }
                                 }
                             }
                         }
+                    }
+
+                    else -> {
+                        AuroDsPlayerBackdrop(
+                            albumAccent = active.accent,
+                            animateBackdrop = false,
+                            showHeroArtwork = true,
+                            reducedTransparency = reducedTransparency,
+                            ambientDriftState = labDriftState,
+                            artwork = { FullBleedAlbumArtwork(album = active) }
+                        )
                     }
                 }
             }
 
-            // Compact top control overlay
+            // Compact top control overlay: background modes + album code (in Player mode) + play/pause
             Row(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
@@ -1752,12 +1812,17 @@ private fun Etapa3GlassVideoLabScreen(
                 Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                     LabModePill(label = "P&B", selected = mode == 0, onClick = { mode = 0 })
                     LabModePill(label = "Capas", selected = mode == 1, onClick = { mode = 1 })
+                    LabModePill(label = "Player", selected = mode == 3, onClick = { mode = 3 })
                     LabModePill(label = "Claro", selected = mode == 2, onClick = { mode = 2 })
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    LabModePill(label = "+○□", selected = previewTarget == 0, onClick = { previewTarget = 0 })
-                    LabModePill(label = "Mini", selected = previewTarget == 1, onClick = { previewTarget = 1 })
-                    LabModePill(label = "Auto", selected = previewTarget == 2, onClick = { previewTarget = 2 })
+                    if (mode == 3) {
+                        LabModePill(
+                            label = active.code,
+                            selected = false,
+                            onClick = { onSelectAlbum((selectedIndex + 1) % albums.size) }
+                        )
+                    }
                     LabModePill(
                         label = if (isLoopRunning) "❚❚" else "▶",
                         selected = !isLoopRunning,
@@ -1771,7 +1836,7 @@ private fun Etapa3GlassVideoLabScreen(
                 contentAlignment = Alignment.Center,
                 modifier = Modifier
                     .align(Alignment.Center)
-                    .padding(top = 38.dp)
+                    .padding(top = 34.dp)
                     .fillMaxWidth()
             ) {
                 when (previewTarget) {
@@ -1779,7 +1844,7 @@ private fun Etapa3GlassVideoLabScreen(
                         AuroDsOrganicGlassBox(
                             backdropState = backdropState,
                             cornerRadius = 38.dp,
-                            spec = glassSpec,
+                            spec = activeGlassSpec,
                             reducedTransparency = reducedTransparency,
                             modifier = Modifier
                                 .width(236.dp)
@@ -1794,13 +1859,14 @@ private fun Etapa3GlassVideoLabScreen(
                             }
                         }
                     }
+
                     1 -> {
                         AuroDsMiniPlayer(
                             title = active.title,
                             artist = active.artist,
                             isPlaying = isPlaying,
                             backdropState = backdropState,
-                            glassSpec = glassSpec,
+                            glassSpec = miniGlassSpec,
                             shadowSpec = shadowSpec,
                             reducedTransparency = reducedTransparency,
                             horizontalMargin = 16.dp,
@@ -1811,79 +1877,285 @@ private fun Etapa3GlassVideoLabScreen(
                             FullBleedAlbumArtwork(album = active)
                         }
                     }
-                    else -> {
-                        val rawSpec = remember(glassSpec) { glassSpec.withoutAutoProtect() }
-                        Column(
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(12.dp),
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
+
+                    2 -> {
+                        val rawSpec = remember(activeGlassSpec) { activeGlassSpec.withoutAutoProtect() }
+                        if (editTarget == 0) {
                             Column(
                                 horizontalAlignment = Alignment.CenterHorizontally,
-                                verticalArrangement = Arrangement.spacedBy(5.dp),
+                                verticalArrangement = Arrangement.spacedBy(12.dp),
                                 modifier = Modifier.fillMaxWidth()
                             ) {
-                                Box(
-                                    modifier = Modifier
-                                        .clip(AuroDs.shapes.pill)
-                                        .background(Color.Black.copy(alpha = 0.65f))
-                                        .padding(horizontal = 10.dp, vertical = 3.dp)
+                                Column(
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.spacedBy(5.dp),
+                                    modifier = Modifier.fillMaxWidth()
                                 ) {
-                                    Text(
-                                        text = "Sem proteção (0.00)",
-                                        style = AuroDs.typography.caption.copy(fontWeight = FontWeight.Medium),
-                                        color = Color.White
+                                    Box(
+                                        modifier = Modifier
+                                            .clip(AuroDs.shapes.pill)
+                                            .background(Color.Black.copy(alpha = 0.65f))
+                                            .padding(horizontal = 10.dp, vertical = 3.dp)
+                                    ) {
+                                        Text(
+                                            text = "Sem proteção (0.00)",
+                                            style = AuroDs.typography.caption.copy(fontWeight = FontWeight.Medium),
+                                            color = Color.White
+                                        )
+                                    }
+                                    AuroDsMiniPlayer(
+                                        title = active.title,
+                                        artist = active.artist,
+                                        isPlaying = isPlaying,
+                                        backdropState = backdropState,
+                                        glassSpec = rawSpec,
+                                        shadowSpec = shadowSpec,
+                                        reducedTransparency = reducedTransparency,
+                                        horizontalMargin = 16.dp,
+                                        onClick = onOpenPlayer,
+                                        onPlayPause = onTogglePlay,
+                                        onNext = onNext
+                                    ) {
+                                        FullBleedAlbumArtwork(album = active)
+                                    }
+                                }
+
+                                Column(
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.spacedBy(5.dp),
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .clip(AuroDs.shapes.pill)
+                                            .background(Color.Black.copy(alpha = 0.72f))
+                                            .border(1.dp, AuroDs.albumAccent.vibrant, AuroDs.shapes.pill)
+                                            .padding(horizontal = 10.dp, vertical = 3.dp)
+                                    ) {
+                                        Text(
+                                            text = "Padrão · Auto Sutil (darken ${"%.2f".format(Locale.US, activeGlassSpec.adaptiveDarken)})",
+                                            style = AuroDs.typography.caption.copy(fontWeight = FontWeight.Medium),
+                                            color = Color.White
+                                        )
+                                    }
+                                    AuroDsMiniPlayer(
+                                        title = active.title,
+                                        artist = active.artist,
+                                        isPlaying = isPlaying,
+                                        backdropState = backdropState,
+                                        glassSpec = activeGlassSpec,
+                                        shadowSpec = shadowSpec,
+                                        reducedTransparency = reducedTransparency,
+                                        horizontalMargin = 16.dp,
+                                        onClick = onOpenPlayer,
+                                        onPlayPause = onTogglePlay,
+                                        onNext = onNext
+                                    ) {
+                                        FullBleedAlbumArtwork(album = active)
+                                    }
+                                }
+                            }
+                        } else {
+                            Column(
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(12.dp),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 16.dp)
+                            ) {
+                                Column(
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.spacedBy(5.dp),
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .clip(AuroDs.shapes.pill)
+                                            .background(Color.Black.copy(alpha = 0.65f))
+                                            .padding(horizontal = 10.dp, vertical = 3.dp)
+                                    ) {
+                                        Text(
+                                            text = "Botões sem proteção (0.00)",
+                                            style = AuroDs.typography.caption.copy(fontWeight = FontWeight.Medium),
+                                            color = Color.White
+                                        )
+                                    }
+                                    LabTransportRow(
+                                        backdropState = backdropState,
+                                        spec = rawSpec,
+                                        shadowSpec = shadowSpec,
+                                        isPlaying = isPlaying,
+                                        reducedTransparency = reducedTransparency,
+                                        tileHeight = 56.dp,
+                                        onTogglePlay = onTogglePlay,
+                                        onNext = onNext
                                     )
                                 }
-                                AuroDsMiniPlayer(
-                                    title = active.title,
-                                    artist = active.artist,
-                                    isPlaying = isPlaying,
-                                    backdropState = backdropState,
-                                    glassSpec = rawSpec,
-                                    shadowSpec = shadowSpec,
-                                    reducedTransparency = reducedTransparency,
-                                    horizontalMargin = 16.dp,
-                                    onClick = onOpenPlayer,
-                                    onPlayPause = onTogglePlay,
-                                    onNext = onNext
+
+                                Column(
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.spacedBy(5.dp),
+                                    modifier = Modifier.fillMaxWidth()
                                 ) {
-                                    FullBleedAlbumArtwork(album = active)
+                                    Box(
+                                        modifier = Modifier
+                                            .clip(AuroDs.shapes.pill)
+                                            .background(Color.Black.copy(alpha = 0.72f))
+                                            .border(1.dp, AuroDs.albumAccent.vibrant, AuroDs.shapes.pill)
+                                            .padding(horizontal = 10.dp, vertical = 3.dp)
+                                    ) {
+                                        Text(
+                                            text = "Botões · Auto Sutil (darken ${"%.2f".format(Locale.US, activeGlassSpec.adaptiveDarken)})",
+                                            style = AuroDs.typography.caption.copy(fontWeight = FontWeight.Medium),
+                                            color = Color.White
+                                        )
+                                    }
+                                    LabTransportRow(
+                                        backdropState = backdropState,
+                                        spec = activeGlassSpec,
+                                        shadowSpec = shadowSpec,
+                                        isPlaying = isPlaying,
+                                        reducedTransparency = reducedTransparency,
+                                        tileHeight = 56.dp,
+                                        onTogglePlay = onTogglePlay,
+                                        onNext = onNext
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    else -> {
+                        val useGlassShadow = !reducedTransparency
+                        val circleIcons = listOf(
+                            Icons.AutoMirrored.Rounded.ArrowBack to "Voltar",
+                            Icons.Rounded.Shuffle to "Aleatório",
+                            Icons.Rounded.FavoriteBorder to "Favoritar",
+                            Icons.Rounded.MoreVert to "Opções"
+                        )
+                        Column(
+                            verticalArrangement = Arrangement.spacedBy(10.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp)
+                        ) {
+                            // Row 1: 4 circular crystal buttons (Album / Artist / Lyrics / Queue style)
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                circleIcons.forEach { (icon, desc) ->
+                                    AuroDsOrganicGlassBox(
+                                        backdropState = backdropState,
+                                        topStart = 22.dp,
+                                        topEnd = 22.dp,
+                                        bottomEnd = 22.dp,
+                                        bottomStart = 22.dp,
+                                        cornerSmoothing = 0f,
+                                        spec = activeGlassSpec,
+                                        reducedTransparency = reducedTransparency,
+                                        modifier = Modifier.size(44.dp)
+                                    ) {
+                                        AuroDsGlassIcon(
+                                            imageVector = icon,
+                                            contentDescription = desc,
+                                            tint = Color.White,
+                                            iconSize = 20.dp,
+                                            shadowSpec = shadowSpec,
+                                            enableShadow = useGlassShadow,
+                                            modifier = Modifier.align(Alignment.Center)
+                                        )
+                                    }
                                 }
                             }
 
-                            Column(
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                                verticalArrangement = Arrangement.spacedBy(5.dp),
+                            // Row 2: 3 Player transport tiles
+                            LabTransportRow(
+                                backdropState = backdropState,
+                                spec = activeGlassSpec,
+                                shadowSpec = shadowSpec,
+                                isPlaying = isPlaying,
+                                reducedTransparency = reducedTransparency,
+                                tileHeight = 76.dp,
+                                onTogglePlay = onTogglePlay,
+                                onNext = onNext
+                            )
+
+                            // Row 3: 2 concentric bottom deck tiles (Letras | Fila)
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
                                 modifier = Modifier.fillMaxWidth()
                             ) {
-                                Box(
-                                    modifier = Modifier
-                                        .clip(AuroDs.shapes.pill)
-                                        .background(Color.Black.copy(alpha = 0.72f))
-                                        .border(1.dp, AuroDs.albumAccent.vibrant, AuroDs.shapes.pill)
-                                        .padding(horizontal = 10.dp, vertical = 3.dp)
-                                ) {
-                                    Text(
-                                        text = "Padrão · Auto Sutil (darken ${"%.2f".format(Locale.US, glassSpec.adaptiveDarken)})",
-                                        style = AuroDs.typography.caption.copy(fontWeight = FontWeight.Medium),
-                                        color = Color.White
-                                    )
-                                }
-                                AuroDsMiniPlayer(
-                                    title = active.title,
-                                    artist = active.artist,
-                                    isPlaying = isPlaying,
+                                AuroDsOrganicGlassBox(
                                     backdropState = backdropState,
-                                    glassSpec = glassSpec,
-                                    shadowSpec = shadowSpec,
+                                    topStart = 20.dp,
+                                    topEnd = 20.dp,
+                                    bottomEnd = 20.dp,
+                                    bottomStart = 24.dp,
+                                    cornerSmoothing = 0.6f,
+                                    spec = activeGlassSpec,
                                     reducedTransparency = reducedTransparency,
-                                    horizontalMargin = 16.dp,
-                                    onClick = onOpenPlayer,
-                                    onPlayPause = onTogglePlay,
-                                    onNext = onNext
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .height(46.dp)
                                 ) {
-                                    FullBleedAlbumArtwork(album = active)
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        modifier = Modifier.align(Alignment.Center)
+                                    ) {
+                                        AuroDsGlassIcon(
+                                            imageVector = Icons.Outlined.ChatBubbleOutline,
+                                            contentDescription = null,
+                                            tint = Color.White,
+                                            iconSize = 17.dp,
+                                            shadowSpec = shadowSpec,
+                                            enableShadow = useGlassShadow
+                                        )
+                                        Spacer(Modifier.width(8.dp))
+                                        AuroDsGlassText(
+                                            text = "Letras",
+                                            style = AuroDs.typography.label,
+                                            color = Color.White,
+                                            shadowSpec = shadowSpec,
+                                            enableShadow = useGlassShadow
+                                        )
+                                    }
+                                }
+                                AuroDsOrganicGlassBox(
+                                    backdropState = backdropState,
+                                    topStart = 20.dp,
+                                    topEnd = 20.dp,
+                                    bottomEnd = 24.dp,
+                                    bottomStart = 20.dp,
+                                    cornerSmoothing = 0.6f,
+                                    spec = activeGlassSpec,
+                                    reducedTransparency = reducedTransparency,
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .height(46.dp)
+                                ) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        modifier = Modifier.align(Alignment.Center)
+                                    ) {
+                                        AuroDsGlassIcon(
+                                            imageVector = Icons.AutoMirrored.Rounded.QueueMusic,
+                                            contentDescription = null,
+                                            tint = Color.White,
+                                            iconSize = 19.dp,
+                                            shadowSpec = shadowSpec,
+                                            enableShadow = useGlassShadow
+                                        )
+                                        Spacer(Modifier.width(8.dp))
+                                        AuroDsGlassText(
+                                            text = "Fila",
+                                            style = AuroDs.typography.label,
+                                            color = Color.White,
+                                            shadowSpec = shadowSpec,
+                                            enableShadow = useGlassShadow
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -1894,106 +2166,153 @@ private fun Etapa3GlassVideoLabScreen(
 
         HorizontalDivider(color = AuroDs.colors.border)
 
-        // Sticky tuner header row (mode pills on left, actions on right)
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
+        // Sticky tuner header: Row A (Target selector) + Row B (Section & Actions)
+        Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .background(AuroDs.colors.background)
-                .padding(horizontal = 12.dp, vertical = 10.dp)
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                horizontalArrangement = Arrangement.SpaceBetween,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 12.dp, vertical = 6.dp)
             ) {
-                TunerSectionPill(
-                    label = "Vidro",
-                    selected = tunerSection == 0,
-                    onClick = {
-                        tunerSection = 0
-                        copiedFeedback = false
-                    }
-                )
-                TunerSectionPill(
-                    label = "Sombra",
-                    selected = tunerSection == 1,
-                    onClick = {
-                        tunerSection = 1
-                        previewTarget = 1
-                        copiedFeedback = false
-                    }
-                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    TunerSectionPill(
+                        label = "Mini Player",
+                        selected = editTarget == 0,
+                        onClick = {
+                            editTarget = 0
+                            previewTarget = 1
+                            copiedFeedback = false
+                        }
+                    )
+                    TunerSectionPill(
+                        label = "Botões",
+                        selected = editTarget == 1,
+                        onClick = {
+                            editTarget = 1
+                            previewTarget = 3
+                            copiedFeedback = false
+                        }
+                    )
+                }
+
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    LabOutlineActionPill(
+                        label = "+○□",
+                        selected = previewTarget == 0,
+                        onClick = {
+                            previewTarget = if (previewTarget == 0) {
+                                if (editTarget == 0) 1 else 3
+                            } else {
+                                0
+                            }
+                        }
+                    )
+                    LabOutlineActionPill(
+                        label = "Auto",
+                        selected = previewTarget == 2,
+                        onClick = {
+                            previewTarget = if (previewTarget == 2) {
+                                if (editTarget == 0) 1 else 3
+                            } else {
+                                2
+                            }
+                        }
+                    )
+                }
             }
 
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                horizontalArrangement = Arrangement.SpaceBetween,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(start = 12.dp, end = 12.dp, bottom = 8.dp)
             ) {
-                Box(
-                    contentAlignment = Alignment.Center,
-                    modifier = Modifier
-                        .clip(AuroDs.shapes.pill)
-                        .background(if (reducedTransparency) Color.White else Color.Transparent)
-                        .border(
-                            width = 1.dp,
-                            color = if (reducedTransparency) Color.White else AuroDs.colors.border,
-                            shape = AuroDs.shapes.pill
-                        )
-                        .clickable { onReducedTransparencyChange(!reducedTransparency) }
-                        .padding(horizontal = 9.dp, vertical = 6.dp)
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
-                    Text(
-                        text = "Sólido",
-                        style = AuroDs.typography.caption.copy(fontWeight = FontWeight.Medium),
-                        color = if (reducedTransparency) Color.Black else AuroDs.colors.textSecondary,
-                        maxLines = 1
+                    TunerSectionPill(
+                        label = "Vidro",
+                        selected = tunerSection == 0,
+                        onClick = {
+                            tunerSection = 0
+                            copiedFeedback = false
+                        }
+                    )
+                    TunerSectionPill(
+                        label = "Sombra",
+                        selected = tunerSection == 1,
+                        onClick = {
+                            tunerSection = 1
+                            if (previewTarget == 0) {
+                                previewTarget = if (editTarget == 0) 1 else 3
+                            }
+                            copiedFeedback = false
+                        }
                     )
                 }
-                Box(
-                    contentAlignment = Alignment.Center,
-                    modifier = Modifier
-                        .clip(AuroDs.shapes.pill)
-                        .border(1.dp, AuroDs.colors.border, AuroDs.shapes.pill)
-                        .clickable {
+
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    LabOutlineActionPill(
+                        label = "Sólido",
+                        selected = reducedTransparency,
+                        onClick = { onReducedTransparencyChange(!reducedTransparency) }
+                    )
+                    LabOutlineActionPill(
+                        label = "Resetar",
+                        selected = false,
+                        onClick = {
                             copiedFeedback = false
                             if (tunerSection == 0) {
-                                onGlassSpecChange(AuroDsOrganicGlassSpec.Crystal)
+                                if (editTarget == 0) {
+                                    onMiniGlassSpecChange(AuroDsOrganicGlassSpec.Crystal)
+                                } else {
+                                    onButtonGlassSpecChange(AuroDsOrganicGlassSpec.Buttons)
+                                }
                             } else {
                                 onShadowSpecChange(AuroDsGlassShadowSpec.Default)
                             }
                         }
-                        .padding(horizontal = 9.dp, vertical = 6.dp)
-                ) {
-                    Text(
-                        text = "Resetar",
-                        style = AuroDs.typography.caption.copy(fontWeight = FontWeight.Medium),
-                        color = AuroDs.colors.textSecondary,
-                        maxLines = 1
                     )
-                }
-                Box(
-                    contentAlignment = Alignment.Center,
-                    modifier = Modifier
-                        .clip(AuroDs.shapes.pill)
-                        .background(if (copiedFeedback) AuroDs.colors.success else AuroDs.albumAccent.vibrant)
-                        .clickable {
-                            val summary = if (tunerSection == 0) {
-                                glassSpec.toClipboardSummary()
-                            } else {
-                                shadowSpec.toClipboardSummary()
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier
+                            .clip(AuroDs.shapes.pill)
+                            .background(if (copiedFeedback) AuroDs.colors.success else AuroDs.albumAccent.vibrant)
+                            .clickable {
+                                val summary = if (tunerSection == 0) {
+                                    val prefix = if (editTarget == 0) "Mini" else "Botões"
+                                    "$prefix: ${activeGlassSpec.toClipboardSummary()}"
+                                } else {
+                                    shadowSpec.toClipboardSummary()
+                                }
+                                clipboardManager.setText(AnnotatedString(summary))
+                                copiedFeedback = true
                             }
-                            clipboardManager.setText(AnnotatedString(summary))
-                            copiedFeedback = true
-                        }
-                        .padding(horizontal = 10.dp, vertical = 6.dp)
-                ) {
-                    Text(
-                        text = if (copiedFeedback) "Copiado ✓" else "Copiar",
-                        style = AuroDs.typography.caption.copy(fontWeight = FontWeight.SemiBold),
-                        color = Color.Black,
-                        maxLines = 1
-                    )
+                            .padding(horizontal = 10.dp, vertical = 6.dp)
+                    ) {
+                        Text(
+                            text = if (copiedFeedback) "Copiado ✓" else "Copiar",
+                            style = AuroDs.typography.caption.copy(fontWeight = FontWeight.SemiBold),
+                            color = Color.Black,
+                            maxLines = 1
+                        )
+                    }
                 }
             }
         }
@@ -2001,7 +2320,7 @@ private fun Etapa3GlassVideoLabScreen(
         // Scrollable real-time parameter sliders
         fun updateGlass(transform: (AuroDsOrganicGlassSpec) -> AuroDsOrganicGlassSpec) {
             copiedFeedback = false
-            onGlassSpecChange(transform(glassSpec))
+            setActiveGlassSpec(transform(activeGlassSpec))
         }
 
         fun updateShadow(transform: (AuroDsGlassShadowSpec) -> AuroDsGlassShadowSpec) {
@@ -2019,101 +2338,144 @@ private fun Etapa3GlassVideoLabScreen(
         ) {
             if (tunerSection == 0) {
                 item {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 2.dp, bottom = 4.dp)
+                    ) {
+                        Text(
+                            text = if (editTarget == 0) {
+                                "Mini Player · barra flutuante"
+                            } else {
+                                "Botões · Player, telas e Fila"
+                            },
+                            style = AuroDs.typography.caption,
+                            color = AuroDs.colors.textSecondary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f)
+                        )
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            modifier = Modifier.padding(start = 8.dp)
+                        ) {
+                            if (editTarget == 1 && buttonGlassSpec.copy(name = "") != miniGlassSpec.copy(name = "")) {
+                                LabOutlineActionPill(
+                                    label = "Igualar Mini",
+                                    selected = false,
+                                    onClick = {
+                                        copiedFeedback = false
+                                        onButtonGlassSpecChange(miniGlassSpec.copy(name = "Cristal · Botões"))
+                                    }
+                                )
+                            }
+                            LabOutlineActionPill(
+                                label = "Ver no Player",
+                                selected = false,
+                                onClick = onOpenPlayer
+                            )
+                        }
+                    }
+                }
+                item {
                     GlassParamSlider(
                         label = "Blur",
-                        value = glassSpec.blur.value,
-                        range = 2f..28f,
-                        valueLabel = "${"%.1f".format(Locale.US, glassSpec.blur.value)}dp",
+                        value = activeGlassSpec.blur.value,
+                        range = 0.5f..28f,
+                        valueLabel = "${"%.1f".format(Locale.US, activeGlassSpec.blur.value)}dp",
                         onValueChange = { v -> updateGlass { it.copy(blur = v.dp) } }
                     )
                 }
                 item {
                     GlassParamSlider(
                         label = "Largura Lente",
-                        value = glassSpec.band.value,
-                        range = 4f..26f,
-                        valueLabel = "${"%.1f".format(Locale.US, glassSpec.band.value)}dp",
+                        value = activeGlassSpec.band.value,
+                        range = 2f..26f,
+                        valueLabel = "${"%.1f".format(Locale.US, activeGlassSpec.band.value)}dp",
                         onValueChange = { v -> updateGlass { it.copy(band = v.dp) } }
                     )
                 }
                 item {
                     GlassParamSlider(
                         label = "Dobra Interna",
-                        value = glassSpec.bend.value,
+                        value = activeGlassSpec.bend.value,
                         range = 0f..28f,
-                        valueLabel = "${"%.1f".format(Locale.US, glassSpec.bend.value)}dp",
+                        valueLabel = "${"%.1f".format(Locale.US, activeGlassSpec.bend.value)}dp",
                         onValueChange = { v -> updateGlass { it.copy(bend = v.dp) } }
                     )
                 }
                 item {
                     GlassParamSlider(
                         label = "Cáustica (luz)",
-                        value = glassSpec.causticStrength,
+                        value = activeGlassSpec.causticStrength,
                         range = 0f..0.90f,
-                        valueLabel = "%.2f".format(Locale.US, glassSpec.causticStrength),
+                        valueLabel = "%.2f".format(Locale.US, activeGlassSpec.causticStrength),
                         onValueChange = { v -> updateGlass { it.copy(causticStrength = v) } }
                     )
                 }
                 item {
                     GlassParamSlider(
                         label = "Rim Base",
-                        value = glassSpec.ambientRim,
-                        range = 0f..0.35f,
-                        valueLabel = "%.2f".format(Locale.US, glassSpec.ambientRim),
+                        value = activeGlassSpec.ambientRim,
+                        range = 0f..0.45f,
+                        valueLabel = "%.2f".format(Locale.US, activeGlassSpec.ambientRim),
                         onValueChange = { v -> updateGlass { it.copy(ambientRim = v) } }
                     )
                 }
                 item {
                     GlassParamSlider(
                         label = "Espessura Rim",
-                        value = glassSpec.rimWidth.value,
-                        range = 0.3f..1.5f,
-                        valueLabel = "${"%.2f".format(Locale.US, glassSpec.rimWidth.value)}dp",
+                        value = activeGlassSpec.rimWidth.value,
+                        range = 0.3f..2.0f,
+                        valueLabel = "${"%.2f".format(Locale.US, activeGlassSpec.rimWidth.value)}dp",
                         onValueChange = { v -> updateGlass { it.copy(rimWidth = v.dp) } }
                     )
                 }
                 item {
                     GlassParamSlider(
                         label = "Fumê Neutro",
-                        value = glassSpec.smokeAlpha,
+                        value = activeGlassSpec.smokeAlpha,
                         range = 0f..0.55f,
-                        valueLabel = "%.2f".format(Locale.US, glassSpec.smokeAlpha),
+                        valueLabel = "%.2f".format(Locale.US, activeGlassSpec.smokeAlpha),
                         onValueChange = { v -> updateGlass { it.copy(smokeAlpha = v) } }
                     )
                 }
                 item {
                     GlassParamSlider(
                         label = "Volume Vidro",
-                        value = glassSpec.glassLift,
-                        range = 0f..0.14f,
-                        valueLabel = "%.3f".format(Locale.US, glassSpec.glassLift),
+                        value = activeGlassSpec.glassLift,
+                        range = 0f..0.22f,
+                        valueLabel = "%.3f".format(Locale.US, activeGlassSpec.glassLift),
                         onValueChange = { v -> updateGlass { it.copy(glassLift = v) } }
                     )
                 }
                 item {
                     GlassParamSlider(
                         label = "Saturação",
-                        value = glassSpec.saturation,
-                        range = 0.80f..1.50f,
-                        valueLabel = "%.2f".format(Locale.US, glassSpec.saturation),
+                        value = activeGlassSpec.saturation,
+                        range = 0.60f..1.60f,
+                        valueLabel = "%.2f".format(Locale.US, activeGlassSpec.saturation),
                         onValueChange = { v -> updateGlass { it.copy(saturation = v) } }
                     )
                 }
                 item {
                     GlassParamSlider(
                         label = "Proteção Claro",
-                        value = glassSpec.adaptiveDarken,
+                        value = activeGlassSpec.adaptiveDarken,
                         range = 0f..0.75f,
-                        valueLabel = "%.2f".format(Locale.US, glassSpec.adaptiveDarken),
+                        valueLabel = "%.2f".format(Locale.US, activeGlassSpec.adaptiveDarken),
                         onValueChange = { v -> updateGlass { it.copy(adaptiveDarken = v) } }
                     )
                 }
                 item {
                     GlassParamSlider(
                         label = "Limiar Claro",
-                        value = glassSpec.adaptiveStartLuma,
+                        value = activeGlassSpec.adaptiveStartLuma,
                         range = 0.25f..0.85f,
-                        valueLabel = "%.2f".format(Locale.US, glassSpec.adaptiveStartLuma),
+                        valueLabel = "%.2f".format(Locale.US, activeGlassSpec.adaptiveStartLuma),
                         onValueChange = { v -> updateGlass { it.copy(adaptiveStartLuma = v) } }
                     )
                 }
@@ -2210,6 +2572,114 @@ private fun Etapa3GlassVideoLabScreen(
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun LabTransportRow(
+    backdropState: AuroDsBackdropState,
+    spec: AuroDsOrganicGlassSpec,
+    shadowSpec: AuroDsGlassShadowSpec,
+    isPlaying: Boolean,
+    reducedTransparency: Boolean,
+    tileHeight: androidx.compose.ui.unit.Dp,
+    onTogglePlay: () -> Unit,
+    onNext: () -> Unit
+) {
+    val useGlassShadow = !reducedTransparency
+    Row(
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        AuroDsOrganicGlassBox(
+            backdropState = backdropState,
+            cornerRadius = 20.dp,
+            spec = spec,
+            reducedTransparency = reducedTransparency,
+            modifier = Modifier
+                .weight(1f)
+                .height(tileHeight)
+        ) {
+            AuroDsGlassIcon(
+                imageVector = Icons.Rounded.FastRewind,
+                contentDescription = "Anterior",
+                tint = Color.White,
+                iconSize = 24.dp,
+                shadowSpec = shadowSpec,
+                enableShadow = useGlassShadow,
+                modifier = Modifier.align(Alignment.Center)
+            )
+        }
+        AuroDsOrganicGlassBox(
+            backdropState = backdropState,
+            cornerRadius = 20.dp,
+            spec = spec,
+            reducedTransparency = reducedTransparency,
+            modifier = Modifier
+                .weight(1f)
+                .height(tileHeight)
+                .clickable(onClick = onTogglePlay)
+        ) {
+            AuroDsGlassIcon(
+                imageVector = if (isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                contentDescription = if (isPlaying) "Pausar" else "Reproduzir",
+                tint = Color.White,
+                iconSize = 28.dp,
+                shadowSpec = shadowSpec,
+                enableShadow = useGlassShadow,
+                modifier = Modifier.align(Alignment.Center)
+            )
+        }
+        AuroDsOrganicGlassBox(
+            backdropState = backdropState,
+            cornerRadius = 20.dp,
+            spec = spec,
+            reducedTransparency = reducedTransparency,
+            modifier = Modifier
+                .weight(1f)
+                .height(tileHeight)
+                .clickable(onClick = onNext)
+        ) {
+            AuroDsGlassIcon(
+                imageVector = Icons.Rounded.FastForward,
+                contentDescription = "Próxima",
+                tint = Color.White,
+                iconSize = 24.dp,
+                shadowSpec = shadowSpec,
+                enableShadow = useGlassShadow,
+                modifier = Modifier.align(Alignment.Center)
+            )
+        }
+    }
+}
+
+@Composable
+private fun LabOutlineActionPill(
+    label: String,
+    selected: Boolean,
+    onClick: () -> Unit
+) {
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = Modifier
+            .clip(AuroDs.shapes.pill)
+            .background(if (selected) Color.White else Color.Transparent)
+            .border(
+                width = 1.dp,
+                color = if (selected) Color.White else AuroDs.colors.border,
+                shape = AuroDs.shapes.pill
+            )
+            .clickable(onClick = onClick)
+            .padding(horizontal = 9.dp, vertical = 5.dp)
+    ) {
+        Text(
+            text = label,
+            style = AuroDs.typography.caption.copy(
+                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium
+            ),
+            color = if (selected) Color.Black else AuroDs.colors.textSecondary,
+            maxLines = 1
+        )
     }
 }
 

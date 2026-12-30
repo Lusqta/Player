@@ -93,7 +93,7 @@ fun AuroDsPlayerScreen(
     showBackdrop: Boolean = true,
     reducedTransparency: Boolean = false,
     backdropState: AuroDsBackdropState? = null,
-    glassSpec: AuroDsOrganicGlassSpec = AuroDsOrganicGlassSpec.Crystal,
+    glassSpec: AuroDsOrganicGlassSpec = AuroDsOrganicGlassSpec.Buttons,
     shadowSpec: AuroDsGlassShadowSpec = AuroDsGlassShadowSpec.Default,
     controlsProgress: () -> Float = { 1f },
     topInsetOffsetPx: () -> Float = { 0f },

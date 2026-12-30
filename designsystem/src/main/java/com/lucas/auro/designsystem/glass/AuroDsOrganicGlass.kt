@@ -111,6 +111,9 @@ data class AuroDsOrganicGlassSpec(
 
         /** Alias kept for source compatibility — automatic protection is now the default [Crystal] preset. */
         val CrystalAuto = Crystal
+
+        /** Independent crystal glass preset for Player 3+2 deck and circular/capsule buttons. */
+        val Buttons = Crystal.copy(name = "Cristal · Botões")
     }
 }
 
@@ -181,13 +184,22 @@ fun Modifier.auroStaticCrystalSurface(
 ): Modifier = this
     .clip(shape)
     .drawWithCache {
-        val basePlate = if (reducedTransparency) Color(0xFF141418) else Color(0xFF101013)
+        val basePlate = if (reducedTransparency) {
+            Color(0xFF141418)
+        } else {
+            val lift = (spec.glassLift * 255f).roundToInt().coerceIn(8, 56)
+            Color(lift, lift, (lift + 3).coerceAtMost(255))
+        }
         val sheenBrush = Brush.verticalGradient(
             0.00f to Color.White.copy(alpha = 0.032f),
             0.40f to Color.Transparent
         )
-        val rimAlpha = spec.ambientRim.coerceIn(0.08f, 0.35f)
-        val rimWidthPx = spec.rimWidth.toPx().coerceAtLeast(0.5.dp.toPx())
+        val rimAlpha = if (reducedTransparency) {
+            spec.ambientRim.coerceIn(0.08f, 0.40f)
+        } else {
+            spec.ambientRim.coerceIn(0f, 0.50f)
+        }
+        val rimWidthPx = spec.rimWidth.toPx().coerceAtLeast(0.3.dp.toPx())
         val outline = shape.createOutline(size, layoutDirection, this)
         val rimBrush = Brush.verticalGradient(
             0.00f to Color.White.copy(alpha = rimAlpha * if (reducedTransparency) 1.25f else 1.0f),

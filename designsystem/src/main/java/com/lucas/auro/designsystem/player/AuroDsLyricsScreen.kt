@@ -94,7 +94,7 @@ fun AuroDsLyricsScreen(
     albumAccent: AuroDsAlbumAccent = AuroDs.albumAccent,
     animateBackdrop: Boolean = true,
     reducedTransparency: Boolean = false,
-    glassSpec: AuroDsOrganicGlassSpec = AuroDsOrganicGlassSpec.Crystal,
+    glassSpec: AuroDsOrganicGlassSpec = AuroDsOrganicGlassSpec.Buttons,
     shadowSpec: AuroDsGlassShadowSpec = AuroDsGlassShadowSpec.Default,
     onLineClick: (AuroDsLyricLine) -> Unit = {},
     onSeek: (Float) -> Unit = {},
