@@ -112,8 +112,21 @@ data class AuroDsOrganicGlassSpec(
         /** Alias kept for source compatibility — automatic protection is now the default [Crystal] preset. */
         val CrystalAuto = Crystal
 
-        /** Independent crystal glass preset for Player 3+2 deck and circular/capsule buttons. */
-        val Buttons = Crystal.copy(name = "Cristal · Botões")
+        /** Independent crystal glass preset for Player 3+2 deck and circular/capsule buttons (Opção A · Lapidada). */
+        val Buttons = AuroDsOrganicGlassSpec(
+            name = "Cristal · Botões",
+            blur = 3.5.dp,
+            band = 7.2.dp,
+            bend = 13.6.dp,
+            causticStrength = 0.55f,
+            ambientRim = 0.11f,
+            rimWidth = 0.75.dp,
+            smokeAlpha = 0.11f,
+            glassLift = 0.082f,
+            saturation = 1.12f,
+            adaptiveDarken = 0.36f,
+            adaptiveStartLuma = 0.58f
+        )
     }
 }
 
