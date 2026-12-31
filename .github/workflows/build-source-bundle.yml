@@ -1,0 +1,157 @@
+name: Build Verified Source Code Bundle
+
+on:
+  push:
+    branches: [ "main", "ui-preview" ]
+  workflow_dispatch:
+
+concurrency:
+  group: source-bundle
+  cancel-in-progress: true
+
+permissions:
+  contents: write
+
+jobs:
+  bundle:
+    name: Gerar Pacote de Código Verificado
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository (all history & branches)
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Fetch all branches and tags
+        run: |
+          git fetch origin --prune --tags
+          git remote set-head origin -a || true
+          git branch -a
+          git tag -l
+
+      - name: Build per-branch ZIPs with SOURCE_MANIFEST.sha256 and full git bundle
+        run: |
+          set -euo pipefail
+          rm -rf release-source /tmp/auro-src
+          mkdir -p release-source /tmp/auro-src
+
+          SUMMARY_MD="/tmp/auro-src/summary.md"
+          : > "$SUMMARY_MD"
+
+          build_branch_zip() {
+            BRANCH="$1"
+            REF="origin/${BRANCH}"
+            if ! git rev-parse --verify "$REF" >/dev/null 2>&1; then
+              echo "Branch $REF not found, skipping."
+              return 0
+            fi
+
+            STAGE="/tmp/auro-src/${BRANCH}"
+            mkdir -p "$STAGE"
+            git archive --format=tar "$REF" | tar -x -C "$STAGE"
+
+            # Generate reproducible SHA-256 manifest of every file inside the archive
+            MANIFEST_NAME="manifest-${BRANCH}.sha256"
+            (
+              cd "$STAGE"
+              find . -type f ! -path './SOURCE_MANIFEST.sha256' | sed 's|^\./||' | LC_ALL=C sort | while IFS= read -r f; do
+                sha256sum "$f"
+              done
+            ) > "release-source/${MANIFEST_NAME}"
+
+            cp "release-source/${MANIFEST_NAME}" "${STAGE}/SOURCE_MANIFEST.sha256"
+            ZIP_NAME="AuroPlayer-codigo-${BRANCH}.zip"
+
+            (
+              cd "$STAGE"
+              zip -q -r "${GITHUB_WORKSPACE}/release-source/${ZIP_NAME}" .
+            )
+
+            # Collect counts & checksum
+            SHA_FULL=$(git rev-parse "$REF")
+            SHA_SHORT=$(git rev-parse --short "$REF")
+            COMMIT_DATE=$(git show -s --format='%ci' "$REF")
+            TOTAL_FILES=$(wc -l < "release-source/${MANIFEST_NAME}" | tr -d ' ')
+            APP_FILES=$(grep -c '^[0-9a-f]\{64\}  app/' "release-source/${MANIFEST_NAME}" || true)
+            DS_FILES=$(grep -c '^[0-9a-f]\{64\}  designsystem/' "release-source/${MANIFEST_NAME}" || true)
+            DSC_FILES=$(grep -c '^[0-9a-f]\{64\}  designsystem-catalog/' "release-source/${MANIFEST_NAME}" || true)
+            ZIP_SIZE=$(du -h "release-source/${ZIP_NAME}" | awk '{print $1}')
+            ZIP_SHA=$(sha256sum "release-source/${ZIP_NAME}" | awk '{print $1}')
+
+            cat >> "$SUMMARY_MD" <<EOF
+          | \`${BRANCH}\` | \`${SHA_SHORT}\` | ${TOTAL_FILES} (${APP_FILES} app / ${DS_FILES} ds / ${DSC_FILES} catálogo) | \`${ZIP_NAME}\` (${ZIP_SIZE}) | \`${ZIP_SHA}\` |
+          EOF
+
+            echo "Built ${ZIP_NAME}: ${TOTAL_FILES} files, commit ${SHA_SHORT} (${COMMIT_DATE})"
+          }
+
+          build_branch_zip "main"
+          build_branch_zip "ui-preview"
+
+          # Create single offline bundle containing ALL branches, tags, and full git history
+          BUNDLE_NAME="AuroPlayer-repositorio-completo.bundle"
+          git bundle create "release-source/${BUNDLE_NAME}" --all
+          git bundle verify "release-source/${BUNDLE_NAME}"
+          BUNDLE_SIZE=$(du -h "release-source/${BUNDLE_NAME}" | awk '{print $1}')
+          BUNDLE_SHA=$(sha256sum "release-source/${BUNDLE_NAME}" | awk '{print $1}')
+
+          # Create combined SHA256SUMS.txt
+          (
+            cd release-source
+            sha256sum * > SHA256SUMS.txt
+          )
+
+          cat > /tmp/auro-src/release-body.md <<EOF
+          ### Código-fonte completo e verificado — Aurō Player
+
+          Esta pré-release é atualizada automaticamente a cada envio para \`main\` ou \`ui-preview\`.
+          Ela **não altera** os APKs publicados em \`v1.1.1\`, \`latest\`, \`design-system\` ou \`ui-preview\`.
+
+          #### O que baixar
+
+          | Branch | Commit | Arquivos | Pacote ZIP | SHA-256 do ZIP |
+          | --- | --- | --- | --- | --- |
+          $(cat "$SUMMARY_MD")
+
+          - **Repositório inteiro em 1 arquivo (todas as branches + histórico):** \`${BUNDLE_NAME}\` (${BUNDLE_SIZE})
+            - SHA-256: \`${BUNDLE_SHA}\`
+            - Como restaurar: \`git clone ${BUNDLE_NAME} Player\` e \`git bundle verify ${BUNDLE_NAME}\`
+          - **Lista de conferência de todos os arquivos:** \`SHA256SUMS.txt\`, \`manifest-main.sha256\`, \`manifest-ui-preview.sha256\`
+
+          #### Como ter 100% de certeza que baixou tudo
+
+          Depois de extrair um dos ZIPs acima (cada um já vem com \`SOURCE_MANIFEST.sha256\` na raiz):
+
+          - **Windows (PowerShell):**
+            \`\`\`powershell
+            powershell -ExecutionPolicy Bypass -File .\\scripts\\verificar_codigo.ps1
+            \`\`\`
+          - **Linux / macOS / Git Bash:**
+            \`\`\`bash
+            sh scripts/verificar_codigo.sh
+            \`\`\`
+
+          Se faltar **1 único arquivo** ou houver qualquer alteração/corrupção no download, o verificador avisa exatamente qual arquivo deu problema.
+
+          > **Dica:** o botão verde \`Code -> Download ZIP\` do GitHub baixa **apenas** a branch \`main\` e não traz o recibo \`SOURCE_MANIFEST.sha256\`. Para ter certeza absoluta, use os pacotes desta página ou \`git clone\` + \`scripts/verificar_codigo\`.
+          EOF
+
+      - name: Update source-code pre-release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: source-code
+          target_commitish: main
+          name: "Aurō Player — Código-fonte Verificado (Todas as Branches)"
+          body_path: /tmp/auro-src/release-body.md
+          prerelease: true
+          draft: false
+          files: |
+            release-source/AuroPlayer-codigo-main.zip
+            release-source/AuroPlayer-codigo-ui-preview.zip
+            release-source/AuroPlayer-repositorio-completo.bundle
+            release-source/manifest-main.sha256
+            release-source/manifest-ui-preview.sha256
+            release-source/SHA256SUMS.txt
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
