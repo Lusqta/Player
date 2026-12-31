@@ -69,19 +69,30 @@ fun AuroDialogContainer(
     actions: (@Composable RowScope.() -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit
 ) {
+    val shape = remember { com.lucas.auro.designsystem.shape.ContinuousRoundedCornerShape(22.dp, 0.6f) }
     Surface(
-        color = AuroColor.SurfaceGrouped,
+        color = Color(0xFF161619),
+        shape = shape,
         modifier = modifier.fillMaxWidth().padding(horizontal = 24.dp)
     ) {
-        Column(modifier = Modifier.padding(16.dp)) {
-            Text(title, style = AuroType.SectionTitle)
+        Column(modifier = Modifier.padding(20.dp)) {
+            Text(
+                title,
+                style = com.lucas.auro.designsystem.theme.AuroDs.typography.title,
+                color = Color.White
+            )
             if (!subtitle.isNullOrBlank()) {
-                Text(subtitle, style = AuroType.Subtitle)
+                Spacer(Modifier.height(2.dp))
+                Text(
+                    subtitle,
+                    style = com.lucas.auro.designsystem.theme.AuroDs.typography.caption,
+                    color = com.lucas.auro.designsystem.theme.AuroDs.colors.textSecondary
+                )
             }
-            Spacer(Modifier.height(12.dp))
+            Spacer(Modifier.height(14.dp))
             content()
             if (actions != null) {
-                Spacer(Modifier.height(12.dp))
+                Spacer(Modifier.height(14.dp))
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.End,
@@ -100,7 +111,11 @@ fun AuroDialogTextButton(
     isDestructive: Boolean = false
 ) {
     TextButton(onClick = onClick, modifier = modifier) {
-        Text(text, color = if (isDestructive) AuroColor.TextSecondary else Color.White)
+        Text(
+            text = text,
+            style = com.lucas.auro.designsystem.theme.AuroDs.typography.label,
+            color = if (isDestructive) com.lucas.auro.designsystem.theme.AuroDs.colors.danger else Color.White
+        )
     }
 }
 
@@ -112,11 +127,32 @@ fun AuroSheetContainer(
     subtitle: String? = null,
     content: @Composable ColumnScope.() -> Unit
 ) {
-    Surface(color = AuroColor.SurfaceGrouped, modifier = modifier.fillMaxWidth()) {
-        Column(modifier = Modifier.padding(16.dp)) {
-            if (!title.isNullOrBlank()) Text(title, style = AuroType.SectionTitle)
-            if (!subtitle.isNullOrBlank()) Text(subtitle, style = AuroType.Subtitle)
-            if (!title.isNullOrBlank() || !subtitle.isNullOrBlank()) Spacer(Modifier.height(8.dp))
+    val shape = remember {
+        com.lucas.auro.designsystem.shape.ContinuousRoundedCornerShape(
+            topStart = 28.dp,
+            topEnd = 28.dp,
+            bottomEnd = 0.dp,
+            bottomStart = 0.dp,
+            cornerSmoothing = 0.6f
+        )
+    }
+    Surface(color = Color(0xFF161619), shape = shape, modifier = modifier.fillMaxWidth()) {
+        Column(modifier = Modifier.padding(horizontal = 20.dp, vertical = 18.dp)) {
+            if (!title.isNullOrBlank()) {
+                Text(
+                    title,
+                    style = com.lucas.auro.designsystem.theme.AuroDs.typography.title,
+                    color = Color.White
+                )
+            }
+            if (!subtitle.isNullOrBlank()) {
+                Text(
+                    subtitle,
+                    style = com.lucas.auro.designsystem.theme.AuroDs.typography.caption,
+                    color = com.lucas.auro.designsystem.theme.AuroDs.colors.textSecondary
+                )
+            }
+            if (!title.isNullOrBlank() || !subtitle.isNullOrBlank()) Spacer(Modifier.height(10.dp))
             content()
         }
     }
@@ -134,14 +170,27 @@ fun AuroDialogOption(
         modifier = Modifier
             .fillMaxWidth()
             .clickable(onClick = onClick)
-            .padding(vertical = 12.dp, horizontal = 4.dp),
+            .padding(vertical = 13.dp, horizontal = 4.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Icon(icon, contentDescription = null, tint = if (isDestructive) AuroColor.TextSecondary else Color.White)
-        Spacer(Modifier.width(12.dp))
-        Text(title, style = AuroType.Body, modifier = Modifier.weight(1f))
+        Icon(
+            icon,
+            contentDescription = null,
+            tint = if (isDestructive) com.lucas.auro.designsystem.theme.AuroDs.colors.danger else Color.White.copy(alpha = 0.84f)
+        )
+        Spacer(Modifier.width(14.dp))
+        Text(
+            title,
+            style = com.lucas.auro.designsystem.theme.AuroDs.typography.body,
+            color = if (isDestructive) com.lucas.auro.designsystem.theme.AuroDs.colors.danger else Color.White,
+            modifier = Modifier.weight(1f)
+        )
         if (!trailingText.isNullOrBlank()) {
-            Text(trailingText, style = AuroType.MicroLabel)
+            Text(
+                trailingText,
+                style = com.lucas.auro.designsystem.theme.AuroDs.typography.numeric,
+                color = com.lucas.auro.designsystem.theme.AuroDs.colors.textSecondary
+            )
         }
     }
 }

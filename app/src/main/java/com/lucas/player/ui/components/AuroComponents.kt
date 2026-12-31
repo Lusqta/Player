@@ -13,6 +13,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -28,9 +29,11 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.material.icons.automirrored.rounded.PlaylistAdd
 import androidx.compose.material.icons.rounded.CheckBox
 import androidx.compose.material.icons.rounded.CheckBoxOutlineBlank
 import androidx.compose.material.icons.rounded.Home
@@ -43,6 +46,9 @@ import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.StarBorder
+import com.lucas.auro.designsystem.components.auroPressScale
+import com.lucas.auro.designsystem.glass.AuroDsOrganicGlassSpec
+import com.lucas.auro.designsystem.glass.auroStaticCrystalSurface
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -790,16 +796,36 @@ fun EditorialSectionHeader(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween
     ) {
-        Text(text = title, style = AuroType.SectionTitle, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(
+            text = title,
+            style = com.lucas.auro.designsystem.theme.AuroDs.typography.title,
+            color = Color.White,
+            modifier = Modifier.weight(1f),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
         if (secondaryActionLabel != null && onSecondaryAction != null) {
             TextButton(onClick = onSecondaryAction) {
-                Text(secondaryActionLabel, style = AuroType.Subtitle, color = AuroColor.TextSecondary)
+                Text(
+                    secondaryActionLabel,
+                    style = com.lucas.auro.designsystem.theme.AuroDs.typography.caption,
+                    color = com.lucas.auro.designsystem.theme.AuroDs.colors.textSecondary
+                )
             }
         }
         if (onAction != null) {
             TextButton(onClick = onAction) {
-                Text(actionLabel ?: stringResource(R.string.view_all), style = AuroType.Subtitle, color = Color.White)
-                Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, contentDescription = null, tint = Color.White, modifier = Modifier.size(16.dp))
+                Text(
+                    actionLabel ?: stringResource(R.string.view_all),
+                    style = com.lucas.auro.designsystem.theme.AuroDs.typography.caption,
+                    color = Color.White.copy(alpha = 0.86f)
+                )
+                Icon(
+                    Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                    contentDescription = null,
+                    tint = Color.White.copy(alpha = 0.86f),
+                    modifier = Modifier.size(16.dp)
+                )
             }
         }
     }
@@ -830,8 +856,8 @@ fun EditorialScrubber(
         )
         if (!showTimestampsOnlyWhenDragging) {
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                Text(formatTimeMs(progressMs), style = AuroType.MicroLabel)
-                Text(formatTimeMs(durationMs), style = AuroType.MicroLabel)
+                Text(formatTimeMs(progressMs), style = com.lucas.auro.designsystem.theme.AuroDs.typography.numeric)
+                Text(formatTimeMs(durationMs), style = com.lucas.auro.designsystem.theme.AuroDs.typography.numeric)
             }
         }
     }
@@ -843,11 +869,12 @@ fun AuroEqualizerBars(
     color: Color,
     modifier: Modifier = Modifier
 ) {
-    Icon(
-        imageVector = Icons.Rounded.MusicNote,
-        contentDescription = null,
-        tint = color,
-        modifier = modifier.size(16.dp)
+    com.lucas.auro.designsystem.components.AuroDsLiveEqualizerBars(
+        isPlaying = isPlaying,
+        color = color,
+        width = 14.dp,
+        height = 12.dp,
+        modifier = modifier
     )
 }
 
@@ -867,74 +894,134 @@ fun AuroTrackRow(
     showFormatTag: Boolean = true,
     showPlayCount: Boolean = false,
     showAlbumInSubtitle: Boolean = true,
-    isAudioPlaying: Boolean = LocalAuroIsPlaying.current
+    isAudioPlaying: Boolean = LocalAuroIsPlaying.current,
+    onSwipeQueue: (() -> Unit)? = null,
+    onSwipeFavorite: (() -> Unit)? = null
 ) {
     val cover = rememberTrackCover(track, 120)
-    Column(modifier = modifier.fillMaxWidth()) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .combinedClickable(onClick = onClick, onLongClick = onLongClick)
-                .padding(horizontal = 16.dp, vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            if (isSelectionMode) {
-                Icon(
-                    imageVector = if (isSelected) Icons.Rounded.CheckBox else Icons.Rounded.CheckBoxOutlineBlank,
-                    contentDescription = null,
-                    tint = Color.White,
-                    modifier = Modifier.padding(end = 12.dp)
-                )
-            }
-            Box(modifier = Modifier.size(44.dp)) {
-                if (cover != null) {
-                    Image(
-                        bitmap = cover.asImageBitmap(),
-                        contentDescription = track.title,
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier.fillMaxSize()
+    val rowBody: @Composable () -> Unit = {
+        Column(modifier = Modifier.fillMaxWidth()) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(com.lucas.auro.designsystem.theme.AuroDs.spacing.trackRowHeight)
+                    .combinedClickable(onClick = onClick, onLongClick = onLongClick)
+                    .padding(start = 16.dp, end = 4.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                if (isSelectionMode) {
+                    Icon(
+                        imageVector = if (isSelected) Icons.Rounded.CheckBox else Icons.Rounded.CheckBoxOutlineBlank,
+                        contentDescription = null,
+                        tint = Color.White,
+                        modifier = Modifier.padding(end = 12.dp)
                     )
-                } else {
-                    AuroCoverPlaceholder(modifier = Modifier.fillMaxSize())
+                }
+                Box(modifier = Modifier.size(44.dp)) {
+                    if (cover != null) {
+                        Image(
+                            bitmap = cover.asImageBitmap(),
+                            contentDescription = track.title,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier.fillMaxSize()
+                        )
+                    } else {
+                        AuroCoverPlaceholder(modifier = Modifier.fillMaxSize())
+                    }
+                }
+                Spacer(Modifier.width(12.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        if (isPlayingThis && !hasError) {
+                            com.lucas.auro.designsystem.components.AuroDsLiveEqualizerBars(
+                                isPlaying = isAudioPlaying,
+                                color = Color.White,
+                                width = 14.dp,
+                                height = 12.dp,
+                                contentDescription = "Tocando",
+                                modifier = Modifier.padding(end = 6.dp)
+                            )
+                        }
+                        Text(
+                            text = track.title,
+                            style = com.lucas.auro.designsystem.theme.AuroDs.typography.label.copy(
+                                fontSize = 15.sp,
+                                fontWeight = if (isPlayingThis) FontWeight.SemiBold else FontWeight.Medium
+                            ),
+                            color = if (hasError) AuroColor.TextTertiary else Color.White,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    Spacer(Modifier.height(2.dp))
+                    val artist = formatArtistsDisplay(track.artist, stringResource(R.string.unknown_artist))
+                    val subtitle = buildString {
+                        append(artist)
+                        if (showAlbumInSubtitle && track.album.isNotBlank()) append(" · ${track.album}")
+                        if (showFormatTag && track.formatTag.isNotBlank()) append(" · ${track.formatTag.uppercase(Locale.US)}")
+                        if (showPlayCount && track.playCount > 0) append(" · ${track.playCount}x")
+                    }
+                    Text(
+                        text = subtitle,
+                        style = com.lucas.auro.designsystem.theme.AuroDs.typography.caption,
+                        color = com.lucas.auro.designsystem.theme.AuroDs.colors.textSecondary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    text = formatTimeMs(track.durationMs),
+                    style = com.lucas.auro.designsystem.theme.AuroDs.typography.numeric,
+                    color = if (isPlayingThis) Color.White else com.lucas.auro.designsystem.theme.AuroDs.colors.textTertiary
+                )
+                IconButton(onClick = onMenuClick) {
+                    Icon(
+                        imageVector = Icons.Rounded.MoreVert,
+                        contentDescription = stringResource(R.string.cd_more_options),
+                        tint = Color.White.copy(alpha = 0.62f)
+                    )
                 }
             }
-            Spacer(Modifier.width(12.dp))
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = track.title,
-                    style = AuroType.TrackTitle.copy(fontWeight = if (isPlayingThis) FontWeight.Bold else FontWeight.Normal),
-                    color = if (hasError) AuroColor.TextTertiary else Color.White,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                val artist = formatArtistsDisplay(track.artist, stringResource(R.string.unknown_artist))
-                val subtitle = buildString {
-                    append(artist)
-                    if (showAlbumInSubtitle && track.album.isNotBlank()) append(" · ${track.album}")
-                    if (showFormatTag && track.formatTag.isNotBlank()) append(" · ${track.formatTag.uppercase(Locale.US)}")
-                    if (showPlayCount && track.playCount > 0) append(" · ${track.playCount}x")
-                }
-                Text(
-                    text = subtitle,
-                    style = AuroType.Subtitle,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
-            Text(
-                text = formatTimeMs(track.durationMs),
-                style = AuroType.MicroLabel,
-                modifier = Modifier.padding(horizontal = 8.dp)
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(start = 72.dp, end = 16.dp)
+                    .height(0.5.dp)
+                    .background(Color.White.copy(alpha = 0.08f))
             )
-            IconButton(onClick = onMenuClick) {
-                Icon(
-                    imageVector = Icons.Rounded.MoreVert,
-                    contentDescription = stringResource(R.string.cd_more_options),
-                    tint = AuroColor.TextSecondary
-                )
-            }
         }
-        HorizontalDivider(color = AuroColor.Separator)
+    }
+
+    if (!isSelectionMode && (onSwipeQueue != null || onSwipeFavorite != null)) {
+        val isFav = track.rating > 0
+        com.lucas.auro.designsystem.components.AuroDsSwipeableTrackRow(
+            startAction = if (onSwipeQueue != null) {
+                com.lucas.auro.designsystem.components.AuroDsRowSwipeAction(
+                    label = "Fila",
+                    icon = androidx.compose.material.icons.Icons.AutoMirrored.Rounded.PlaylistAdd,
+                    tint = Color.White,
+                    containerColor = com.lucas.auro.designsystem.theme.AuroDs.albumAccent.vibrant.copy(alpha = 0.30f)
+                )
+            } else null,
+            onStartAction = onSwipeQueue,
+            endAction = if (onSwipeFavorite != null) {
+                com.lucas.auro.designsystem.components.AuroDsRowSwipeAction(
+                    label = if (isFav) "Desfavoritar" else "Favoritar",
+                    icon = if (isFav) Icons.Rounded.Star else Icons.Rounded.StarBorder,
+                    tint = Color.White,
+                    containerColor = com.lucas.auro.designsystem.theme.AuroDs.albumAccent.vibrant.copy(alpha = 0.28f)
+                )
+            } else null,
+            onEndAction = onSwipeFavorite,
+            modifier = modifier
+        ) {
+            rowBody()
+        }
+    } else {
+        Box(modifier = modifier) {
+            rowBody()
+        }
     }
 }
 
@@ -959,32 +1046,67 @@ fun AuroTopBar(
             .statusBarsPadding()
     ) {
         Row(
-            modifier = Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 8.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(60.dp)
+                .padding(start = if (canGoBack) 12.dp else 16.dp, end = 8.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             if (canGoBack) {
-                IconButton(onClick = onBackClick) {
+                val backInteraction = remember { MutableInteractionSource() }
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .size(44.dp)
+                        .auroPressScale(backInteraction, pressedScale = 0.92f)
+                        .auroStaticCrystalSurface(
+                            CircleShape,
+                            spec = AuroDsOrganicGlassSpec.Buttons
+                        )
+                        .clickable(
+                            interactionSource = backInteraction,
+                            indication = null,
+                            onClick = onBackClick
+                        )
+                ) {
                     Icon(
                         imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
                         contentDescription = stringResource(R.string.cd_back),
-                        tint = Color.White
+                        tint = Color.White,
+                        modifier = Modifier.size(20.dp)
                     )
                 }
-            } else {
-                Spacer(Modifier.width(8.dp))
+                Spacer(Modifier.width(12.dp))
             }
             Column(modifier = Modifier.weight(1f)) {
                 if (!breadcrumb.isNullOrBlank()) {
-                    Text(breadcrumb, style = AuroType.MicroLabel, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(
+                        breadcrumb,
+                        style = com.lucas.auro.designsystem.theme.AuroDs.typography.caption.copy(fontSize = 11.sp),
+                        color = com.lucas.auro.designsystem.theme.AuroDs.colors.textTertiary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
                 }
-                Text(title, style = AuroType.SectionTitle, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(
+                    title,
+                    style = com.lucas.auro.designsystem.theme.AuroDs.typography.headline,
+                    color = Color.White,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
                 if (!subtitle.isNullOrBlank()) {
-                    Text(subtitle, style = AuroType.Subtitle, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(
+                        subtitle,
+                        style = com.lucas.auro.designsystem.theme.AuroDs.typography.caption,
+                        color = com.lucas.auro.designsystem.theme.AuroDs.colors.textSecondary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
                 }
             }
             rightActions()
         }
-        HorizontalDivider(color = AuroColor.Separator)
     }
 }
 
@@ -1049,7 +1171,7 @@ fun AuroRatingBar(
                 Icon(
                     imageVector = if (i <= rating) Icons.Rounded.Star else Icons.Rounded.StarBorder,
                     contentDescription = "$i",
-                    tint = if (i <= rating) Color.White else AuroColor.TextTertiary
+                    tint = if (i <= rating) com.lucas.auro.designsystem.theme.AuroDs.albumAccent.vibrant else AuroColor.TextTertiary
                 )
             }
         }
@@ -1063,11 +1185,10 @@ fun AuroSwitch(
     modifier: Modifier = Modifier,
     enabled: Boolean = true
 ) {
-    Switch(
+    com.lucas.auro.designsystem.components.AuroDsSwitch(
         checked = checked,
-        onCheckedChange = onCheckedChange,
-        modifier = modifier,
-        enabled = enabled
+        onCheckedChange = { if (enabled) onCheckedChange?.invoke(it) },
+        modifier = modifier
     )
 }
 

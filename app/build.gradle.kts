@@ -11,10 +11,12 @@ android {
 
     defaultConfig {
         applicationId = "com.lucas.player"
+        applicationIdSuffix = ".uipreview"
+        manifestPlaceholders["appLabel"] = "Aurō UI Preview"
         minSdk = 26
         targetSdk = 35
         versionCode = 3
-        versionName = "1.1.1"
+        versionName = "1.1.1-ui-preview"
 
         externalNativeBuild {
             cmake {
@@ -121,13 +123,10 @@ dependencies {
 afterEvaluate {
     tasks.findByName("assembleDebug")?.doLast {
         val src = layout.buildDirectory.file("outputs/apk/debug/app-debug.apk").get().asFile
-        val version = android.defaultConfig.versionName ?: "debug"
-        val destVersioned = File(rootDir, "AuroPlayer-v${version}.apk")
-        val destLatest = File(rootDir, "AuroPlayer-latest.apk")
+        val destPreview = File(rootDir, "AuroPlayer-UI-Preview.apk")
         if (src.exists()) {
-            src.copyTo(destVersioned, overwrite = true)
-            src.copyTo(destLatest, overwrite = true)
-            println(">>> AuroPlayer-v${version}.apk gerado na raiz com sucesso <<<")
+            src.copyTo(destPreview, overwrite = true)
+            println(">>> AuroPlayer-UI-Preview.apk gerado na raiz com sucesso <<<")
         }
     }
 }

@@ -1,45 +1,86 @@
 package com.lucas.player.ui.screens
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
-import androidx.compose.material.icons.rounded.Refresh
-import androidx.compose.material.icons.rounded.Settings
-import androidx.compose.material.icons.rounded.Shuffle
-import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.Text
+import androidx.compose.material.icons.automirrored.outlined.QueueMusic
+import androidx.compose.material.icons.automirrored.outlined.TrendingUp
+import androidx.compose.material.icons.outlined.Album
+import androidx.compose.material.icons.outlined.CalendarToday
+import androidx.compose.material.icons.outlined.Folder
+import androidx.compose.material.icons.outlined.Group
+import androidx.compose.material.icons.outlined.History
+import androidx.compose.material.icons.outlined.Label
+import androidx.compose.material.icons.outlined.MusicNote
+import androidx.compose.material.icons.outlined.Person
+import androidx.compose.material.icons.outlined.Piano
+import androidx.compose.material.icons.outlined.Schedule
+import androidx.compose.material.icons.outlined.StarOutline
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.Alignment
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.unit.dp
-import com.lucas.player.R
+import androidx.compose.ui.graphics.vector.ImageVector
+import com.lucas.auro.designsystem.screens.AuroDsLibraryCategoryItem
+import com.lucas.auro.designsystem.screens.AuroDsLibraryPinItem
+import com.lucas.auro.designsystem.screens.AuroDsLibraryRecentItem
+import com.lucas.auro.designsystem.screens.AuroDsLibraryScreen
 import com.lucas.player.data.MusicDatabase
 import com.lucas.player.model.LibraryCategory
 import com.lucas.player.model.RecentLibraryItem
 import com.lucas.player.model.Track
 import com.lucas.player.ui.GroupItem
-import com.lucas.player.ui.components.AuroLoadingBar
-import com.lucas.player.ui.components.AuroTopBar
-import com.lucas.player.ui.components.EditorialSectionHeader
-import com.lucas.player.ui.theme.AuroColor
-import com.lucas.player.ui.theme.AuroType
-import com.lucas.player.ui.theme.LocalAuroBottomInset
+import com.lucas.player.ui.components.AlbumArtworkImage
+import com.lucas.player.ui.components.PlaylistArtworkImage
+import com.lucas.player.ui.components.rememberTrackCover
+import androidx.compose.foundation.Image
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import com.lucas.player.ui.components.AuroCoverPlaceholder
+
+private fun LibraryCategory.dsIcon(): ImageVector = when (this) {
+    LibraryCategory.ALL_SONGS -> Icons.Outlined.MusicNote
+    LibraryCategory.FOLDERS -> Icons.Outlined.Folder
+    LibraryCategory.ALBUMS -> Icons.Outlined.Album
+    LibraryCategory.ARTISTS -> Icons.Outlined.Person
+    LibraryCategory.ALBUM_ARTISTS -> Icons.Outlined.Group
+    LibraryCategory.PLAYLISTS -> Icons.AutoMirrored.Outlined.QueueMusic
+    LibraryCategory.GENRES -> Icons.Outlined.Label
+    LibraryCategory.YEARS -> Icons.Outlined.CalendarToday
+    LibraryCategory.COMPOSERS -> Icons.Outlined.Piano
+    LibraryCategory.QUEUE -> Icons.AutoMirrored.Outlined.QueueMusic
+    LibraryCategory.RECENTLY_ADDED -> Icons.Outlined.Schedule
+    LibraryCategory.RECENTLY_PLAYED -> Icons.Outlined.History
+    LibraryCategory.MOST_PLAYED -> Icons.AutoMirrored.Outlined.TrendingUp
+    LibraryCategory.TOP_RATED -> Icons.Outlined.StarOutline
+}
+
+private val DEFAULT_LIBRARY_ORDER = listOf(
+    LibraryCategory.ALL_SONGS,
+    LibraryCategory.FOLDERS,
+    LibraryCategory.ALBUMS,
+    LibraryCategory.ARTISTS,
+    LibraryCategory.ALBUM_ARTISTS,
+    LibraryCategory.PLAYLISTS,
+    LibraryCategory.GENRES,
+    LibraryCategory.YEARS,
+    LibraryCategory.COMPOSERS,
+    LibraryCategory.MOST_PLAYED,
+    LibraryCategory.TOP_RATED,
+    LibraryCategory.RECENTLY_ADDED,
+    LibraryCategory.RECENTLY_PLAYED
+)
+
+private val ESSENTIAL_CATEGORY_IDS = setOf(
+    LibraryCategory.ALL_SONGS.name,
+    LibraryCategory.FOLDERS.name,
+    LibraryCategory.ALBUMS.name,
+    LibraryCategory.ARTISTS.name,
+    LibraryCategory.PLAYLISTS.name
+)
 
 @Composable
 fun AuroLibraryRootScreen(
@@ -67,82 +108,112 @@ fun AuroLibraryRootScreen(
     listState: LazyListState = rememberLazyListState(),
     modifier: Modifier = Modifier
 ) {
-    val bottomInset = LocalAuroBottomInset.current
-    Column(modifier = modifier.fillMaxSize().background(Color.Black)) {
-        AuroTopBar(
-            title = stringResource(R.string.tab_library),
-            subtitle = "$totalTracksCount tracks",
-            isRoot = true,
-            rightActions = {
-                IconButton(onClick = onShuffleAll) {
-                    Icon(Icons.Rounded.Shuffle, contentDescription = null, tint = Color.White)
-                }
-                IconButton(onClick = onRescanClick) {
-                    Icon(Icons.Rounded.Refresh, contentDescription = null, tint = Color.White)
-                }
-                IconButton(onClick = onSettingsClick) {
-                    Icon(Icons.Rounded.Settings, contentDescription = null, tint = Color.White)
-                }
-            }
-        )
-        if (isLoading) AuroLoadingBar()
-        LazyColumn(
-            state = listState,
-            contentPadding = PaddingValues(bottom = bottomInset + 16.dp),
-            modifier = Modifier.fillMaxSize()
-        ) {
-            items(LibraryCategory.entries) { cat ->
-                val count = categoryCounts[cat] ?: 0
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable { onSelectCategory(cat) }
-                        .padding(horizontal = 16.dp, vertical = 14.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(cat.name, style = AuroType.Body)
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text("$count", style = AuroType.Subtitle)
-                        Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, contentDescription = null, tint = AuroColor.TextTertiary)
-                    }
-                }
-                HorizontalDivider(color = AuroColor.Separator)
-            }
-            if (pinnedItems.isNotEmpty()) {
-                item { EditorialSectionHeader(title = "Pinned") }
-                items(pinnedItems) { item ->
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable { onGroupClick(item) }
-                            .padding(horizontal = 16.dp, vertical = 12.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Text(item.title, style = AuroType.Body)
-                        Text(item.subtitle, style = AuroType.Subtitle)
-                    }
-                    HorizontalDivider(color = AuroColor.Separator)
-                }
-            }
-            if (recentlyAddedTracks.isNotEmpty()) {
-                item { EditorialSectionHeader(title = "Recently Added") }
-                items(recentlyAddedTracks.take(15), key = { "added_${it.id}" }) { t ->
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable { onTrackClick(t) }
-                            .padding(horizontal = 16.dp, vertical = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(t.title, style = AuroType.TrackTitle, maxLines = 1)
-                            Text(t.artist, style = AuroType.Subtitle, maxLines = 1)
-                        }
-                    }
-                    HorizontalDivider(color = AuroColor.Separator)
-                }
-            }
+    var orderedCategories by remember { mutableStateOf(DEFAULT_LIBRARY_ORDER) }
+    var enabledIds by remember { mutableStateOf(DEFAULT_LIBRARY_ORDER.map { it.name }.toSet()) }
+
+    val dsCategories = remember(orderedCategories, categoryCounts) {
+        orderedCategories.map { cat ->
+            AuroDsLibraryCategoryItem(
+                id = cat.name,
+                label = cat.title,
+                count = categoryCounts[cat] ?: 0,
+                icon = cat.dsIcon()
+            )
         }
     }
+    val dsPins = remember(pinnedItems) {
+        pinnedItems.mapIndexed { idx, group ->
+            AuroDsLibraryPinItem(
+                id = "${group.title}_$idx",
+                title = group.title,
+                subtitle = group.subtitle,
+                albumIndex = idx
+            )
+        }
+    }
+    val dsRecents = remember(recentLibraryItems) {
+        recentLibraryItems.mapIndexed { idx, item ->
+            AuroDsLibraryRecentItem(
+                id = item.key,
+                title = item.title,
+                artist = item.subtitle,
+                albumIndex = idx
+            )
+        }
+    }
+
+    AuroDsLibraryScreen(
+        totalTracksCount = totalTracksCount,
+        folderSummary = selectedFolderName,
+        categories = dsCategories,
+        pinnedItems = dsPins,
+        recentItems = dsRecents,
+        enabledCategoryIds = enabledIds,
+        essentialCategoryIds = ESSENTIAL_CATEGORY_IDS,
+        onEnabledCategoryIdsChange = { enabledIds = it },
+        onReorderCategories = { reordered ->
+            orderedCategories = reordered.mapNotNull { item ->
+                runCatching { LibraryCategory.valueOf(item.id) }.getOrNull()
+            }
+        },
+        onShuffleAll = onShuffleAll,
+        onSettingsClick = onSettingsClick,
+        onCategoryClick = { item ->
+            runCatching { LibraryCategory.valueOf(item.id) }.getOrNull()?.let(onSelectCategory)
+        },
+        onPinClick = { pin ->
+            pinnedItems.getOrNull(pin.albumIndex)?.let(onGroupClick)
+        },
+        onRecentClick = { recent ->
+            recentLibraryItems.firstOrNull { it.key == recent.id }?.let(onRecentItemClick)
+        },
+        listState = listState,
+        modifier = modifier.fillMaxSize(),
+        pinArtwork = { pin ->
+            val group = pinnedItems.getOrNull(pin.albumIndex)
+            AlbumArtworkImage(
+                albumName = group?.title.orEmpty(),
+                customMediaPath = group?.coverPath?.takeIf { it.isNotBlank() },
+                isGif = false,
+                fallbackTrack = group?.let(coverTrackFinder),
+                modifier = Modifier.fillMaxSize()
+            )
+        },
+        recentArtwork = { recent ->
+            when (val item = recentLibraryItems.firstOrNull { it.key == recent.id }) {
+                is RecentLibraryItem.AlbumItem -> AlbumArtworkImage(
+                    albumName = item.albumName,
+                    customMediaPath = null,
+                    isGif = false,
+                    fallbackTrack = item.coverTrack,
+                    customMedia = customMediaMap[MusicDatabase.customMediaLookupKey(MusicDatabase.ENTITY_ALBUM, item.albumName)],
+                    mediaStamp = customMediaVersion.toLong(),
+                    modifier = Modifier.fillMaxSize()
+                )
+                is RecentLibraryItem.PlaylistItem -> PlaylistArtworkImage(
+                    playlistName = item.playlist.name,
+                    legacyCoverPath = item.playlist.coverPath,
+                    mosaicTracks = item.mosaicTracks,
+                    fallbackTrack = item.coverTrack,
+                    customMedia = customMediaMap[MusicDatabase.customMediaLookupKey(MusicDatabase.ENTITY_PLAYLIST, item.playlist.id.toString())],
+                    mediaStamp = customMediaVersion.toLong(),
+                    modifier = Modifier.fillMaxSize()
+                )
+                is RecentLibraryItem.SingleTrackItem -> {
+                    val bmp = rememberTrackCover(item.track, 240)
+                    if (bmp != null) {
+                        Image(
+                            bitmap = bmp.asImageBitmap(),
+                            contentDescription = item.title,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier.fillMaxSize()
+                        )
+                    } else {
+                        AuroCoverPlaceholder(modifier = Modifier.fillMaxSize())
+                    }
+                }
+                null -> AuroCoverPlaceholder(modifier = Modifier.fillMaxSize())
+            }
+        }
+    )
 }

@@ -1,0 +1,68 @@
+name: Build UI Preview APK
+
+on:
+  push:
+    branches: [ "ui-preview" ]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-preview:
+    name: Build & Release Aurō UI Preview APK
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+          cache: 'gradle'
+
+      - name: Grant execute permission for gradlew
+        run: chmod +x gradlew
+
+      - name: Accept Android SDK & NDK Licenses
+        run: |
+          yes | $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager --licenses || true
+          $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager --install "ndk;26.3.11579264" "cmake;3.22.1" || true
+
+      - name: Build UI Preview Debug APK
+        run: ./gradlew :app:assembleDebug --no-daemon --stacktrace
+
+      - name: Prepare APK for Release
+        run: |
+          mkdir -p release-preview
+          cp app/build/outputs/apk/debug/app-debug.apk release-preview/AuroPlayer-UI-Preview.apk
+
+      - name: Upload APK Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: AuroPlayer-UI-Preview
+          path: release-preview/AuroPlayer-UI-Preview.apk
+          retention-days: 30
+
+      - name: Create or Update UI Preview Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ui-preview
+          name: "Aurō Player — UI/UX Preview (Teste)"
+          body: |
+            ### Aurō Player — APK de Teste com UI/UX e Animações
+
+            Build gerado a partir da branch `ui-preview` (commit `${{ github.sha }}`) sem alterar o `main` nem os APKs do player wireframe (`latest` / `v1.1.1`).
+
+            - **Arquivo:** `AuroPlayer-UI-Preview.apk`
+            - **Package ID:** `com.lucas.player.uipreview` (instala lado a lado com o Aurō Player original e o Aurō DS)
+            - **Nome no aparelho:** `Aurō UI Preview`
+          prerelease: true
+          draft: false
+          files: |
+            release-preview/AuroPlayer-UI-Preview.apk
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

@@ -6,7 +6,10 @@ import android.provider.Settings
 import android.view.View
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.FiniteAnimationSpec
+import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
@@ -37,126 +40,143 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.palette.graphics.Palette
+import com.lucas.auro.designsystem.shape.ContinuousRoundedCornerShape
+import com.lucas.auro.designsystem.theme.AuroDsAlbumAccent
+import com.lucas.auro.designsystem.theme.AuroDsFontFamily
+import com.lucas.auro.designsystem.theme.AuroDsTheme
 import com.lucas.player.ui.components.AuroHaptics
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 /**
- * Bare monochrome wireframe theme for Auro Player.
- * Styling, shaders, custom fonts, and decorative animations are intentionally stripped
- * while preparing the new :designsystem module.
+ * Aurō Player theme backed by `:designsystem` (OLED #000000, Instrument Sans, continuous squircles,
+ * and physics-based springs). Preserves public symbol names & GlowTone/CoverGlow for existing callers/tests.
  */
 
 object AuroColor {
     val Canvas = Color(0xFF000000)
     val Black = Canvas
-    val SurfaceCard = Color(0xFF121212)
-    val SurfaceGrouped = Color(0xFF181818)
-    val SurfaceElevated = Color(0xFF222222)
-    val ControlGlass = Color(0xFF222222)
-    val PillMuted = Color(0xFF1C1C1C)
+    val SurfaceCard = Color(0xFF161619)
+    val SurfaceGrouped = Color(0xFF161619)
+    val SurfaceElevated = Color(0xFF1C1C20)
+    val ControlGlass = Color(0xFF26262C)
+    val PillMuted = Color(0xFF1C1C20)
     val TextPrimary = Color(0xFFFFFFFF)
-    val TextSecondary = Color(0xFFB0B0B0)
-    val TextTertiary = Color(0xFF808080)
-    val LyricsInactive = Color(0xFF707070)
-    val ScrubberTrack = Color(0xFF2A2A2A)
-    val Separator = Color(0xFF2A2A2A)
+    val TextSecondary = Color(0xFFA8A8B3)
+    val TextTertiary = Color(0xFF90909C)
+    val LyricsInactive = Color(0xFF80808C)
+    val ScrubberTrack = Color(0xFF2C2C34)
+    val Separator = Color(0xFF2C2C34)
     val Hairline = Separator
     val IconMono = Color(0xFFFFFFFF)
     val ToggleGreen = Color(0xFFFFFFFF)
-    val Danger = Color(0xFFB0B0B0)
+    val Danger = Color(0xFFFF453A)
     val Track = ScrubberTrack
 }
 
-val PlusJakartaFontFamily: FontFamily = FontFamily.Default
-val ManropeFontFamily: FontFamily = FontFamily.Default
-val AuroFontFamily: FontFamily = FontFamily.Default
+val PlusJakartaFontFamily: FontFamily = AuroDsFontFamily
+val ManropeFontFamily: FontFamily = AuroDsFontFamily
+val AuroFontFamily: FontFamily = AuroDsFontFamily
 
 object AuroType {
     val GreetingTitle = TextStyle(
-        fontFamily = FontFamily.Default,
-        fontSize = 24.sp,
-        lineHeight = 30.sp,
-        fontWeight = FontWeight.SemiBold,
+        fontFamily = AuroDsFontFamily,
+        fontSize = 30.sp,
+        lineHeight = 36.sp,
+        letterSpacing = (-0.6).sp,
+        fontWeight = FontWeight.Bold,
         color = AuroColor.TextPrimary
     )
     val HeroName = TextStyle(
-        fontFamily = FontFamily.Default,
-        fontSize = 28.sp,
-        lineHeight = 34.sp,
+        fontFamily = AuroDsFontFamily,
+        fontSize = 32.sp,
+        lineHeight = 36.sp,
+        letterSpacing = (-0.7).sp,
         fontWeight = FontWeight.Bold,
         color = AuroColor.TextPrimary
     )
     val NowPlayingTitle = TextStyle(
-        fontFamily = FontFamily.Default,
-        fontSize = 20.sp,
-        lineHeight = 26.sp,
-        fontWeight = FontWeight.SemiBold,
+        fontFamily = AuroDsFontFamily,
+        fontSize = 22.sp,
+        lineHeight = 27.sp,
+        letterSpacing = (-0.4).sp,
+        fontWeight = FontWeight.Bold,
         color = AuroColor.TextPrimary
     )
     val SectionTitle = TextStyle(
-        fontFamily = FontFamily.Default,
-        fontSize = 18.sp,
+        fontFamily = AuroDsFontFamily,
+        fontSize = 20.sp,
         lineHeight = 24.sp,
+        letterSpacing = (-0.3).sp,
         fontWeight = FontWeight.SemiBold,
         color = AuroColor.TextPrimary
     )
     val LyricsActive = TextStyle(
-        fontFamily = FontFamily.Default,
-        fontSize = 18.sp,
-        lineHeight = 24.sp,
-        fontWeight = FontWeight.Medium,
-        textAlign = TextAlign.Center,
+        fontFamily = AuroDsFontFamily,
+        fontSize = 28.sp,
+        lineHeight = 36.sp,
+        letterSpacing = (-0.5).sp,
+        fontWeight = FontWeight.Bold,
+        textAlign = TextAlign.Start,
         color = AuroColor.TextPrimary
     )
     val LyricsInactive = TextStyle(
-        fontFamily = FontFamily.Default,
-        fontSize = 16.sp,
-        lineHeight = 22.sp,
-        fontWeight = FontWeight.Normal,
-        textAlign = TextAlign.Center,
+        fontFamily = AuroDsFontFamily,
+        fontSize = 28.sp,
+        lineHeight = 36.sp,
+        letterSpacing = (-0.5).sp,
+        fontWeight = FontWeight.SemiBold,
+        textAlign = TextAlign.Start,
         color = AuroColor.LyricsInactive
     )
     val CardTitle = TextStyle(
-        fontFamily = FontFamily.Default,
+        fontFamily = AuroDsFontFamily,
         fontSize = 14.sp,
         lineHeight = 18.sp,
         fontWeight = FontWeight.Medium,
         color = AuroColor.TextPrimary
     )
     val TrackTitle = TextStyle(
-        fontFamily = FontFamily.Default,
-        fontSize = 14.sp,
-        lineHeight = 18.sp,
-        fontWeight = FontWeight.Normal,
+        fontFamily = AuroDsFontFamily,
+        fontSize = 15.sp,
+        lineHeight = 20.sp,
+        fontWeight = FontWeight.Medium,
         color = AuroColor.TextPrimary
     )
     val Subtitle = TextStyle(
-        fontFamily = FontFamily.Default,
-        fontSize = 12.sp,
-        lineHeight = 16.sp,
+        fontFamily = AuroDsFontFamily,
+        fontSize = 13.sp,
+        lineHeight = 17.sp,
         fontWeight = FontWeight.Normal,
+        fontFeatureSettings = "tnum",
         color = AuroColor.TextSecondary
     )
     val MicroLabel = TextStyle(
-        fontFamily = FontFamily.Default,
-        fontSize = 11.sp,
-        lineHeight = 14.sp,
-        fontWeight = FontWeight.Normal,
+        fontFamily = AuroDsFontFamily,
+        fontSize = 12.sp,
+        lineHeight = 16.sp,
+        fontWeight = FontWeight.Medium,
+        fontFeatureSettings = "tnum",
         color = AuroColor.TextSecondary
     )
 
     val LargeTitle = GreetingTitle
     val Body = TrackTitle
     val Caption = Subtitle
-    val Label = Subtitle
+    val Label = TextStyle(
+        fontFamily = AuroDsFontFamily,
+        fontSize = 14.sp,
+        lineHeight = 18.sp,
+        fontWeight = FontWeight.Medium,
+        color = AuroColor.TextPrimary
+    )
     val Display = HeroName
     val Title = SectionTitle
     val FastScroller = TextStyle(
-        fontFamily = FontFamily.Default,
+        fontFamily = AuroDsFontFamily,
         fontSize = 9.sp,
         lineHeight = 11.sp,
-        fontWeight = FontWeight.Normal,
+        fontWeight = FontWeight.SemiBold,
         color = AuroColor.TextTertiary
     )
 }
@@ -170,36 +190,37 @@ object AuroSpace {
 }
 
 object AuroHeight {
-    val GlassButton = 40.dp
+    val GlassButton = 44.dp
     val TouchTarget = 48.dp
-    val DialogOption = 48.dp
-    val DialogInputField = 44.dp
-    val Chip = 32.dp
+    val DialogOption = 52.dp
+    val DialogInputField = 48.dp
+    val Chip = 36.dp
 }
 
 object AuroRadius {
     val hero = 0.dp
     val cover = 0.dp
-    val card = 0.dp
+    val card = 16.dp
     val artist = 0.dp
     val thumbnail = 0.dp
-    val pill = 4.dp
+    val pill = 22.dp
 }
 
-val AuroSquircle = RoundedCornerShape(0.dp)
+val AuroSquircle: Shape = ContinuousRoundedCornerShape(16.dp, 0.6f)
 
 object AuroMotion {
-    fun <T> spatialFast(): FiniteAnimationSpec<T> = snap()
-    fun <T> spatialDefault(): FiniteAnimationSpec<T> = snap()
-    fun <T> effectsFast(): FiniteAnimationSpec<T> = snap()
-    fun <T> effectsDefault(): FiniteAnimationSpec<T> = snap()
-    fun <T> spec(reduceMotion: Boolean, normal: FiniteAnimationSpec<T>): FiniteAnimationSpec<T> = snap()
+    fun <T> spatialFast(): FiniteAnimationSpec<T> = spring(dampingRatio = 1.0f, stiffness = 480f)
+    fun <T> spatialDefault(): FiniteAnimationSpec<T> = spring(dampingRatio = 1.0f, stiffness = 360f)
+    fun <T> effectsFast(): FiniteAnimationSpec<T> = tween(durationMillis = 150)
+    fun <T> effectsDefault(): FiniteAnimationSpec<T> = tween(durationMillis = 220)
+    fun <T> spec(reduceMotion: Boolean, normal: FiniteAnimationSpec<T>): FiniteAnimationSpec<T> =
+        if (reduceMotion) snap() else normal
 
     val Emphasized = CubicBezierEasing(0.2f, 0f, 0f, 1f)
-    const val ColorMs = 0
-    fun <T> accent(): FiniteAnimationSpec<T> = snap()
-    fun <T> liquid(): FiniteAnimationSpec<T> = snap()
-    fun <T> press(): FiniteAnimationSpec<T> = snap()
+    const val ColorMs = 180
+    fun <T> accent(): FiniteAnimationSpec<T> = tween(durationMillis = 380)
+    fun <T> liquid(): FiniteAnimationSpec<T> = spring(dampingRatio = 0.88f, stiffness = 360f)
+    fun <T> press(): FiniteAnimationSpec<T> = spring(dampingRatio = 0.96f, stiffness = Spring.StiffnessMedium)
 }
 
 // ─────────────────────── Color Math (Preserved for Unit Tests & Backend) ───────────────────────
@@ -411,18 +432,18 @@ fun rememberReduceMotion(): Boolean {
     }
 }
 
-private val WireframeColorScheme = darkColorScheme(
+private val AuroDarkColorScheme = darkColorScheme(
     primary = Color.White,
     onPrimary = Color.Black,
-    secondary = Color(0xFFB0B0B0),
+    secondary = Color(0xFFA8A8B3),
     onSecondary = Color.Black,
     background = Color.Black,
     onBackground = Color.White,
-    surface = Color(0xFF121212),
+    surface = Color(0xFF161619),
     onSurface = Color.White,
-    surfaceVariant = Color(0xFF1C1C1C),
-    onSurfaceVariant = Color(0xFFB0B0B0),
-    outline = Color(0xFF2A2A2A)
+    surfaceVariant = Color(0xFF1C1C20),
+    onSurfaceVariant = Color(0xFFA8A8B3),
+    outline = Color(0xFF2C2C34)
 )
 
 @Composable
@@ -430,31 +451,55 @@ fun AuroTheme(
     accent: AuroAccent,
     playing: Boolean = true,
     reduceMotionOverride: Boolean? = null,
+    dsAlbumAccent: AuroDsAlbumAccent = AuroDsAlbumAccent.Neutral,
     content: @Composable () -> Unit
 ) {
-    val neutral = AuroAccent.Neutral
-    val state = remember {
+    val stateA = remember { mutableStateOf(accent.a) }
+    val stateB = remember { mutableStateOf(accent.b) }
+    val stateM1 = remember { mutableStateOf(accent.mesh1) }
+    val stateM2 = remember { mutableStateOf(accent.mesh2) }
+    val stateM3 = remember { mutableStateOf(accent.mesh3) }
+    val stateM4 = remember { mutableStateOf(accent.mesh4) }
+    stateA.value = accent.a
+    stateB.value = accent.b
+    stateM1.value = accent.mesh1
+    stateM2.value = accent.mesh2
+    stateM3.value = accent.mesh3
+    stateM4.value = accent.mesh4
+
+    val accentState = remember {
         AuroAccentState(
-            a = mutableStateOf(neutral.a),
-            b = mutableStateOf(neutral.b),
-            mesh1 = mutableStateOf(neutral.mesh1),
-            mesh2 = mutableStateOf(neutral.mesh2),
-            mesh3 = mutableStateOf(neutral.mesh3),
-            mesh4 = mutableStateOf(neutral.mesh4)
+            a = stateA,
+            b = stateB,
+            mesh1 = stateM1,
+            mesh2 = stateM2,
+            mesh3 = stateM3,
+            mesh4 = stateM4
         )
     }
 
+    val context = LocalContext.current
+    val systemReduceMotion = remember {
+        Settings.Global.getFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f
+    }
+    val effectiveReduceMotion = reduceMotionOverride ?: systemReduceMotion
+
     CompositionLocalProvider(
-        LocalAuroAccent provides state,
+        LocalAuroAccent provides accentState,
         LocalReduceMotionOverride provides reduceMotionOverride
     ) {
-        MaterialTheme(colorScheme = WireframeColorScheme) {
-            Box(
-                Modifier
-                    .fillMaxSize()
-                    .background(Color.Black)
-            ) {
-                content()
+        AuroDsTheme(
+            albumAccent = dsAlbumAccent,
+            animateAmbient = !effectiveReduceMotion
+        ) {
+            MaterialTheme(colorScheme = AuroDarkColorScheme) {
+                Box(
+                    Modifier
+                        .fillMaxSize()
+                        .background(Color.Black)
+                ) {
+                    content()
+                }
             }
         }
     }

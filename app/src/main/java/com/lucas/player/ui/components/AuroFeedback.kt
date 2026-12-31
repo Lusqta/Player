@@ -8,6 +8,7 @@ import android.os.VibratorManager
 import android.view.HapticFeedbackConstants
 import android.view.View
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -45,6 +46,7 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import com.lucas.auro.designsystem.components.auroPressScale
 import com.lucas.player.ui.theme.AuroColor
 import com.lucas.player.ui.theme.AuroType
 import kotlinx.coroutines.CoroutineScope
@@ -216,38 +218,59 @@ fun AuroSnackbarHost(
     state: AuroSnackbarState,
     modifier: Modifier = Modifier
 ) {
-    val data = state.currentData ?: return
-    LaunchedEffect(data.id) {
-        delay(data.durationMs)
-        if (state.currentData?.id == data.id) state.dismiss()
+    val data = state.currentData
+    var lastData by remember { mutableStateOf<AuroSnackbarState.SnackbarData?>(null) }
+    if (data != null) lastData = data
+    LaunchedEffect(data?.id) {
+        if (data != null) {
+            delay(data.durationMs)
+            if (state.currentData?.id == data.id) state.dismiss()
+        }
     }
-    Surface(
-        color = AuroColor.SurfaceElevated,
-        modifier = modifier.fillMaxWidth()
+    androidx.compose.animation.AnimatedVisibility(
+        visible = data != null,
+        enter = androidx.compose.animation.slideInVertically(
+            androidx.compose.animation.core.spring(dampingRatio = 0.88f, stiffness = 420f)
+        ) { it } + androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(180)),
+        exit = androidx.compose.animation.slideOutVertically(
+            androidx.compose.animation.core.tween(140)
+        ) { it / 2 } + androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(140)),
+        modifier = modifier.padding(horizontal = 20.dp)
     ) {
-        Column {
-            HorizontalDivider(color = AuroColor.Separator)
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 10.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Text(
-                    text = data.text,
-                    style = AuroType.Body,
-                    color = AuroColor.TextPrimary,
-                    modifier = Modifier.weight(1f)
+        val displayed = lastData ?: return@AnimatedVisibility
+        Row(
+            modifier = Modifier
+                .background(
+                    Color(0xEB1D1F27),
+                    com.lucas.auro.designsystem.theme.AuroDs.shapes.pill
                 )
-                if (data.action != null && data.onAction != null) {
-                    Spacer(Modifier.width(8.dp))
-                    TextButton(onClick = {
-                        data.onAction.invoke()
-                        state.dismiss()
-                    }) {
-                        Text(data.action, color = AuroColor.TextPrimary)
-                    }
+                .padding(
+                    start = 18.dp,
+                    end = if (displayed.action != null) 8.dp else 18.dp,
+                    top = 8.dp,
+                    bottom = 8.dp
+                ),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.Center
+        ) {
+            Text(
+                text = displayed.text,
+                style = com.lucas.auro.designsystem.theme.AuroDs.typography.label,
+                color = Color.White,
+                maxLines = 2,
+                modifier = Modifier.weight(1f, fill = false)
+            )
+            if (displayed.action != null && displayed.onAction != null) {
+                Spacer(Modifier.width(8.dp))
+                TextButton(onClick = {
+                    displayed.onAction.invoke()
+                    state.dismiss()
+                }) {
+                    Text(
+                        text = displayed.action,
+                        style = com.lucas.auro.designsystem.theme.AuroDs.typography.label,
+                        color = com.lucas.auro.designsystem.theme.AuroDs.albumAccent.vibrant
+                    )
                 }
             }
         }
@@ -266,19 +289,51 @@ fun AuroEmptyState(
     Column(
         modifier = modifier
             .fillMaxSize()
-            .padding(horizontal = 24.dp),
+            .padding(horizontal = 32.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
     ) {
-        Icon(imageVector = icon, contentDescription = null, tint = AuroColor.TextSecondary, modifier = Modifier.size(36.dp))
-        Spacer(Modifier.height(12.dp))
-        Text(text = title, style = AuroType.SectionTitle, textAlign = TextAlign.Center)
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = com.lucas.auro.designsystem.theme.AuroDs.colors.textTertiary,
+            modifier = Modifier.size(44.dp)
+        )
+        Spacer(Modifier.height(14.dp))
+        Text(
+            text = title,
+            style = com.lucas.auro.designsystem.theme.AuroDs.typography.title,
+            color = Color.White,
+            textAlign = TextAlign.Center
+        )
         Spacer(Modifier.height(6.dp))
-        Text(text = message, style = AuroType.Subtitle, textAlign = TextAlign.Center)
+        Text(
+            text = message,
+            style = com.lucas.auro.designsystem.theme.AuroDs.typography.body,
+            color = com.lucas.auro.designsystem.theme.AuroDs.colors.textSecondary,
+            textAlign = TextAlign.Center
+        )
         if (actionLabel != null && onAction != null) {
-            Spacer(Modifier.height(16.dp))
-            Button(onClick = onAction) {
-                Text(actionLabel)
+            Spacer(Modifier.height(22.dp))
+            val interaction = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier
+                    .auroPressScale(interaction, pressedScale = 0.95f)
+                    .height(48.dp)
+                    .background(Color.White, com.lucas.auro.designsystem.theme.AuroDs.shapes.pill)
+                    .clickable(
+                        interactionSource = interaction,
+                        indication = null,
+                        onClick = onAction
+                    )
+                    .padding(horizontal = 24.dp)
+            ) {
+                Text(
+                    text = actionLabel,
+                    style = com.lucas.auro.designsystem.theme.AuroDs.typography.label,
+                    color = Color.Black
+                )
             }
         }
     }
@@ -300,13 +355,13 @@ fun AuroCoverPlaceholder(
     shape: Shape = RectangleShape
 ) {
     Box(
-        modifier = modifier.background(AuroColor.SurfaceCard, shape),
+        modifier = modifier.background(Color(0xFF18181D), shape),
         contentAlignment = Alignment.Center
     ) {
         Icon(
             imageVector = Icons.Rounded.MusicNote,
             contentDescription = null,
-            tint = AuroColor.TextTertiary,
+            tint = Color.White.copy(alpha = 0.36f),
             modifier = Modifier.size(20.dp)
         )
     }

@@ -25,11 +25,37 @@ import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.PlaylistAdd
+import androidx.compose.material.icons.automirrored.rounded.PlaylistPlay
+import androidx.compose.material.icons.automirrored.rounded.QueueMusic
+import androidx.compose.material.icons.rounded.Album
+import androidx.compose.material.icons.rounded.Bedtime
+import androidx.compose.material.icons.rounded.CheckBox
+import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.GraphicEq
+import androidx.compose.material.icons.rounded.HighQuality
+import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.rounded.Person
+import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.lifecycleScope
+import com.lucas.auro.designsystem.glass.rememberAuroBackdropState
+import com.lucas.auro.designsystem.overlays.AuroDsAudioInfoSheet
+import com.lucas.auro.designsystem.overlays.AuroDsMenuAction
+import com.lucas.auro.designsystem.overlays.AuroDsQueueItem
+import com.lucas.auro.designsystem.overlays.AuroDsQueueSheet
+import com.lucas.auro.designsystem.overlays.AuroDsRepeatMode
+import com.lucas.auro.designsystem.overlays.AuroDsTrackMenuSheet
+import com.lucas.auro.designsystem.player.AuroDsLyricLine
+import com.lucas.auro.designsystem.player.AuroDsLyricsScreen
+import com.lucas.auro.designsystem.player.AuroDsPlayerMotionPreset
+import com.lucas.auro.designsystem.player.rememberAuroPlayerSheetState
 import com.lucas.player.data.BackupManager
 import com.lucas.player.data.CoverArtLoader
 import com.lucas.player.data.LibraryRepository
@@ -41,16 +67,19 @@ import com.lucas.player.queue.QueueSection
 import com.lucas.player.queue.RepeatMode
 import com.lucas.player.queue.ShuffleMode
 import com.lucas.player.service.PlaybackService
-import com.lucas.player.ui.AuroAppScaffold
 import com.lucas.player.ui.AuroCrashRecoveryScreen
+import com.lucas.player.ui.AuroDsAppScaffold
 import com.lucas.player.ui.AuroLibraryPermissionScreen
 import com.lucas.player.ui.GroupItem
 import com.lucas.player.ui.components.*
+import com.lucas.player.ui.components.formatArtistsDisplay
 import com.lucas.player.ui.navigation.NavScreen
 import com.lucas.player.ui.navigation.PlayerNavController
 import com.lucas.player.ui.screens.*
 import com.lucas.player.ui.theme.AuroAccent
 import com.lucas.player.ui.theme.CoverGlow
+import com.lucas.player.ui.theme.rememberDsAlbumAccent
+import com.lucas.player.ui.theme.toAudioFileSpec
 import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -684,6 +713,7 @@ class MainActivity : ComponentActivity(), PlaybackService.PlaybackListener {
             val showSortOrder by showSortOrderState
             val showSleepTimer by showSleepTimerState
             val showMenuSheetState = remember { mutableStateOf(false) }
+            val showQueueSheetState = remember { mutableStateOf(false) }
             val showAudioInfoState = remember { mutableStateOf(false) }
             val showAboutState = remember { mutableStateOf(false) }
             val addToPlaylistDialogTrack = remember { mutableStateOf<Track?>(null) }
@@ -691,6 +721,13 @@ class MainActivity : ComponentActivity(), PlaybackService.PlaybackListener {
             val showSavePresetDialogState = remember { mutableStateOf(false) }
             val deletePlaylistTargetState = remember { mutableStateOf<GroupItem?>(null) }
             val deletePresetTargetState = remember { mutableStateOf<MusicDatabase.EqPreset?>(null) }
+            var queueUndoSnapshot by remember { mutableStateOf<List<Triple<QueueSection, Int, Track>>>(emptyList()) }
+            var queueUndoMessage by remember { mutableStateOf("Fila limpa") }
+            var cachedContextTrack by remember { mutableStateOf<Track?>(null) }
+            if (trackContextMenu != null) cachedContextTrack = trackContextMenu
+            val activeInfoTrack = trackInfoDialog ?: if (showAudioInfoState.value) currentTrack else null
+            var cachedInfoTrack by remember { mutableStateOf<Track?>(null) }
+            if (activeInfoTrack != null) cachedInfoTrack = activeInfoTrack
 
             val eqEnabled by eqEnabledState
             val toneEnabled by toneEnabledState
@@ -709,6 +746,110 @@ class MainActivity : ComponentActivity(), PlaybackService.PlaybackListener {
             LaunchedEffect(currentCover) {
                 currentAccent = CoverGlow.from(currentCover)
             }
+            val currentDsAccent = rememberDsAlbumAccent(currentCover ?: miniPlayerCover)
+
+            val reduceMotionOverride = when (preferencesManager.getReduceMotionMode()) {
+                1 -> true
+                2 -> false
+                else -> null
+            }
+            val systemReduceMotion = remember {
+                runCatching {
+                    Settings.Global.getFloat(
+                        contentResolver,
+                        Settings.Global.ANIMATOR_DURATION_SCALE,
+                        1f
+                    ) == 0f
+                }.getOrDefault(false)
+            }
+            val reduceMotion = reduceMotionOverride ?: systemReduceMotion
+
+            val sheetState = rememberAuroPlayerSheetState(initialProgress = 0f)
+            val lyricsDragFraction = remember { mutableFloatStateOf(0f) }
+            LaunchedEffect(showLyricsSheetState.value) {
+                if (showLyricsSheetState.value) {
+                    lyricsDragFraction.floatValue = 0f
+                }
+            }
+            LaunchedEffect(showQueueSheetState.value) {
+                if (showQueueSheetState.value) {
+                    refreshQueueAndHistoryState()
+                }
+            }
+
+            fun openPlayer() {
+                coroutineScope.launch {
+                    sheetState.expand(
+                        preset = AuroDsPlayerMotionPreset.FLUID_IOS,
+                        reduceMotion = reduceMotion,
+                        fromGesture = false
+                    )
+                }
+            }
+
+            fun closePlayer() {
+                coroutineScope.launch {
+                    sheetState.collapse(
+                        preset = AuroDsPlayerMotionPreset.FLUID_IOS,
+                        reduceMotion = reduceMotion,
+                        fromGesture = false
+                    )
+                }
+            }
+
+            val swipeToQueue: (Track) -> Unit = { track ->
+                playbackService?.enqueueNext(track)
+                refreshQueueAndHistoryState()
+                snackbarState.show(getString(R.string.snackbar_enqueued_priority))
+            }
+            val swipeToFavorite: (Track) -> Unit = { track ->
+                val newRating = if (track.rating > 0) 0 else 5
+                setTrackRating(track, newRating)
+            }
+
+            val activeListState = when (val s = navController.underlyingScreen) {
+                is NavScreen.Home -> getScrollState("home")
+                is NavScreen.Search -> getScrollState("search")
+                is NavScreen.LibraryRoot -> getScrollState("library_root")
+                is NavScreen.CategoryList -> getScrollState("category_${s.category.name}")
+                is NavScreen.Drilldown -> getScrollState("drilldown_${s.category.name}_${s.title}")
+                is NavScreen.Equalizer -> getScrollState("equalizer")
+                is NavScreen.Queue -> getScrollState("queue")
+                else -> null
+            }
+            val hasFrostedSheet = showQueueSheetState.value ||
+                showMenuSheetState.value ||
+                trackContextMenu != null ||
+                showAudioInfoState.value ||
+                trackInfoDialog != null
+            var keepSheetBackdropAlive by remember { mutableStateOf(false) }
+            LaunchedEffect(hasFrostedSheet) {
+                if (hasFrostedSheet) {
+                    keepSheetBackdropAlive = true
+                } else {
+                    delay(360L)
+                    keepSheetBackdropAlive = false
+                }
+            }
+
+            val homeBackdropState = rememberAuroBackdropState(backgroundColor = Color.Black) {
+                navController.underlyingScreen
+                currentTrack?.id
+                libraryVersion
+                isSelectionModeState.value
+                activeListState?.firstVisibleItemIndex
+                activeListState?.firstVisibleItemScrollOffset
+            }
+            val sheetBackdropState = rememberAuroBackdropState(backgroundColor = Color.Black) {
+                keepSheetBackdropAlive
+                sheetState.progress
+                showLyricsSheetState.value
+                navController.underlyingScreen
+                currentTrack?.id
+                isPlaying
+                activeListState?.firstVisibleItemIndex
+                activeListState?.firstVisibleItemScrollOffset
+            }
 
             LaunchedEffect(currentScreen) {
                 if (isSelectionModeState.value) {
@@ -721,6 +862,7 @@ class MainActivity : ComponentActivity(), PlaybackService.PlaybackListener {
             BackHandler(
                 enabled = isSelectionModeState.value || trackContextMenu != null || trackInfoDialog != null ||
                         showSortOrder || showSleepTimer || showMenuSheetState.value ||
+                        showQueueSheetState.value ||
                         showAudioInfoState.value || showAboutState.value ||
                         showLyricsSheetState.value || showSavePresetDialogState.value ||
                         deletePlaylistTargetState.value != null || deletePresetTargetState.value != null ||
@@ -729,6 +871,7 @@ class MainActivity : ComponentActivity(), PlaybackService.PlaybackListener {
                         editingPlaylistState.value != null || showPlaylistTrackPickerState.value != null ||
                         deletingPlaylistState.value != null ||
                         addToPlaylistDialogTrack.value != null || tracksToAddToPlaylistState.value.isNotEmpty() ||
+                        sheetState.isExpanded ||
                         navController.canNavigateUp
             ) {
                 when {
@@ -743,18 +886,20 @@ class MainActivity : ComponentActivity(), PlaybackService.PlaybackListener {
                     showPlaylistTrackPickerState.value != null -> showPlaylistTrackPickerState.value = null
                     deletingPlaylistState.value != null -> deletingPlaylistState.value = null
                     tracksToAddToPlaylistState.value.isNotEmpty() -> tracksToAddToPlaylistState.value = emptyList()
-                    showLyricsSheetState.value -> showLyricsSheetState.value = false
                     showSavePresetDialogState.value -> showSavePresetDialogState.value = false
                     deletePlaylistTargetState.value != null -> deletePlaylistTargetState.value = null
                     deletePresetTargetState.value != null -> deletePresetTargetState.value = null
                     addToPlaylistDialogTrack.value != null -> addToPlaylistDialogTrack.value = null
-                    trackContextMenu != null -> trackContextMenuState.value = null
                     trackInfoDialog != null -> trackInfoDialogState.value = null
+                    showAudioInfoState.value -> showAudioInfoState.value = false
+                    trackContextMenu != null -> trackContextMenuState.value = null
+                    showMenuSheetState.value -> showMenuSheetState.value = false
+                    showQueueSheetState.value -> showQueueSheetState.value = false
                     showSortOrder -> showSortOrderState.value = false
                     showSleepTimer -> showSleepTimerState.value = false
-                    showMenuSheetState.value -> showMenuSheetState.value = false
-                    showAudioInfoState.value -> showAudioInfoState.value = false
                     showAboutState.value -> showAboutState.value = false
+                    showLyricsSheetState.value -> showLyricsSheetState.value = false
+                    sheetState.isExpanded -> closePlayer()
                     navController.canNavigateUp -> navController.navigateUp()
                 }
             }
@@ -769,22 +914,32 @@ class MainActivity : ComponentActivity(), PlaybackService.PlaybackListener {
                 )
             } else {
                 lastLifecycleStage = "compose:else_granted"
-                AuroAppScaffold(
+                val npAlbumMeta = currentTrack?.album?.takeIf { it.isNotBlank() }?.let { albumName ->
+                    albumMetaMap[albumName.trim().lowercase()]
+                }
+                val npCustomAlbumMedia = currentTrack?.album?.takeIf { it.isNotBlank() }?.let { albumName ->
+                    customMediaMap[MusicDatabase.customMediaLookupKey(MusicDatabase.ENTITY_ALBUM, albumName)]
+                }
+
+                AuroDsAppScaffold(
                     accent = currentAccent,
+                    dsAlbumAccent = currentDsAccent,
                     isPlaying = isPlaying,
                     pauseGifs = pauseGifs,
-                    reduceMotionOverride = when (preferencesManager.getReduceMotionMode()) {
-                        1 -> true
-                        2 -> false
-                        else -> null
-                    },
-                    currentScreen = currentScreen,
+                    reduceMotion = reduceMotion,
+                    reduceMotionOverride = reduceMotionOverride,
+                    sheetState = sheetState,
+                    underlyingScreen = navController.underlyingScreen,
                     currentTrack = currentTrack,
                     progressMs = progressMsState.longValue,
                     durationMs = durationMs,
-                    miniPlayerCover = miniPlayerCover,
                     isSelectionMode = isSelectionModeState.value,
                     selectedCount = selectedTrackIdsState.size,
+                    hasFrostedSheet = keepSheetBackdropAlive,
+                    showLyrics = showLyricsSheetState.value,
+                    lyricsDragFraction = lyricsDragFraction,
+                    homeBackdropState = homeBackdropState,
+                    sheetBackdropState = sheetBackdropState,
                     snackbarState = snackbarState,
                     onExitSelection = {
                         isSelectionModeState.value = false
@@ -824,169 +979,129 @@ class MainActivity : ComponentActivity(), PlaybackService.PlaybackListener {
                             selectedTrackIdsState.addAll(activeTracks.map { it.id })
                         }
                     },
-                    onOpenNowPlaying = { navController.openNowPlaying() },
                     onPlayPause = { playbackService?.togglePlayPause() },
                     onNext = { playbackService?.playNext() },
                     onPrevious = { playbackService?.playPrevious() },
+                    onSeekFraction = { fraction ->
+                        val dur = durationMs.coerceAtLeast(1L)
+                        val target = (fraction * dur).toLong()
+                        playbackService?.seekTo(target)
+                        progressMsState.longValue = target
+                    },
+                    onFavoriteClick = {
+                        currentTrack?.let { t ->
+                            setTrackRating(t, if (t.rating > 0) 0 else 5)
+                        }
+                    },
+                    onPlayerMenuClick = { showMenuSheetState.value = true },
+                    onLyricsClick = { showLyricsSheetState.value = true },
+                    onQueueClick = { showQueueSheetState.value = true },
+                    onTitleClick = {
+                        val albumName = currentTrack?.album?.takeIf { it.isNotBlank() }
+                        if (albumName != null) {
+                            closePlayer()
+                            drillDownGroup(LibraryCategory.ALBUMS, albumName)
+                            navController.navigateTo(
+                                NavScreen.Drilldown(
+                                    category = LibraryCategory.ALBUMS,
+                                    title = albumName,
+                                    subtitle = getString(R.string.group_subtitle_album)
+                                )
+                            )
+                        }
+                    },
+                    onArtistClick = {
+                        val artistName = currentTrack?.artist
+                            ?.let { splitArtists(it).firstOrNull() }
+                            ?.takeIf { it.isNotBlank() }
+                        if (artistName != null) {
+                            closePlayer()
+                            navController.navigateTo(NavScreen.ArtistProfile(artistName))
+                        }
+                    },
                     onHomeClick = { navController.toggleHome() },
                     onSearchClick = { navController.toggleSearch() },
                     onLibraryClick = { navController.toggleLibrary() },
-                    onTuneClick = { showMenuSheetState.value = true },
-                    underlyingScreen = navController.underlyingScreen,
-                    isNowPlayingExpanded = navController.isNowPlayingOpen,
-                    onCollapseNowPlaying = { navController.closeNowPlaying() },
-                    nowPlayingOverlay = { transitionState ->
-                        val npAlbumMeta = currentTrack?.album?.takeIf { it.isNotBlank() }?.let { albumName ->
-                            albumMetaMap[albumName.trim().lowercase()]
-                        }
-                        val npCustomAlbumMedia = currentTrack?.album?.takeIf { it.isNotBlank() }?.let { albumName ->
-                            customMediaMap[MusicDatabase.customMediaLookupKey(MusicDatabase.ENTITY_ALBUM, albumName)]
-                        }
-                        AuroNowPlayingScreen(
-                            track = currentTrack,
-                            isPlaying = isPlaying,
-                            progressMs = progressMsState.longValue,
-                            durationMs = durationMs,
-                            coverBitmap = currentCover ?: miniPlayerCover,
-                            customAlbumMediaPath = npAlbumMeta?.mediaPath?.takeIf { it.isNotBlank() },
-                            isAlbumGif = npAlbumMeta?.isGif ?: false,
-                            albumMediaVersion = albumMediaVersion + customMediaVersion,
-                            customAlbumMedia = npCustomAlbumMedia,
-                            albumNotes = npAlbumMeta?.notes.orEmpty(),
-                            onSaveAlbumNotes = { albumTitle, notes ->
-                                lifecycleScope.launch(Dispatchers.IO) {
-                                    libraryRepo.setAlbumNotes(albumTitle, notes)
-                                    withContext(Dispatchers.Main) {
-                                        albumMediaVersionState.intValue++
-                                        AuroHaptics.confirm(window.decorView)
-                                        snackbarState.show(text = getString(R.string.album_notes_saved))
-                                    }
-                                }
-                            },
-                            shuffleMode = shuffleMode,
-                            repeatMode = repeatMode,
-                            priorityTracks = upcomingPriorityQueueState.value,
-                            regularTracks = upcomingRegularQueueState.value,
-                            playbackHistory = playbackHistoryState.value,
-                            currentTrackId = currentTrack?.id ?: -1L,
-                            onQueueTrackClick = { _, idx, isPriority ->
-                                val section = if (isPriority) QueueSection.PRIORITY else QueueSection.QUEUE
-                                playbackService?.skipToUpcoming(section, idx)
-                                refreshQueueAndHistoryState()
-                            },
-                            onMoveUpcomingItem = { section, from, to ->
-                                playbackService?.moveUpcomingQueueItem(section, from, to)
-                                refreshQueueAndHistoryState()
-                            },
-                            onRemoveUpcomingItem = { section, index ->
-                                val removed = playbackService?.removeUpcomingQueueItem(section, index)
-                                refreshQueueAndHistoryState()
-                                removed
-                            },
-                            onInsertUpcomingItem = { section, index, trackToInsert ->
-                                playbackService?.insertUpcomingQueueItem(section, index, trackToInsert)
-                                refreshQueueAndHistoryState()
-                            },
-                            onClearManualQueue = {
-                                playbackService?.clearManualQueueKeepingCurrent()
-                                refreshQueueAndHistoryState()
-                            },
-                            onClearHistory = {
-                                playbackService?.clearPlaybackHistory()
-                                refreshQueueAndHistoryState()
-                            },
-                            onPlayTrack = { trackToPlay ->
-                                playbackService?.playTrack(trackToPlay)
-                                refreshQueueAndHistoryState()
-                            },
-                            onEnqueueNext = { trackToEnqueue ->
-                                playbackService?.enqueueNext(trackToEnqueue)
-                                refreshQueueAndHistoryState()
-                            },
-                            onRemoveQueueTrack = { trackToRemove ->
-                                playbackService?.queueManager?.removeTrackById(trackToRemove.id)
-                                refreshQueueAndHistoryState()
-                            },
-                            onClearQueue = {
-                                playbackService?.clearManualQueueKeepingCurrent()
-                                refreshQueueAndHistoryState()
-                            },
-                            onPlayPause = { playbackService?.togglePlayPause() },
-                            onNext = { playbackService?.playNext() },
-                            onPrevious = { playbackService?.playPrevious() },
-                            onSeek = { fraction ->
-                                val dur = durationMs.coerceAtLeast(1L)
-                                val target = (fraction * dur).toLong()
-                                playbackService?.seekTo(target)
-                                progressMsState.longValue = target
-                            },
-                            onBeginFastForward = { playbackService?.beginFastForward() },
-                            onEndFastForward = { playbackService?.endFastForward() },
-                            onBeginRewind = { playbackService?.beginRewind() },
-                            onEndRewind = { playbackService?.endRewind() },
-                            onRatingChanged = { r -> setTrackRating(currentTrack, r) },
-                            onToggleShuffle = {
-                                val newMode = playbackService?.toggleShuffleMode() ?: ShuffleMode.OFF
-                                shuffleModeState.value = newMode
-                                snackbarState.show(newMode.displayName)
-                            },
-                            onToggleRepeat = {
-                                val newMode = playbackService?.toggleRepeat() ?: RepeatMode.OFF
-                                repeatModeState.value = newMode
-                                snackbarState.show(newMode.displayName)
-                            },
-                            onCollapse = transitionState.onRequestCollapse,
-                            onOpenEqualizer = { navController.navigateFromNowPlaying(NavScreen.Equalizer) },
-                            onOpenTrackInfo = {
-                                trackInfoDialogState.value = currentTrack
-                            },
-                            onOpenAudioInfo = {
-                                showAudioInfoState.value = true
-                            },
-                            onAddToPlaylist = {
-                                addToPlaylistDialogTrack.value = currentTrack
-                            },
-                            onAddToQueue = {
-                                currentTrack?.let { t ->
-                                    playbackService?.enqueueEnd(t)
-                                    refreshQueueAndHistoryState()
-                                    snackbarState.show(getString(R.string.snackbar_enqueued_end))
-                                }
-                            },
-                            onGoToAlbum = {
-                                val albumName = currentTrack?.album?.takeIf { it.isNotBlank() }
-                                if (albumName != null) {
-                                    drillDownGroup(LibraryCategory.ALBUMS, albumName)
-                                    navController.navigateFromNowPlaying(
-                                        NavScreen.Drilldown(
-                                            category = LibraryCategory.ALBUMS,
-                                            title = albumName,
-                                            subtitle = getString(R.string.group_subtitle_album)
-                                        )
-                                    )
-                                }
-                            },
-                            onGoToArtist = {
-                                val artistName = currentTrack?.artist
-                                    ?.let { splitArtists(it).firstOrNull() }
-                                    ?.takeIf { it.isNotBlank() }
-                                if (artistName != null) {
-                                    navController.navigateFromNowPlaying(NavScreen.ArtistProfile(artistName))
-                                }
-                            },
-                            onOpenSleepTimer = {
-                                showSleepTimerState.value = true
-                            },
-                            transitionProgressProvider = transitionState.progressProvider,
-                            isClosingTransition = transitionState.isClosing,
-                            appBackdropLayer = transitionState.appBackdropLayer,
-                            appBackdropOrigin = transitionState.appBackdropOrigin,
-                            isAppBackdropReady = transitionState.isAppBackdropReady,
-                            onExpandFromMini = transitionState.onRequestExpand,
-                            onInteractiveDragDelta = transitionState.onInteractiveDragDelta,
-                            onInteractiveDragEnd = transitionState.onInteractiveDragEnd,
+                    artwork = {
+                        AlbumArtworkImage(
+                            albumName = currentTrack?.album.orEmpty(),
+                            customMediaPath = npAlbumMeta?.mediaPath?.takeIf { it.isNotBlank() },
+                            isGif = npAlbumMeta?.isGif ?: false,
+                            fallbackTrack = currentTrack,
+                            mediaStamp = (albumMediaVersion + customMediaVersion).toLong(),
+                            targetSizeDp = 350,
+                            preloadedFallbackBitmap = currentCover ?: miniPlayerCover,
+                            customMedia = npCustomAlbumMedia,
                             modifier = Modifier.fillMaxSize()
                         )
+                    },
+                    lyricsOverlay = {
+                        val trackForLyrics = currentTrack
+                        if (trackForLyrics != null) {
+                            val loadedLyrics by produceState<LyricsManager.Lyrics?>(
+                                initialValue = null,
+                                key1 = trackForLyrics.id,
+                                key2 = trackForLyrics.lrcUri
+                            ) {
+                                value = withContext(Dispatchers.IO) {
+                                    LyricsManager.loadLyrics(this@MainActivity, trackForLyrics)
+                                }
+                            }
+                            val dsLines = remember(loadedLyrics) {
+                                loadedLyrics?.lines?.mapIndexed { idx, line ->
+                                    AuroDsLyricLine(
+                                        id = "${trackForLyrics.id}_${idx}_${line.timeMs}",
+                                        timestampMs = line.timeMs,
+                                        text = line.text
+                                    )
+                                }.orEmpty()
+                            }
+                            val activeLineIndex = remember(loadedLyrics, progressMsState.longValue) {
+                                val l = loadedLyrics
+                                when {
+                                    l == null || l.lines.isEmpty() -> -1
+                                    l.isSynced -> LyricsManager.findActiveLineIndex(l, progressMsState.longValue)
+                                    else -> 0
+                                }
+                            }
+                            val progressFraction = if (durationMs > 0L) {
+                                (progressMsState.longValue.toFloat() / durationMs.toFloat()).coerceIn(0f, 1f)
+                            } else 0f
+                            AuroDsLyricsScreen(
+                                title = trackForLyrics.title,
+                                artist = formatArtistsDisplay(trackForLyrics.artist, "Artista desconhecido"),
+                                lines = dsLines,
+                                activeLineIndex = activeLineIndex,
+                                progress = progressFraction,
+                                elapsedLabel = formatTimeMs(progressMsState.longValue),
+                                durationLabel = formatTimeMs(durationMs),
+                                isPlaying = isPlaying,
+                                albumAccent = currentDsAccent,
+                                animateBackdrop = !reduceMotion,
+                                onLineClick = { line ->
+                                    if (loadedLyrics?.isSynced == true) {
+                                        playbackService?.seekTo(line.timestampMs)
+                                        progressMsState.longValue = line.timestampMs
+                                    }
+                                },
+                                onPlayPause = { playbackService?.togglePlayPause() },
+                                onClose = { showLyricsSheetState.value = false },
+                                onDragDismissFraction = { lyricsDragFraction.floatValue = it },
+                                artwork = {
+                                    AlbumArtworkImage(
+                                        albumName = trackForLyrics.album,
+                                        customMediaPath = npAlbumMeta?.mediaPath?.takeIf { it.isNotBlank() },
+                                        isGif = npAlbumMeta?.isGif ?: false,
+                                        fallbackTrack = trackForLyrics,
+                                        mediaStamp = (albumMediaVersion + customMediaVersion).toLong(),
+                                        targetSizeDp = 350,
+                                        preloadedFallbackBitmap = currentCover ?: miniPlayerCover,
+                                        customMedia = npCustomAlbumMedia,
+                                        modifier = Modifier.fillMaxSize()
+                                    )
+                                }
+                            )
+                        }
                     },
                     screenContent = { activeScreen ->
                         when (activeScreen) {
@@ -1004,12 +1119,12 @@ class MainActivity : ComponentActivity(), PlaybackService.PlaybackListener {
                                         val all = homeSnapshot.allTracks
                                         val idx = all.indexOfFirst { it.id == track.id }.takeIf { it != -1 } ?: 0
                                         playbackService?.playQueue(all, idx)
-                                        navController.openNowPlaying()
+                                        openPlayer()
                                     },
                                     onPlayAll = { tracks ->
                                         if (tracks.isNotEmpty()) {
                                             playbackService?.playQueue(tracks, 0)
-                                            navController.openNowPlaying()
+                                            openPlayer()
                                         }
                                     },
                                     onShuffleAll = { tracks ->
@@ -1017,7 +1132,7 @@ class MainActivity : ComponentActivity(), PlaybackService.PlaybackListener {
                                             playbackService?.queueManager?.setShuffleMode(ShuffleMode.ALL_TRACKS)
                                             shuffleModeState.value = ShuffleMode.ALL_TRACKS
                                             playbackService?.playQueue(tracks.shuffled(), 0)
-                                            navController.openNowPlaying()
+                                            openPlayer()
                                         }
                                     },
                                     onResumePlayback = {
@@ -1028,8 +1143,9 @@ class MainActivity : ComponentActivity(), PlaybackService.PlaybackListener {
                                             if (all.isNotEmpty()) playbackService?.playQueue(all, 0)
                                         }
                                     },
-                                    onOpenNowPlaying = { navController.openNowPlaying() },
-                                    onOpenSettings = { showMenuSheetState.value = true },
+                                    onOpenNowPlaying = { openPlayer() },
+                                    onOpenSettings = { navController.navigateTo(NavScreen.Settings) },
+                                    onOpenEqualizer = { navController.navigateTo(NavScreen.Equalizer) },
                                     onOpenLibrary = { navController.toggleLibrary() },
                                     onOpenMostPlayed = {
                                         navController.navigateTo(NavScreen.MostPlayed)
@@ -1098,7 +1214,7 @@ class MainActivity : ComponentActivity(), PlaybackService.PlaybackListener {
                                         val tracks = libraryRepo.getTracksForAlbum(album, currentSortModeState.value)
                                         if (tracks.isNotEmpty()) {
                                             playbackService?.playQueue(tracks, 0)
-                                            navController.openNowPlaying()
+                                            openPlayer()
                                         }
                                     },
                                     onPlaylistClick = { name ->
@@ -1112,6 +1228,9 @@ class MainActivity : ComponentActivity(), PlaybackService.PlaybackListener {
                                         )
                                     },
                                     onCreatePlaylist = { showCreatePlaylistDialogState.value = true },
+                                    onTrackMenuClick = { track -> trackContextMenuState.value = track },
+                                    onTrackSwipeQueue = swipeToQueue,
+                                    onTrackSwipeFavorite = swipeToFavorite,
                                     modifier = Modifier.fillMaxSize()
                                 )
                             }
@@ -1181,7 +1300,7 @@ class MainActivity : ComponentActivity(), PlaybackService.PlaybackListener {
                                                 val allTracksList = homeSnapshot.allTracks
                                                 val idx = allTracksList.indexOfFirst { it.id == item.track.id }.takeIf { it != -1 } ?: 0
                                                 playbackService?.playQueue(allTracksList, idx)
-                                                navController.openNowPlaying()
+                                                openPlayer()
                                             }
                                             is RecentLibraryItem.PlaylistItem -> {
                                                 drillDownGroup(LibraryCategory.PLAYLISTS, item.playlist.name)
@@ -1199,11 +1318,11 @@ class MainActivity : ComponentActivity(), PlaybackService.PlaybackListener {
                                         val tracks = homeSnapshot.allTracks
                                         val idx = tracks.indexOfFirst { it.id == track.id }.takeIf { it != -1 } ?: 0
                                         playbackService?.playQueue(tracks, idx)
-                                        navController.openNowPlaying()
+                                        openPlayer()
                                     },
                                     onSortClick = { showSortOrderState.value = true },
                                     onRescanClick = { loadLibrary() },
-                                    onSettingsClick = { showMenuSheetState.value = true },
+                                    onSettingsClick = { navController.navigateTo(NavScreen.Settings) },
                                     selectedFolderName = preferencesManager.getSelectedMusicFolderName(),
                                     modifier = Modifier.fillMaxSize()
                                 )
@@ -1225,7 +1344,7 @@ class MainActivity : ComponentActivity(), PlaybackService.PlaybackListener {
                                                 } else {
                                                     playbackService?.skipToQueueIndex(index)
                                                 }
-                                                navController.openNowPlaying()
+                                                openPlayer()
                                             },
                                             onRemoveTrack = { track ->
                                                 playbackService?.removeTrackFromQueue(track.id)
@@ -1278,7 +1397,7 @@ class MainActivity : ComponentActivity(), PlaybackService.PlaybackListener {
                                             onTrackClick = { tracks, position ->
                                                 if (tracks.isNotEmpty()) {
                                                     playbackService?.playQueue(tracks, position)
-                                                    navController.openNowPlaying()
+                                                    openPlayer()
                                                 }
                                             },
                                             onTrackLongClick = { track ->
@@ -1290,7 +1409,7 @@ class MainActivity : ComponentActivity(), PlaybackService.PlaybackListener {
                                             onPlayAll = { tracks ->
                                                 if (tracks.isNotEmpty()) {
                                                     playbackService?.playQueue(tracks, 0)
-                                                    navController.openNowPlaying()
+                                                    openPlayer()
                                                 }
                                             },
                                             onShuffleAll = { tracks ->
@@ -1298,7 +1417,7 @@ class MainActivity : ComponentActivity(), PlaybackService.PlaybackListener {
                                                     playbackService?.queueManager?.setShuffleMode(ShuffleMode.ALL_TRACKS)
                                                     shuffleModeState.value = ShuffleMode.ALL_TRACKS
                                                     playbackService?.playQueue(tracks.shuffled(), 0)
-                                                    navController.openNowPlaying()
+                                                    openPlayer()
                                                 }
                                             },
                                             errorTrackIds = errorTrackIds.toSet(),
@@ -1345,12 +1464,12 @@ class MainActivity : ComponentActivity(), PlaybackService.PlaybackListener {
                                             onBackClick = { navController.navigateUp() },
                                             onTrackClick = { _, position ->
                                                 playbackService?.playQueue(displayedTracks, position)
-                                                navController.openNowPlaying()
+                                                openPlayer()
                                             },
                                             onPlayTracksList = { tracks, position ->
                                                 if (tracks.isNotEmpty()) {
                                                     playbackService?.playQueue(tracks, position)
-                                                    navController.openNowPlaying()
+                                                    openPlayer()
                                                 }
                                             },
                                             onShuffleTracksList = { tracks ->
@@ -1358,7 +1477,7 @@ class MainActivity : ComponentActivity(), PlaybackService.PlaybackListener {
                                                     playbackService?.queueManager?.setShuffleMode(ShuffleMode.ALL_TRACKS)
                                                     shuffleModeState.value = ShuffleMode.ALL_TRACKS
                                                     playbackService?.playQueue(tracks.shuffled(), 0)
-                                                    navController.openNowPlaying()
+                                                    openPlayer()
                                                 }
                                             },
                                             onTrackLongClick = { track ->
@@ -1389,7 +1508,7 @@ class MainActivity : ComponentActivity(), PlaybackService.PlaybackListener {
                                             onPlayAll = {
                                                 if (displayedTracks.isNotEmpty()) {
                                                     playbackService?.playQueue(displayedTracks, 0)
-                                                    navController.openNowPlaying()
+                                                    openPlayer()
                                                 }
                                             },
                                             onShuffleAll = {
@@ -1397,13 +1516,15 @@ class MainActivity : ComponentActivity(), PlaybackService.PlaybackListener {
                                                     playbackService?.queueManager?.setShuffleMode(ShuffleMode.ALL_TRACKS)
                                                     shuffleModeState.value = ShuffleMode.ALL_TRACKS
                                                     playbackService?.playQueue(displayedTracks.shuffled(), 0)
-                                                    navController.openNowPlaying()
+                                                    openPlayer()
                                                 }
                                             },
                                             onCreatePlaylist = {
                                                 showCreatePlaylistDialogState.value = true
                                             },
                                             onSortClick = { showSortOrderState.value = true },
+                                            onTrackSwipeQueue = swipeToQueue,
+                                            onTrackSwipeFavorite = swipeToFavorite,
                                             modifier = Modifier.fillMaxSize()
                                         )
                                     }
@@ -1518,7 +1639,7 @@ class MainActivity : ComponentActivity(), PlaybackService.PlaybackListener {
                                     onPlayAll = {
                                         if (drilldownTracks.isNotEmpty()) {
                                             playbackService?.playQueue(drilldownTracks, 0)
-                                            navController.openNowPlaying()
+                                            openPlayer()
                                         }
                                     },
                                     onShuffleAll = {
@@ -1526,12 +1647,12 @@ class MainActivity : ComponentActivity(), PlaybackService.PlaybackListener {
                                             playbackService?.queueManager?.setShuffleMode(ShuffleMode.ALL_TRACKS)
                                             shuffleModeState.value = ShuffleMode.ALL_TRACKS
                                             playbackService?.playQueue(drilldownTracks.shuffled(), 0)
-                                            navController.openNowPlaying()
+                                            openPlayer()
                                         }
                                     },
                                     onTrackClick = { _, position ->
                                         playbackService?.playQueue(drilldownTracks, position)
-                                        navController.openNowPlaying()
+                                        openPlayer()
                                     },
                                     onTrackLongClick = { track ->
                                         trackContextMenuState.value = track
@@ -1539,6 +1660,13 @@ class MainActivity : ComponentActivity(), PlaybackService.PlaybackListener {
                                     onTrackMenuClick = { track ->
                                         trackContextMenuState.value = track
                                     },
+                                    onArtistClick = { rawArtist ->
+                                        splitArtists(rawArtist).firstOrNull()?.takeIf { it.isNotBlank() }?.let {
+                                            navController.navigateTo(NavScreen.ArtistProfile(it))
+                                        }
+                                    },
+                                    onTrackSwipeQueue = swipeToQueue,
+                                    onTrackSwipeFavorite = swipeToFavorite,
                                     modifier = Modifier.fillMaxSize()
                                 )
                             }
@@ -1566,11 +1694,13 @@ class MainActivity : ComponentActivity(), PlaybackService.PlaybackListener {
                                             )
                                         )
                                     },
-                                    onTrackClick = { _, position ->
-                                        val topTracks = libraryRepo.getTop5TracksForArtist(artistName)
-                                        if (topTracks.isNotEmpty()) {
-                                            playbackService?.playQueue(topTracks, position)
-                                            navController.openNowPlaying()
+                                    onTrackClick = { clickedTrack, _ ->
+                                        val artistTracks = libraryRepo.getTracksForArtist(artistName)
+                                            .sortedByDescending { it.playCount }
+                                        if (artistTracks.isNotEmpty()) {
+                                            val idx = artistTracks.indexOfFirst { it.id == clickedTrack.id }.coerceAtLeast(0)
+                                            playbackService?.playQueue(artistTracks, idx)
+                                            openPlayer()
                                         }
                                     },
                                     onTrackLongClick = { track ->
@@ -1580,19 +1710,21 @@ class MainActivity : ComponentActivity(), PlaybackService.PlaybackListener {
                                         trackContextMenuState.value = track
                                     },
                                     onPlayAll = {
-                                        val topTracks = libraryRepo.getTop5TracksForArtist(artistName)
-                                        if (topTracks.isNotEmpty()) {
-                                            playbackService?.playQueue(topTracks, 0)
-                                            navController.openNowPlaying()
+                                        val artistTracks = libraryRepo.getTracksForArtist(artistName)
+                                            .sortedByDescending { it.playCount }
+                                        if (artistTracks.isNotEmpty()) {
+                                            playbackService?.playQueue(artistTracks, 0)
+                                            openPlayer()
                                         }
                                     },
                                     onShuffleAll = {
-                                        val topTracks = libraryRepo.getTop5TracksForArtist(artistName)
-                                        if (topTracks.isNotEmpty()) {
+                                        val artistTracks = libraryRepo.getTracksForArtist(artistName)
+                                            .sortedByDescending { it.playCount }
+                                        if (artistTracks.isNotEmpty()) {
                                             playbackService?.queueManager?.setShuffleMode(ShuffleMode.ALL_TRACKS)
                                             shuffleModeState.value = ShuffleMode.ALL_TRACKS
-                                            playbackService?.playQueue(topTracks.shuffled(), 0)
-                                            navController.openNowPlaying()
+                                            playbackService?.playQueue(artistTracks.shuffled(), 0)
+                                            openPlayer()
                                         }
                                     },
                                     currentPlayingId = currentTrack?.id ?: -1L,
@@ -1651,6 +1783,8 @@ class MainActivity : ComponentActivity(), PlaybackService.PlaybackListener {
                                     errorTrackIds = errorTrackIds.toSet(),
                                     showFileFormat = preferencesManager.isShowFileFormatEnabled(),
                                     libraryRepository = libraryRepo,
+                                    onTrackSwipeQueue = swipeToQueue,
+                                    onTrackSwipeFavorite = swipeToFavorite,
                                     modifier = Modifier.fillMaxSize()
                                 )
                             }
@@ -1665,7 +1799,7 @@ class MainActivity : ComponentActivity(), PlaybackService.PlaybackListener {
                                         val all = if (tracks.any { it.id == track.id }) tracks else (tracks + libraryRepo.getFeatTracksForArtist(artistName, SortMode.TITLE_ASC)).sortedBy { it.title.lowercase() }
                                         val idx = all.indexOfFirst { it.id == track.id }.coerceAtLeast(0)
                                         playbackService?.playQueue(all, idx)
-                                        navController.openNowPlaying()
+                                        openPlayer()
                                     },
                                     onTrackLongClick = { track ->
                                         trackContextMenuState.value = track
@@ -1676,7 +1810,7 @@ class MainActivity : ComponentActivity(), PlaybackService.PlaybackListener {
                                     onPlayAll = { tracks ->
                                         if (tracks.isNotEmpty()) {
                                             playbackService?.playQueue(tracks, 0)
-                                            navController.openNowPlaying()
+                                            openPlayer()
                                         }
                                     },
                                     onShuffleAll = { tracks ->
@@ -1684,7 +1818,7 @@ class MainActivity : ComponentActivity(), PlaybackService.PlaybackListener {
                                             playbackService?.queueManager?.setShuffleMode(ShuffleMode.ALL_TRACKS)
                                             shuffleModeState.value = ShuffleMode.ALL_TRACKS
                                             playbackService?.playQueue(tracks.shuffled(), 0)
-                                            navController.openNowPlaying()
+                                            openPlayer()
                                         }
                                     },
                                     currentPlayingId = currentTrack?.id ?: -1L,
@@ -1808,7 +1942,7 @@ class MainActivity : ComponentActivity(), PlaybackService.PlaybackListener {
                                         val all = homeSnapshot.allTracks
                                         val idx = all.indexOfFirst { it.id == track.id }.takeIf { it != -1 } ?: position
                                         playbackService?.playQueue(all, idx)
-                                        navController.openNowPlaying()
+                                        openPlayer()
                                     },
                                     onTrackMenuClick = { track ->
                                         trackContextMenuState.value = track
@@ -1830,6 +1964,8 @@ class MainActivity : ComponentActivity(), PlaybackService.PlaybackListener {
                                         navController.navigateTo(NavScreen.ArtistProfile(artistName))
                                     },
                                     onClose = { navController.navigateUp() },
+                                    onTrackSwipeQueue = swipeToQueue,
+                                    onTrackSwipeFavorite = swipeToFavorite,
                                     modifier = Modifier.fillMaxSize()
                                 )
                             }
@@ -1848,7 +1984,7 @@ class MainActivity : ComponentActivity(), PlaybackService.PlaybackListener {
                                         } else {
                                             playbackService?.skipToQueueIndex(index)
                                         }
-                                        navController.openNowPlaying()
+                                        openPlayer()
                                     },
                                     onRemoveTrack = { track ->
                                         playbackService?.removeTrackFromQueue(track.id)
@@ -2017,7 +2153,7 @@ class MainActivity : ComponentActivity(), PlaybackService.PlaybackListener {
                                     onTrackClick = { tracks, index ->
                                         if (tracks.isNotEmpty()) {
                                             playbackService?.playQueue(tracks, index)
-                                            navController.openNowPlaying()
+                                            openPlayer()
                                         }
                                     },
                                     onTrackLongClick = { track ->
@@ -2029,7 +2165,7 @@ class MainActivity : ComponentActivity(), PlaybackService.PlaybackListener {
                                     onPlayAll = { tracks ->
                                         if (tracks.isNotEmpty()) {
                                             playbackService?.playQueue(tracks, 0)
-                                            navController.openNowPlaying()
+                                            openPlayer()
                                         }
                                     },
                                     onShuffleAll = { tracks ->
@@ -2037,7 +2173,7 @@ class MainActivity : ComponentActivity(), PlaybackService.PlaybackListener {
                                             playbackService?.queueManager?.setShuffleMode(ShuffleMode.ALL_TRACKS)
                                             shuffleModeState.value = ShuffleMode.ALL_TRACKS
                                             playbackService?.playQueue(tracks.shuffled(), 0)
-                                            navController.openNowPlaying()
+                                            openPlayer()
                                         }
                                     },
                                     onAlbumClick = { albumName ->
@@ -2062,6 +2198,8 @@ class MainActivity : ComponentActivity(), PlaybackService.PlaybackListener {
                                     customMediaVersion = customMediaVersion,
                                     showFileFormat = preferencesManager.isShowFileFormatEnabled(),
                                     libraryRepository = libraryRepo,
+                                    onTrackSwipeQueue = swipeToQueue,
+                                    onTrackSwipeFavorite = swipeToFavorite,
                                     modifier = Modifier.fillMaxSize()
                                 )
                             }
@@ -2083,7 +2221,7 @@ class MainActivity : ComponentActivity(), PlaybackService.PlaybackListener {
                                     onPlayAll = { tracks ->
                                         if (tracks.isNotEmpty()) {
                                             playbackService?.playQueue(tracks, 0)
-                                            navController.openNowPlaying()
+                                            openPlayer()
                                         }
                                     },
                                     onShuffleAll = { tracks ->
@@ -2091,7 +2229,7 @@ class MainActivity : ComponentActivity(), PlaybackService.PlaybackListener {
                                             playbackService?.queueManager?.setShuffleMode(ShuffleMode.ALL_TRACKS)
                                             shuffleModeState.value = ShuffleMode.ALL_TRACKS
                                             playbackService?.playQueue(tracks.shuffled(), 0)
-                                            navController.openNowPlaying()
+                                            openPlayer()
                                         }
                                     },
                                     onCollectionMutated = {
@@ -2115,56 +2253,131 @@ class MainActivity : ComponentActivity(), PlaybackService.PlaybackListener {
                         }
                     },
                     overlays = {
-                    // Diálogos Modais Funcionais e Limpos
-                    trackContextMenu?.let { track ->
-                        val currentScreen = navController.currentScreen
-                        val isInsidePlaylistDrilldown = currentScreen is NavScreen.Drilldown && currentScreen.category == LibraryCategory.PLAYLISTS
-                        val playlistTitle = if (isInsidePlaylistDrilldown) (currentScreen as NavScreen.Drilldown).title else null
+                    // Menu de contexto da faixa (vidro fosco com animação de saída preservada)
+                    cachedContextTrack?.let { cachedTrack ->
+                        val liveTrack = homeSnapshot.allTracks.firstOrNull { it.id == cachedTrack.id } ?: cachedTrack
+                        val curScreen = navController.underlyingScreen
+                        val isInsidePlaylistDrilldown = curScreen is NavScreen.Drilldown && curScreen.category == LibraryCategory.PLAYLISTS
+                        val playlistTitle = if (isInsidePlaylistDrilldown) (curScreen as NavScreen.Drilldown).title else null
                         val playlist = if (playlistTitle != null) {
-                            libraryRepo.getUserPlaylists().firstOrNull { it.name.equals(playlistTitle, ignoreCase = true) }
+                            homeSnapshot.userPlaylists.firstOrNull { it.name.equals(playlistTitle, ignoreCase = true) }
                         } else null
-
-                        AuroTrackContextMenuDialog(
-                            track = track,
-                            onPlayNext = {
-                                playbackService?.enqueueNext(track)
-                                trackContextMenuState.value = null
-                                snackbarState.show(getString(R.string.snackbar_enqueued_priority))
-                            },
-                            onEnqueueEnd = {
-                                playbackService?.enqueueEnd(track)
-                                trackContextMenuState.value = null
-                                snackbarState.show(getString(R.string.snackbar_enqueued_end))
-                            },
-                            onAddToPlaylist = {
-                                trackContextMenuState.value = null
-                                addToPlaylistDialogTrack.value = track
-                            },
-                            onSetRating = { r ->
-                                setTrackRating(track, r)
-                                trackContextMenuState.value = null
-                            },
-                            onShowInfo = {
-                                trackContextMenuState.value = null
-                                trackInfoDialogState.value = track
-                            },
-                            onStartSelection = {
-                                trackContextMenuState.value = null
-                                isSelectionModeState.value = true
-                                selectedTrackIdsState.clear()
-                                selectedTrackIdsState.add(track.id)
-                            },
-                            onRemoveFromPlaylist = if (playlist != null) {
-                                {
-                                    trackContextMenuState.value = null
-                                    libraryRepo.removeTrackFromUserPlaylist(playlist.id, track.id)
-                                    playlistsVersionState.intValue++
-                                    libraryVersionState.intValue++
-                                    drillDownGroup(LibraryCategory.PLAYLISTS, playlist.name)
-                                    renderCurrentCategory()
+                        val ctxMeta = liveTrack.album.takeIf { it.isNotBlank() }?.let {
+                            albumMetaMap[it.trim().lowercase()]
+                        }
+                        val ctxCustomMedia = liveTrack.album.takeIf { it.isNotBlank() }?.let {
+                            customMediaMap[MusicDatabase.customMediaLookupKey(MusicDatabase.ENTITY_ALBUM, it)]
+                        }
+                        val contextActions = remember(liveTrack.id, liveTrack.album, liveTrack.artist, playlist?.id) {
+                            buildList {
+                                add(AuroDsMenuAction("play_next", "Tocar a seguir", Icons.AutoMirrored.Rounded.PlaylistPlay, group = 0))
+                                add(AuroDsMenuAction("add_queue", "Adicionar à fila", Icons.AutoMirrored.Rounded.QueueMusic, group = 0))
+                                add(AuroDsMenuAction("add_playlist", "Adicionar à playlist", Icons.AutoMirrored.Rounded.PlaylistAdd, group = 0))
+                                if (liveTrack.album.isNotBlank()) {
+                                    add(AuroDsMenuAction("go_album", "Ir ao álbum", Icons.Rounded.Album, group = 1))
                                 }
-                            } else null,
-                            onDismiss = { trackContextMenuState.value = null }
+                                if (liveTrack.artist.isNotBlank()) {
+                                    add(AuroDsMenuAction("go_artist", "Ir ao artista", Icons.Rounded.Person, group = 1))
+                                }
+                                add(AuroDsMenuAction("select", "Selecionar", Icons.Rounded.CheckBox, group = 2))
+                                add(AuroDsMenuAction("info", "Detalhes da faixa", Icons.Rounded.Info, group = 2))
+                                if (playlist != null) {
+                                    add(AuroDsMenuAction("remove_playlist", "Remover da playlist", Icons.Rounded.DeleteOutline, group = 3, isDestructive = true))
+                                }
+                            }
+                        }
+
+                        AuroDsTrackMenuSheet(
+                            visible = trackContextMenu != null,
+                            title = liveTrack.title,
+                            artist = formatArtistsDisplay(liveTrack.artist, "Artista desconhecido"),
+                            album = liveTrack.album.ifBlank { "Desconhecido" },
+                            isFavorite = liveTrack.rating > 0,
+                            actions = contextActions,
+                            onToggleFavorite = {
+                                val nextRating = if (liveTrack.rating > 0) 0 else 5
+                                setTrackRating(liveTrack, nextRating)
+                                cachedContextTrack = liveTrack.copy(rating = nextRating)
+                            },
+                            onActionClick = { action ->
+                                when (action.id) {
+                                    "play_next" -> {
+                                        playbackService?.enqueueNext(liveTrack)
+                                        refreshQueueAndHistoryState()
+                                        trackContextMenuState.value = null
+                                        snackbarState.show(getString(R.string.snackbar_enqueued_priority))
+                                    }
+                                    "add_queue" -> {
+                                        playbackService?.enqueueEnd(liveTrack)
+                                        refreshQueueAndHistoryState()
+                                        trackContextMenuState.value = null
+                                        snackbarState.show(getString(R.string.snackbar_enqueued_end))
+                                    }
+                                    "add_playlist" -> {
+                                        trackContextMenuState.value = null
+                                        addToPlaylistDialogTrack.value = liveTrack
+                                    }
+                                    "go_album" -> {
+                                        trackContextMenuState.value = null
+                                        showQueueSheetState.value = false
+                                        closePlayer()
+                                        val albumName = liveTrack.album.takeIf { it.isNotBlank() }
+                                        if (albumName != null) {
+                                            drillDownGroup(LibraryCategory.ALBUMS, albumName)
+                                            navController.navigateTo(
+                                                NavScreen.Drilldown(
+                                                    category = LibraryCategory.ALBUMS,
+                                                    title = albumName,
+                                                    subtitle = getString(R.string.group_subtitle_album)
+                                                )
+                                            )
+                                        }
+                                    }
+                                    "go_artist" -> {
+                                        trackContextMenuState.value = null
+                                        showQueueSheetState.value = false
+                                        closePlayer()
+                                        val artistName = splitArtists(liveTrack.artist).firstOrNull()?.takeIf { it.isNotBlank() }
+                                        if (artistName != null) {
+                                            navController.navigateTo(NavScreen.ArtistProfile(artistName))
+                                        }
+                                    }
+                                    "select" -> {
+                                        trackContextMenuState.value = null
+                                        isSelectionModeState.value = true
+                                        selectedTrackIdsState.clear()
+                                        selectedTrackIdsState.add(liveTrack.id)
+                                    }
+                                    "info" -> {
+                                        trackContextMenuState.value = null
+                                        trackInfoDialogState.value = liveTrack
+                                    }
+                                    "remove_playlist" -> {
+                                        trackContextMenuState.value = null
+                                        if (playlist != null) {
+                                            libraryRepo.removeTrackFromUserPlaylist(playlist.id, liveTrack.id)
+                                            playlistsVersionState.intValue++
+                                            libraryVersionState.intValue++
+                                            drillDownGroup(LibraryCategory.PLAYLISTS, playlist.name)
+                                            renderCurrentCategory()
+                                        }
+                                    }
+                                }
+                            },
+                            onDismiss = { trackContextMenuState.value = null },
+                            backdropState = sheetBackdropState,
+                            artwork = {
+                                AlbumArtworkImage(
+                                    albumName = liveTrack.album,
+                                    customMediaPath = ctxMeta?.mediaPath?.takeIf { it.isNotBlank() },
+                                    isGif = ctxMeta?.isGif ?: false,
+                                    fallbackTrack = liveTrack,
+                                    mediaStamp = (albumMediaVersion + customMediaVersion).toLong(),
+                                    targetSizeDp = 120,
+                                    customMedia = ctxCustomMedia,
+                                    modifier = Modifier.fillMaxSize()
+                                )
+                            }
                         )
                     }
 
@@ -2386,13 +2599,6 @@ class MainActivity : ComponentActivity(), PlaybackService.PlaybackListener {
                         )
                     }
 
-                    trackInfoDialog?.let { track ->
-                        AuroTrackInfoDialog(
-                            track = track,
-                            onDismiss = { trackInfoDialogState.value = null }
-                        )
-                    }
-
                     if (showSortOrder) {
                         AuroSortDialog(
                             currentSortMode = currentSortModeState.value,
@@ -2417,28 +2623,282 @@ class MainActivity : ComponentActivity(), PlaybackService.PlaybackListener {
                         )
                     }
 
-                    if (showMenuSheetState.value) {
-                        AuroPowerampMenuSheet(
-                            onOpenQueue = {
-                                selectCategory(LibraryCategory.QUEUE)
-                                navController.navigateTo(NavScreen.CategoryList(LibraryCategory.QUEUE))
+                    // Menu principal / do Player em vidro fosco
+                    run {
+                        val menuTrack = currentTrack
+                        val menuActions = remember(menuTrack?.id, menuTrack?.album, menuTrack?.artist) {
+                            buildList {
+                                add(AuroDsMenuAction("queue", "Fila de reprodução", Icons.AutoMirrored.Rounded.QueueMusic, group = 0))
+                                add(AuroDsMenuAction("equalizer", "Equalizador", Icons.Rounded.GraphicEq, group = 0))
+                                add(AuroDsMenuAction("sleep_timer", "Timer de sono", Icons.Rounded.Bedtime, group = 0))
+                                add(AuroDsMenuAction("audio_info", "Detalhes do áudio", Icons.Rounded.HighQuality, group = 0))
+                                if (menuTrack != null) {
+                                    add(AuroDsMenuAction("add_playlist", "Adicionar à playlist", Icons.AutoMirrored.Rounded.PlaylistAdd, group = 1))
+                                    if (menuTrack.album.isNotBlank()) {
+                                        add(AuroDsMenuAction("go_album", "Ir ao álbum", Icons.Rounded.Album, group = 1))
+                                    }
+                                    if (menuTrack.artist.isNotBlank()) {
+                                        add(AuroDsMenuAction("go_artist", "Ir ao artista", Icons.Rounded.Person, group = 1))
+                                    }
+                                }
+                                add(AuroDsMenuAction("rescan", "Reexaminar biblioteca", Icons.Rounded.Refresh, group = 2))
+                                add(AuroDsMenuAction("settings", "Ajustes", Icons.Rounded.Settings, group = 2))
+                                add(AuroDsMenuAction("about", "Sobre", Icons.Rounded.Info, group = 2))
+                            }
+                        }
+                        AuroDsTrackMenuSheet(
+                            visible = showMenuSheetState.value,
+                            title = menuTrack?.title ?: "Aurō Player",
+                            artist = menuTrack?.let { formatArtistsDisplay(it.artist, "Artista desconhecido") } ?: "Biblioteca local",
+                            album = menuTrack?.album?.ifBlank { "Desconhecido" } ?: "$totalTracksCount faixas",
+                            isFavorite = (menuTrack?.rating ?: 0) > 0,
+                            actions = menuActions,
+                            onToggleFavorite = {
+                                menuTrack?.let { t ->
+                                    setTrackRating(t, if (t.rating > 0) 0 else 5)
+                                }
                             },
-                            onOpenSettings = { navController.navigateTo(NavScreen.Settings) },
-                            onOpenEqualizer = { navController.navigateTo(NavScreen.Equalizer) },
-                            onOpenSleepTimer = { showSleepTimerState.value = true },
-                            onOpenAudioInfo = { showAudioInfoState.value = true },
-                            onRescanLibrary = {
-                                loadLibrary()
-                                snackbarState.show(getString(R.string.snackbar_library_updated))
+                            onActionClick = { action ->
+                                showMenuSheetState.value = false
+                                when (action.id) {
+                                    "queue" -> showQueueSheetState.value = true
+                                    "equalizer" -> {
+                                        closePlayer()
+                                        navController.navigateTo(NavScreen.Equalizer)
+                                    }
+                                    "sleep_timer" -> showSleepTimerState.value = true
+                                    "audio_info" -> showAudioInfoState.value = true
+                                    "add_playlist" -> if (menuTrack != null) addToPlaylistDialogTrack.value = menuTrack
+                                    "go_album" -> {
+                                        val albumName = menuTrack?.album?.takeIf { it.isNotBlank() }
+                                        if (albumName != null) {
+                                            closePlayer()
+                                            drillDownGroup(LibraryCategory.ALBUMS, albumName)
+                                            navController.navigateTo(
+                                                NavScreen.Drilldown(
+                                                    category = LibraryCategory.ALBUMS,
+                                                    title = albumName,
+                                                    subtitle = getString(R.string.group_subtitle_album)
+                                                )
+                                            )
+                                        }
+                                    }
+                                    "go_artist" -> {
+                                        val artistName = menuTrack?.artist?.let { splitArtists(it).firstOrNull() }?.takeIf { it.isNotBlank() }
+                                        if (artistName != null) {
+                                            closePlayer()
+                                            navController.navigateTo(NavScreen.ArtistProfile(artistName))
+                                        }
+                                    }
+                                    "rescan" -> {
+                                        loadLibrary()
+                                        snackbarState.show(getString(R.string.snackbar_library_updated))
+                                    }
+                                    "settings" -> {
+                                        closePlayer()
+                                        navController.navigateTo(NavScreen.Settings)
+                                    }
+                                    "about" -> showAboutState.value = true
+                                }
                             },
-                            onOpenAbout = { showAboutState.value = true },
-                            onDismiss = { showMenuSheetState.value = false }
+                            onDismiss = { showMenuSheetState.value = false },
+                            backdropState = sheetBackdropState,
+                            artwork = {
+                                AlbumArtworkImage(
+                                    albumName = menuTrack?.album.orEmpty(),
+                                    customMediaPath = npAlbumMeta?.mediaPath?.takeIf { it.isNotBlank() },
+                                    isGif = npAlbumMeta?.isGif ?: false,
+                                    fallbackTrack = menuTrack,
+                                    mediaStamp = (albumMediaVersion + customMediaVersion).toLong(),
+                                    targetSizeDp = 120,
+                                    preloadedFallbackBitmap = currentCover ?: miniPlayerCover,
+                                    customMedia = npCustomAlbumMedia,
+                                    modifier = Modifier.fillMaxSize()
+                                )
+                            }
                         )
                     }
 
-                    if (showAudioInfoState.value) {
-                        val realSampleRate = playbackService?.audioEngine?.getSampleRate()?.takeIf { it > 0 }
-                            ?: (currentTrack?.sampleRateHz ?: 48000)
+                    // Fila de reprodução em vidro fosco tela cheia
+                    run {
+                        val combinedQueueEntries = remember(
+                            upcomingPriorityQueueState.value,
+                            upcomingRegularQueueState.value
+                        ) {
+                            upcomingPriorityQueueState.value.mapIndexed { idx, t ->
+                                Triple(QueueSection.PRIORITY, idx, t)
+                            } + upcomingRegularQueueState.value.mapIndexed { idx, t ->
+                                Triple(QueueSection.QUEUE, idx, t)
+                            }
+                        }
+                        val dsQueueItems = remember(combinedQueueEntries) {
+                            combinedQueueEntries.map { (sec, secIdx, t) ->
+                                AuroDsQueueItem(
+                                    id = "${sec.name}_${secIdx}_${t.id}",
+                                    title = t.title,
+                                    artist = formatArtistsDisplay(t.artist, "Artista desconhecido"),
+                                    durationLabel = formatTimeMs(t.durationMs),
+                                    albumIndex = secIdx
+                                )
+                            }
+                        }
+                        val queueLookup = remember(combinedQueueEntries) {
+                            combinedQueueEntries.associateBy { (sec, secIdx, t) ->
+                                "${sec.name}_${secIdx}_${t.id}"
+                            }
+                        }
+                        val dsRepeatMode = when (repeatMode) {
+                            RepeatMode.OFF -> AuroDsRepeatMode.OFF
+                            RepeatMode.ONE -> AuroDsRepeatMode.ONE
+                            else -> AuroDsRepeatMode.ALL
+                        }
+                        AuroDsQueueSheet(
+                            visible = showQueueSheetState.value,
+                            nowPlayingTitle = currentTrack?.title.orEmpty(),
+                            nowPlayingArtist = currentTrack?.let { formatArtistsDisplay(it.artist, "Artista desconhecido") }.orEmpty(),
+                            nowPlayingDuration = formatTimeMs(durationMs),
+                            queue = dsQueueItems,
+                            onSelectItem = { item ->
+                                queueLookup[item.id]?.let { (sec, secIdx, _) ->
+                                    playbackService?.skipToUpcoming(sec, secIdx)
+                                    refreshQueueAndHistoryState()
+                                    showQueueSheetState.value = false
+                                }
+                            },
+                            onRemoveItem = { item ->
+                                queueLookup[item.id]?.let { (sec, secIdx, _) ->
+                                    val removed = playbackService?.removeUpcomingQueueItem(sec, secIdx)
+                                    if (removed != null) {
+                                        queueUndoSnapshot = listOf(Triple(sec, secIdx, removed))
+                                        queueUndoMessage = "Removida: ${removed.title}"
+                                    }
+                                    refreshQueueAndHistoryState()
+                                }
+                            },
+                            onClearQueue = {
+                                val backup = upcomingPriorityQueueState.value.mapIndexed { idx, t ->
+                                    Triple(QueueSection.PRIORITY, idx, t)
+                                }
+                                if (backup.isNotEmpty()) {
+                                    queueUndoSnapshot = backup
+                                    queueUndoMessage = "Fila limpa"
+                                }
+                                playbackService?.clearManualQueueKeepingCurrent()
+                                refreshQueueAndHistoryState()
+                            },
+                            onDismiss = { showQueueSheetState.value = false },
+                            backdropState = sheetBackdropState,
+                            isShuffleEnabled = shuffleMode != ShuffleMode.OFF,
+                            repeatMode = dsRepeatMode,
+                            onToggleShuffle = {
+                                val newMode = playbackService?.toggleShuffleMode() ?: ShuffleMode.OFF
+                                shuffleModeState.value = newMode
+                                refreshQueueAndHistoryState()
+                                snackbarState.show(newMode.displayName)
+                            },
+                            onCycleRepeat = {
+                                val newMode = playbackService?.toggleRepeat() ?: RepeatMode.OFF
+                                repeatModeState.value = newMode
+                                snackbarState.show(newMode.displayName)
+                            },
+                            canUndoClear = queueUndoSnapshot.isNotEmpty(),
+                            onUndoClear = {
+                                queueUndoSnapshot.sortedBy { it.second }.forEach { (sec, secIdx, t) ->
+                                    playbackService?.insertUpcomingQueueItem(sec, secIdx, t)
+                                }
+                                queueUndoSnapshot = emptyList()
+                                refreshQueueAndHistoryState()
+                            },
+                            undoMessage = queueUndoMessage,
+                            onMoveToNext = { item ->
+                                queueLookup[item.id]?.let { (sec, secIdx, _) ->
+                                    if (sec == QueueSection.PRIORITY) {
+                                        if (secIdx > 0) {
+                                            playbackService?.moveUpcomingQueueItem(QueueSection.PRIORITY, secIdx, 0)
+                                        }
+                                    } else {
+                                        playbackService?.removeUpcomingQueueItem(QueueSection.QUEUE, secIdx)?.let { removed ->
+                                            playbackService?.enqueueNext(removed)
+                                        }
+                                    }
+                                    queueUndoSnapshot = emptyList()
+                                    refreshQueueAndHistoryState()
+                                }
+                            },
+                            onItemLongClick = { item ->
+                                queueLookup[item.id]?.third?.let { trackContextMenuState.value = it }
+                            },
+                            isPlaying = isPlaying,
+                            nowPlayingArtwork = {
+                                AlbumArtworkImage(
+                                    albumName = currentTrack?.album.orEmpty(),
+                                    customMediaPath = npAlbumMeta?.mediaPath?.takeIf { it.isNotBlank() },
+                                    isGif = npAlbumMeta?.isGif ?: false,
+                                    fallbackTrack = currentTrack,
+                                    mediaStamp = (albumMediaVersion + customMediaVersion).toLong(),
+                                    targetSizeDp = 120,
+                                    preloadedFallbackBitmap = currentCover ?: miniPlayerCover,
+                                    customMedia = npCustomAlbumMedia,
+                                    modifier = Modifier.fillMaxSize()
+                                )
+                            },
+                            itemArtwork = { item ->
+                                val itemTrack = queueLookup[item.id]?.third
+                                val itemMeta = itemTrack?.album?.takeIf { it.isNotBlank() }?.let {
+                                    albumMetaMap[it.trim().lowercase()]
+                                }
+                                val itemCustomMedia = itemTrack?.album?.takeIf { it.isNotBlank() }?.let {
+                                    customMediaMap[MusicDatabase.customMediaLookupKey(MusicDatabase.ENTITY_ALBUM, it)]
+                                }
+                                AlbumArtworkImage(
+                                    albumName = itemTrack?.album.orEmpty(),
+                                    customMediaPath = itemMeta?.mediaPath?.takeIf { it.isNotBlank() },
+                                    isGif = itemMeta?.isGif ?: false,
+                                    fallbackTrack = itemTrack,
+                                    mediaStamp = (albumMediaVersion + customMediaVersion).toLong(),
+                                    targetSizeDp = 120,
+                                    customMedia = itemCustomMedia,
+                                    modifier = Modifier.fillMaxSize()
+                                )
+                            }
+                        )
+                    }
+
+                    // Ficha audiófila / detalhes da faixa em vidro fosco
+                    cachedInfoTrack?.let { infoTrack ->
+                        val engineSampleRate = playbackService?.audioEngine?.getSampleRate()?.takeIf { it > 0 }
+                            ?.takeIf { infoTrack.id == currentTrack?.id }
+                        val infoMeta = infoTrack.album.takeIf { it.isNotBlank() }?.let {
+                            albumMetaMap[it.trim().lowercase()]
+                        }
+                        val infoCustomMedia = infoTrack.album.takeIf { it.isNotBlank() }?.let {
+                            customMediaMap[MusicDatabase.customMediaLookupKey(MusicDatabase.ENTITY_ALBUM, it)]
+                        }
+                        AuroDsAudioInfoSheet(
+                            visible = activeInfoTrack != null,
+                            spec = infoTrack.toAudioFileSpec(engineSampleRate),
+                            onDismiss = {
+                                trackInfoDialogState.value = null
+                                showAudioInfoState.value = false
+                            },
+                            backdropState = sheetBackdropState,
+                            artwork = {
+                                AlbumArtworkImage(
+                                    albumName = infoTrack.album,
+                                    customMediaPath = infoMeta?.mediaPath?.takeIf { it.isNotBlank() },
+                                    isGif = infoMeta?.isGif ?: false,
+                                    fallbackTrack = infoTrack,
+                                    mediaStamp = (albumMediaVersion + customMediaVersion).toLong(),
+                                    targetSizeDp = 120,
+                                    customMedia = infoCustomMedia,
+                                    modifier = Modifier.fillMaxSize()
+                                )
+                            }
+                        )
+                    }
+
+                    if (showAudioInfoState.value && currentTrack == null) {
+                        val realSampleRate = playbackService?.audioEngine?.getSampleRate()?.takeIf { it > 0 } ?: 48000
                         AuroAudioEngineDialog(
                             sampleRate = realSampleRate,
                             onDismiss = { showAudioInfoState.value = false }
@@ -2448,22 +2908,6 @@ class MainActivity : ComponentActivity(), PlaybackService.PlaybackListener {
                     if (showAboutState.value) {
                         AuroAboutDialog(
                             onDismiss = { showAboutState.value = false }
-                        )
-                    }
-
-                    if (showLyricsSheetState.value && currentTrack != null) {
-                        val lyrics = remember(currentTrack) {
-                            LyricsManager.loadLyrics(this@MainActivity, currentTrack!!)
-                        }
-                        AuroLyricsSheet(
-                            track = currentTrack!!,
-                            lyrics = lyrics,
-                            currentProgressMs = progressMsState.longValue,
-                            onSeekToMs = { ms ->
-                                playbackService?.seekTo(ms)
-                                progressMsState.longValue = ms
-                            },
-                            onDismiss = { showLyricsSheetState.value = false }
                         )
                     }
 

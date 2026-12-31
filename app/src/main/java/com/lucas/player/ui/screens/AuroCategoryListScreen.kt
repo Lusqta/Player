@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -18,12 +19,12 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Shuffle
 import androidx.compose.material.icons.rounded.Sort
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
@@ -32,20 +33,24 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.lucas.auro.designsystem.components.AuroDsAlbumGridTile
+import com.lucas.auro.designsystem.theme.AuroDs
 import com.lucas.player.data.MusicDatabase
 import com.lucas.player.model.LibraryCategory
 import com.lucas.player.model.Track
+import com.lucas.player.model.getTitleRes
 import com.lucas.player.ui.GroupItem
 import com.lucas.player.ui.components.AlbumArtworkImage
 import com.lucas.player.ui.components.AuroAlphabetFastScroller
 import com.lucas.player.ui.components.AuroTopBar
 import com.lucas.player.ui.components.AuroTrackRow
 import com.lucas.player.ui.components.matchesFirstLetter
-import com.lucas.player.ui.theme.AuroColor
-import com.lucas.player.ui.theme.AuroType
 import com.lucas.player.ui.theme.LocalAuroBottomInset
+import com.lucas.player.ui.theme.LocalAuroIsPlaying
 import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalFoundationApi::class)
@@ -78,67 +83,142 @@ fun AuroCategoryListScreen(
     albumMetaMap: Map<String, MusicDatabase.AlbumMeta> = emptyMap(),
     albumMediaVersion: Int = 0,
     customMediaMap: Map<String, MusicDatabase.CustomMedia> = emptyMap(),
-    customMediaVersion: Int = 0
+    customMediaVersion: Int = 0,
+    onTrackSwipeQueue: ((Track) -> Unit)? = null,
+    onTrackSwipeFavorite: ((Track) -> Unit)? = null
 ) {
     val bottomInset = LocalAuroBottomInset.current
+    val isPlaying = LocalAuroIsPlaying.current
     val scope = rememberCoroutineScope()
     val showGroups = displayedGroups.isNotEmpty()
+    val showAlbumGrid = showGroups && (category == LibraryCategory.ALBUMS || category == LibraryCategory.PLAYLISTS)
+    val isArtistGroup = category == LibraryCategory.ARTISTS || category == LibraryCategory.ALBUM_ARTISTS
 
-    Column(modifier = modifier.fillMaxSize().background(Color.Black)) {
+    Column(modifier = modifier.fillMaxSize().background(AuroDs.colors.background)) {
         AuroTopBar(
-            title = category.name,
+            title = stringResource(category.getTitleRes()),
+            subtitle = if (showGroups) "${displayedGroups.size} itens" else "${displayedTracks.size} faixas",
             canGoBack = true,
             onBackClick = onBackClick,
             rightActions = {
                 if (category == LibraryCategory.PLAYLISTS) {
                     IconButton(onClick = onCreatePlaylist) {
-                        Icon(Icons.Rounded.Add, contentDescription = null, tint = Color.White)
+                        Icon(Icons.Rounded.Add, contentDescription = "Nova playlist", tint = Color.White)
                     }
                 }
-                IconButton(onClick = onPlayAll) {
-                    Icon(Icons.Rounded.PlayArrow, contentDescription = null, tint = Color.White)
-                }
-                IconButton(onClick = onShuffleAll) {
-                    Icon(Icons.Rounded.Shuffle, contentDescription = null, tint = Color.White)
+                if (!showGroups && displayedTracks.isNotEmpty()) {
+                    IconButton(onClick = onPlayAll) {
+                        Icon(Icons.Rounded.PlayArrow, contentDescription = "Tocar tudo", tint = Color.White)
+                    }
+                    IconButton(onClick = onShuffleAll) {
+                        Icon(Icons.Rounded.Shuffle, contentDescription = "Aleatório", tint = Color.White)
+                    }
                 }
                 IconButton(onClick = onSortClick) {
-                    Icon(Icons.Rounded.Sort, contentDescription = null, tint = Color.White)
+                    Icon(Icons.Rounded.Sort, contentDescription = "Ordenar", tint = Color.White)
                 }
             }
         )
         Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
             LazyColumn(
                 state = listState,
-                contentPadding = PaddingValues(bottom = bottomInset + 16.dp, end = 24.dp),
+                contentPadding = PaddingValues(top = 8.dp, bottom = bottomInset + 24.dp, end = if (showAlbumGrid) 0.dp else 20.dp),
                 modifier = Modifier.fillMaxSize()
             ) {
-                if (showGroups) {
-                    itemsIndexed(displayedGroups) { _, group ->
-                        val coverTrack = coverTrackFinder(group)
+                if (showAlbumGrid) {
+                    val rows = displayedGroups.chunked(2)
+                    itemsIndexed(rows) { _, pair ->
                         Row(
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .combinedClickable(
-                                    onClick = { onGroupClick(group) },
-                                    onLongClick = { onGroupLongClick(group) }
-                                )
-                                .padding(horizontal = 16.dp, vertical = 10.dp),
-                            verticalAlignment = Alignment.CenterVertically
+                                .padding(horizontal = 16.dp)
+                                .padding(bottom = 14.dp)
                         ) {
-                            AlbumArtworkImage(
-                                albumName = group.title,
-                                customMediaPath = albumMetaMap[group.title]?.mediaPath,
-                                isGif = false,
-                                fallbackTrack = coverTrack,
-                                modifier = Modifier.size(44.dp)
-                            )
-                            Spacer(Modifier.width(12.dp))
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(group.title, style = AuroType.Body, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                Text(group.subtitle, style = AuroType.Subtitle, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            pair.forEach { group ->
+                                val coverTrack = coverTrackFinder(group)
+                                AuroDsAlbumGridTile(
+                                    title = group.title,
+                                    artist = group.subtitle.ifBlank { group.countText },
+                                    isPlaying = isPlaying,
+                                    onClick = { onGroupClick(group) },
+                                    onLongClick = { onGroupLongClick(group) },
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    AlbumArtworkImage(
+                                        albumName = group.title,
+                                        customMediaPath = albumMetaMap[group.title.trim().lowercase()]?.mediaPath ?: group.coverPath.takeIf { it.isNotBlank() },
+                                        isGif = false,
+                                        fallbackTrack = coverTrack,
+                                        mediaStamp = (albumMediaVersion + customMediaVersion).toLong(),
+                                        customMedia = customMediaMap[MusicDatabase.customMediaLookupKey(
+                                            if (category == LibraryCategory.PLAYLISTS) MusicDatabase.ENTITY_PLAYLIST else MusicDatabase.ENTITY_ALBUM,
+                                            group.title
+                                        )],
+                                        modifier = Modifier.fillMaxSize()
+                                    )
+                                }
                             }
+                            if (pair.size < 2) Spacer(Modifier.weight(1f))
                         }
-                        HorizontalDivider(color = AuroColor.Separator)
+                    }
+                } else if (showGroups) {
+                    itemsIndexed(displayedGroups) { _, group ->
+                        val coverTrack = coverTrackFinder(group)
+                        Column(modifier = Modifier.fillMaxWidth()) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .combinedClickable(
+                                        onClick = { onGroupClick(group) },
+                                        onLongClick = { onGroupLongClick(group) }
+                                    )
+                                    .padding(horizontal = 16.dp, vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                AlbumArtworkImage(
+                                    albumName = group.title,
+                                    customMediaPath = albumMetaMap[group.title.trim().lowercase()]?.mediaPath ?: group.coverPath.takeIf { it.isNotBlank() },
+                                    isGif = false,
+                                    fallbackTrack = coverTrack,
+                                    shape = if (isArtistGroup) CircleShape else RectangleShape,
+                                    mediaStamp = (albumMediaVersion + customMediaVersion).toLong(),
+                                    modifier = Modifier.size(46.dp)
+                                )
+                                Spacer(Modifier.width(12.dp))
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        group.title,
+                                        style = AuroDs.typography.label,
+                                        color = Color.White,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    Spacer(Modifier.height(2.dp))
+                                    Text(
+                                        group.subtitle,
+                                        style = AuroDs.typography.caption,
+                                        color = AuroDs.colors.textSecondary,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                                if (group.countText.isNotBlank()) {
+                                    Text(
+                                        group.countText,
+                                        style = AuroDs.typography.numeric,
+                                        color = AuroDs.colors.textTertiary
+                                    )
+                                }
+                            }
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(start = 74.dp, end = 16.dp)
+                                    .height(0.5.dp)
+                                    .background(Color.White.copy(alpha = 0.08f))
+                            )
+                        }
                     }
                 } else {
                     itemsIndexed(displayedTracks, key = { _, t -> t.id }) { idx, track ->
@@ -152,22 +232,27 @@ fun AuroCategoryListScreen(
                             hasError = errorTrackIds.contains(track.id),
                             isSelectionMode = isSelectionMode,
                             isSelected = selectedTrackIds.contains(track.id),
-                            showFormatTag = showFileFormat
+                            showFormatTag = showFileFormat,
+                            isAudioPlaying = isPlaying,
+                            onSwipeQueue = onTrackSwipeQueue?.let { handler -> { handler(track) } },
+                            onSwipeFavorite = onTrackSwipeFavorite?.let { handler -> { handler(track) } }
                         )
                     }
                 }
             }
-            AuroAlphabetFastScroller(
-                onLetterSelected = { ch ->
-                    val target = if (showGroups) {
-                        displayedGroups.indexOfFirst { matchesFirstLetter(it.title, ch) }
-                    } else {
-                        displayedTracks.indexOfFirst { matchesFirstLetter(it.title, ch) }
-                    }
-                    if (target >= 0) scope.launch { listState.scrollToItem(target) }
-                },
-                modifier = Modifier.align(Alignment.CenterEnd)
-            )
+            if (!showAlbumGrid) {
+                AuroAlphabetFastScroller(
+                    onLetterSelected = { ch ->
+                        val target = if (showGroups) {
+                            displayedGroups.indexOfFirst { matchesFirstLetter(it.title, ch) }
+                        } else {
+                            displayedTracks.indexOfFirst { matchesFirstLetter(it.title, ch) }
+                        }
+                        if (target >= 0) scope.launch { listState.scrollToItem(target) }
+                    },
+                    modifier = Modifier.align(Alignment.CenterEnd)
+                )
+            }
         }
     }
 }
