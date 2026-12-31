@@ -24,3 +24,50 @@ Um reprodutor de música offline para Android com visual escuro minimalista, equ
 - **Controles práticos:** fila reordenável, histórico de reprodução, favoritos, classificação por estrelas, busca rápida e temporizador para parar a música.
 - **Backup fácil:** exporte e restaure suas playlists, coleções, anotações, capas personalizadas e estatísticas em um arquivo `.zip`.
 - **Visual escuro limpo:** fundo preto puro com destaque de cores extraído da capa do álbum.
+
+## Baixar todo o código e conferir
+
+Este repositório tem duas branches principais:
+
+- **`main`:** player original + módulo do Design System (`designsystem` e `designsystem-catalog`).
+- **`ui-preview`:** cópia de teste do player real com o novo visual e animações aplicados.
+
+> O botão verde **Code → Download ZIP** do GitHub baixa **apenas** a branch `main` e não traz recibo de conferência.
+
+### Opção 1 — Pacote pronto com recibo de verificação (mais fácil)
+
+Baixe na página **[Código-fonte Verificado (`source-code`)](https://github.com/Lusqta/Player/releases/tag/source-code)** (atualizada automaticamente a cada envio):
+
+- `AuroPlayer-codigo-main.zip` — todos os arquivos da branch `main` + `SOURCE_MANIFEST.sha256`
+- `AuroPlayer-codigo-ui-preview.zip` — todos os arquivos da branch `ui-preview` + `SOURCE_MANIFEST.sha256`
+- `AuroPlayer-repositorio-completo.bundle` — **todo** o repositório (todas as branches, tags e histórico) em um único arquivo
+- `SHA256SUMS.txt` — impressão digital (SHA-256) de cada arquivo acima
+
+Depois de extrair um dos ZIPs, rode o verificador para confirmar que **nenhum arquivo faltou ou corrompeu**:
+
+- **Windows (PowerShell):**
+  ```powershell
+  powershell -ExecutionPolicy Bypass -File .\scripts\verificar_codigo.ps1
+  ```
+- **Linux / macOS / Git Bash:**
+  ```bash
+  sh scripts/verificar_codigo.sh
+  ```
+
+### Opção 2 — Via Git (para baixar tudo de uma vez)
+
+```bash
+git clone https://github.com/Lusqta/Player.git
+cd Player
+git fetch --all --tags
+sh scripts/verificar_codigo.sh
+```
+
+Para trocar para a versão de teste com o novo visual:
+
+```bash
+git checkout ui-preview
+```
+
+O verificador confirma a integridade do repositório, conta os arquivos de `app/`, `designsystem/` e `designsystem-catalog/` e avisa se alguma branch do GitHub ainda não foi baixada.
+

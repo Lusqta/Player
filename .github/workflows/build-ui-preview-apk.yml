@@ -51,6 +51,7 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ui-preview
+          target_commitish: ${{ github.sha }}
           name: "Aurō Player — UI/UX Preview (Teste)"
           body: |
             ### Aurō Player — APK de Teste com UI/UX e Animações
