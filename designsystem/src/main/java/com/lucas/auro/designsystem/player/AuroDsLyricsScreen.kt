@@ -53,6 +53,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.lucas.auro.designsystem.components.AuroDsAnimatedPlayPauseIcon
 import com.lucas.auro.designsystem.components.auroPressScale
 import com.lucas.auro.designsystem.glass.AuroDsGlassIcon
 import com.lucas.auro.designsystem.glass.AuroDsGlassShadowSpec
@@ -146,6 +147,7 @@ fun AuroDsLyricsScreen(
                 animateBackdrop = animateBackdrop && !reduceMotion,
                 showHeroArtwork = false,
                 reducedTransparency = reducedTransparency,
+                isPlaying = isPlaying,
                 ambientDriftState = driftState,
                 artwork = artwork
             )
@@ -260,9 +262,8 @@ fun AuroDsLyricsScreen(
                                 onClick = onPlayPause
                             )
                     ) {
-                        AuroDsGlassIcon(
-                            imageVector = if (isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
-                            contentDescription = if (isPlaying) "Pausar" else "Reproduzir",
+                        AuroDsAnimatedPlayPauseIcon(
+                            isPlaying = isPlaying,
                             tint = Color.White,
                             iconSize = 22.dp,
                             shadowSpec = shadowSpec,

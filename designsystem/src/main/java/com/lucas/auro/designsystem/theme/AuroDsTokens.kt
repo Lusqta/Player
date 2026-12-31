@@ -1,7 +1,10 @@
 package com.lucas.auro.designsystem.theme
 
+import androidx.compose.animation.core.AnimationSpec
 import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Immutable
 import androidx.compose.ui.graphics.Color
@@ -168,4 +171,34 @@ data class AuroDsMotion(
     val dampingRatio: Float = Spring.DampingRatioNoBouncy
 ) {
     fun <T> defaultSpring() = spring<T>(dampingRatio = dampingRatio, stiffness = stiffness)
+
+    fun tapSpatialSpec(reduceMotion: Boolean): AnimationSpec<Float> =
+        if (reduceMotion) tween(150) else spring(dampingRatio = 1.0f, stiffness = 360f)
+
+    fun momentumSpatialSpec(reduceMotion: Boolean): AnimationSpec<Float> =
+        if (reduceMotion) tween(150) else spring(dampingRatio = 0.82f, stiffness = 360f)
+
+    fun sheetSnapBackSpec(reduceMotion: Boolean): AnimationSpec<Float> =
+        if (reduceMotion) tween(140) else spring(dampingRatio = 0.86f, stiffness = 380f)
+
+    fun sheetDismissSpec(reduceMotion: Boolean): AnimationSpec<Float> =
+        if (reduceMotion) tween(140) else spring(dampingRatio = 0.90f, stiffness = 420f)
+
+    fun swipeSnapBackSpec(reduceMotion: Boolean): AnimationSpec<Float> =
+        if (reduceMotion) tween(120) else spring(dampingRatio = 0.80f, stiffness = 420f)
+
+    fun dspCurveSpec(reduceMotion: Boolean): AnimationSpec<Float> =
+        if (reduceMotion) snap() else spring(dampingRatio = 0.94f, stiffness = 340f)
+
+    fun microSpringSpec(reduceMotion: Boolean): AnimationSpec<Float> =
+        if (reduceMotion) snap() else spring(dampingRatio = 1.0f, stiffness = 480f)
+
+    fun fastTintSpec(reduceMotion: Boolean): AnimationSpec<Color> =
+        if (reduceMotion) snap() else tween(durationMillis = 150)
+
+    fun liquidColorSpec(reduceMotion: Boolean): AnimationSpec<Color> =
+        if (reduceMotion) snap() else tween(durationMillis = 380)
+
+    fun deepColorSpec(reduceMotion: Boolean): AnimationSpec<Color> =
+        if (reduceMotion) snap() else tween(durationMillis = 420)
 }

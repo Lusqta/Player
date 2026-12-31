@@ -1,7 +1,9 @@
 package com.lucas.auro.designsystem.player
 
+import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -16,8 +18,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Pause
-import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -39,12 +39,15 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.lucas.auro.designsystem.components.AuroDsAnimatedPlayPauseIcon
+import com.lucas.auro.designsystem.components.AuroDsBlurCrossfade
 import com.lucas.auro.designsystem.glass.AuroDsBackdropState
 import com.lucas.auro.designsystem.glass.AuroDsGlassIcon
 import com.lucas.auro.designsystem.glass.AuroDsGlassShadowSpec
 import com.lucas.auro.designsystem.glass.AuroDsGlassText
 import com.lucas.auro.designsystem.glass.AuroDsOrganicGlassBox
 import com.lucas.auro.designsystem.glass.AuroDsOrganicGlassSpec
+import com.lucas.auro.designsystem.motion.auroRubberBand
 import com.lucas.auro.designsystem.shape.concentricCornerRadius
 import com.lucas.auro.designsystem.shape.rememberAuroDeviceCornerRadius
 import com.lucas.auro.designsystem.theme.AuroDs
@@ -57,7 +60,7 @@ import kotlin.math.abs
  * - Pure neutral/obsidian organic crystal glass matching the user-calibrated crystal preset.
  * - Realistic two-layer shadow protects text & icons when bright covers glide behind.
  * - Only 2 clean trailing controls (Play/Pause & Next) without surrounding circles.
- * - Optional horizontal swipe on the bar skips tracks (G2) without interfering with vertical expand.
+ * - Optional horizontal swipe on the bar skips tracks (G2) with rubber-band resistance (A3: A).
  */
 @Composable
 fun AuroDsMiniPlayer(
@@ -70,6 +73,7 @@ fun AuroDsMiniPlayer(
     reducedTransparency: Boolean = false,
     horizontalMargin: Dp = AuroDs.spacing.itemGap,
     artworkAlpha: () -> Float = { 1f },
+    trackKey: Any = "$title|$artist",
     onClick: () -> Unit = {},
     onPlayPause: () -> Unit = {},
     onNext: () -> Unit = {},
@@ -80,12 +84,15 @@ fun AuroDsMiniPlayer(
     val screenRadius = rememberAuroDeviceCornerRadius()
     val cornerRadius = concentricCornerRadius(screenRadius, horizontalMargin, minRadius = 18.dp)
     val useGlassShadow = !reducedTransparency
+    val reduceMotion = rememberSystemReduceMotion()
+    val motionTokens = AuroDs.motion
     val density = LocalDensity.current
     val viewConfig = LocalViewConfiguration.current
     val haptic = LocalHapticFeedback.current
     val scope = rememberCoroutineScope()
     val dragX = remember { Animatable(0f) }
     val skipThresholdPx = with(density) { 56.dp.toPx() }
+    val rubberDimPx = with(density) { 44.dp.toPx() }
     val maxDragPx = with(density) { 78.dp.toPx() }
     val touchSlop = viewConfig.touchSlop
     val currentOnNext by rememberUpdatedState(onNext)
@@ -105,11 +112,12 @@ fun AuroDsMiniPlayer(
             verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier
                 .fillMaxSize()
-                .pointerInput(skipThresholdPx) {
+                .pointerInput(skipThresholdPx, reduceMotion) {
                     awaitEachGesture {
                         val down = awaitFirstDown(requireUnconsumed = false)
                         var totalDx = 0f
                         var totalDy = 0f
+                        var rawPull = dragX.value
                         var lockedHorizontal = false
                         var crossed = false
 
@@ -130,15 +138,23 @@ fun AuroDsMiniPlayer(
                                         return@awaitEachGesture
                                     }
                                     lockedHorizontal = true
+                                    rawPull = dragX.value + totalDx
                                 }
                             }
 
                             if (lockedHorizontal) {
                                 change.consume()
-                                val nextVal = (dragX.value + delta.x).coerceIn(
-                                    -maxDragPx,
-                                    if (currentOnPrevious != null) maxDragPx else 0f
-                                )
+                                rawPull += delta.x
+                                val allowRight = currentOnPrevious != null
+                                val nextVal = when {
+                                    rawPull > 0f && !allowRight -> 0f
+                                    reduceMotion -> rawPull.coerceIn(-maxDragPx, if (allowRight) maxDragPx else 0f)
+                                    abs(rawPull) <= skipThresholdPx -> rawPull
+                                    else -> {
+                                        val sign = if (rawPull >= 0f) 1f else -1f
+                                        sign * (skipThresholdPx + auroRubberBand(abs(rawPull) - skipThresholdPx, rubberDimPx, 0.55f))
+                                    }
+                                }
                                 val isOver = abs(nextVal) >= skipThresholdPx
                                 if (isOver && !crossed) {
                                     crossed = true
@@ -158,23 +174,29 @@ fun AuroDsMiniPlayer(
                                 currentOnPrevious?.invoke()
                             }
                             scope.launch {
-                                dragX.animateTo(0f, animationSpec = spring(dampingRatio = 0.85f, stiffness = 420f))
+                                dragX.animateTo(0f, animationSpec = motionTokens.swipeSnapBackSpec(reduceMotion))
                             }
                         }
                     }
                 }
                 .clickable(onClick = onClick)
         ) {
-            // Flush 1:1 artwork occupying 100% height with zero left/top/bottom padding
+            // Flush 1:1 artwork occupying 100% height with soft blur-masked crossfade (A4: B)
             Box(
                 modifier = Modifier
                     .size(64.dp)
                     .graphicsLayer { alpha = artworkAlpha() }
             ) {
-                artwork()
+                AuroDsBlurCrossfade(
+                    targetKey = trackKey,
+                    blurPeak = 3.dp,
+                    reducedTransparency = reducedTransparency,
+                    modifier = Modifier.fillMaxSize(),
+                    content = artwork
+                )
             }
 
-            Column(
+            Box(
                 modifier = Modifier
                     .weight(1f)
                     .graphicsLayer {
@@ -182,27 +204,35 @@ fun AuroDsMiniPlayer(
                     }
                     .padding(horizontal = 12.dp)
             ) {
-                AuroDsGlassText(
-                    text = title,
-                    style = AuroDs.typography.label,
-                    color = Color.White,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    shadowSpec = shadowSpec,
-                    enableShadow = useGlassShadow
-                )
-                if (shadowSpec.lineGap > 0.dp) {
-                    Spacer(Modifier.height(shadowSpec.lineGap))
+                Crossfade(
+                    targetState = title to artist,
+                    animationSpec = if (reduceMotion) snap() else tween(durationMillis = 200),
+                    label = "mini_player_meta_fade"
+                ) { (displayTitle, displayArtist) ->
+                    Column(modifier = Modifier.fillMaxWidth()) {
+                        AuroDsGlassText(
+                            text = displayTitle,
+                            style = AuroDs.typography.label,
+                            color = Color.White,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            shadowSpec = shadowSpec,
+                            enableShadow = useGlassShadow
+                        )
+                        if (shadowSpec.lineGap > 0.dp) {
+                            Spacer(Modifier.height(shadowSpec.lineGap))
+                        }
+                        AuroDsGlassText(
+                            text = displayArtist,
+                            style = AuroDs.typography.caption.copy(fontWeight = FontWeight.Medium),
+                            color = Color(0xFFE6E6EC),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            shadowSpec = shadowSpec,
+                            enableShadow = useGlassShadow
+                        )
+                    }
                 }
-                AuroDsGlassText(
-                    text = artist,
-                    style = AuroDs.typography.caption.copy(fontWeight = FontWeight.Medium),
-                    color = Color(0xFFE6E6EC),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    shadowSpec = shadowSpec,
-                    enableShadow = useGlassShadow
-                )
             }
 
             // 2 clean controls without surrounding circles (44.dp touch targets)
@@ -213,9 +243,8 @@ fun AuroDsMiniPlayer(
                     .clip(AuroDs.shapes.pill)
                     .clickable(onClick = onPlayPause)
             ) {
-                AuroDsGlassIcon(
-                    imageVector = if (isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
-                    contentDescription = if (isPlaying) "Pausar" else "Reproduzir",
+                AuroDsAnimatedPlayPauseIcon(
+                    isPlaying = isPlaying,
                     tint = Color.White,
                     iconSize = 24.dp,
                     shadowSpec = shadowSpec,

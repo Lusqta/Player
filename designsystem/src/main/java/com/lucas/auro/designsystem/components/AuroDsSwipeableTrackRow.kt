@@ -1,8 +1,9 @@
 package com.lucas.auro.designsystem.components
 
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.spring
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -40,6 +41,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.lucas.auro.designsystem.motion.auroRubberBand
 import com.lucas.auro.designsystem.player.rememberSystemReduceMotion
 import com.lucas.auro.designsystem.theme.AuroDs
 import kotlinx.coroutines.launch
@@ -55,10 +57,10 @@ data class AuroDsRowSwipeAction(
 )
 
 /**
- * Android-safe directional swipe container for track/list rows (G1):
+ * Android-safe directional swipe container for track/list rows (G1 + A3: A):
  * - Respects [WindowInsets.systemGestures] left/right edges (min [edgeDeadZone]) so Android Back never conflicts.
- * - Engages horizontal drag only when horizontal intent clearly beats vertical scrolling.
- * - Fires one haptic pulse on threshold crossing and springs cleanly back to rest.
+ * - Tracks 1:1 up to threshold, then applies Apple rubber-band resistance past threshold.
+ * - Fires one haptic pulse + icon pop on the exact same frame when crossing threshold.
  * - Idle state renders zero background chrome.
  */
 @Composable
@@ -86,6 +88,7 @@ fun AuroDsSwipeableTrackRow(
     val viewConfig = LocalViewConfiguration.current
     val haptic = LocalHapticFeedback.current
     val reduceMotion = rememberSystemReduceMotion()
+    val motionTokens = AuroDs.motion
     val scope = rememberCoroutineScope()
 
     val offsetX = remember { Animatable(0f) }
@@ -102,6 +105,7 @@ fun AuroDsSwipeableTrackRow(
         maxOf(edgeDeadZone.toPx(), gestureInsets.getRight(density, layoutDirection).toFloat())
     }
     val maxPullPx = with(density) { 108.dp.toPx() }
+    val rubberDimPx = with(density) { 64.dp.toPx() }
     val normalThresholdPx = with(density) { 72.dp.toPx() }
     val destructiveThresholdPx = with(density) { 88.dp.toPx() }
     val touchSlop = viewConfig.touchSlop
@@ -119,6 +123,7 @@ fun AuroDsSwipeableTrackRow(
 
                     var totalDx = 0f
                     var totalDy = 0f
+                    var rawPull = offsetX.value
                     var lockedHorizontal = false
                     var crossedThreshold = false
 
@@ -143,26 +148,30 @@ fun AuroDsSwipeableTrackRow(
                                     return@awaitEachGesture
                                 }
                                 lockedHorizontal = true
+                                rawPull = offsetX.value + totalDx
                             }
                         }
 
                         if (lockedHorizontal) {
                             change.consume()
-                            val raw = (offsetX.value + delta.x)
-                            val clamped = when {
-                                raw > 0f && !hasStart -> 0f
-                                raw < 0f && !hasEnd -> 0f
-                                raw > maxPullPx -> maxPullPx
-                                raw < -maxPullPx -> -maxPullPx
-                                else -> raw
-                            }
-                            val activeAction = if (clamped >= 0f) currentStartAction else currentEndAction
+                            rawPull += delta.x
+                            val activeAction = if (rawPull >= 0f) currentStartAction else currentEndAction
                             val threshold = if (activeAction?.isDestructive == true) {
                                 destructiveThresholdPx
                             } else {
                                 normalThresholdPx
                             }
-                            val isOver = abs(clamped) >= threshold
+                            val next = when {
+                                rawPull > 0f && !hasStart -> 0f
+                                rawPull < 0f && !hasEnd -> 0f
+                                reduceMotion -> rawPull.coerceIn(-maxPullPx, maxPullPx)
+                                abs(rawPull) <= threshold -> rawPull
+                                else -> {
+                                    val sign = if (rawPull >= 0f) 1f else -1f
+                                    sign * (threshold + auroRubberBand(abs(rawPull) - threshold, rubberDimPx, 0.55f))
+                                }
+                            }
+                            val isOver = abs(next) >= threshold
                             if (isOver && !crossedThreshold) {
                                 crossedThreshold = true
                                 haptic.performHapticFeedback(HapticFeedbackType.LongPress)
@@ -170,7 +179,7 @@ fun AuroDsSwipeableTrackRow(
                                 crossedThreshold = false
                             }
                             scope.launch {
-                                offsetX.snapTo(clamped)
+                                offsetX.snapTo(next)
                             }
                         }
                     }
@@ -197,18 +206,25 @@ fun AuroDsSwipeableTrackRow(
                             }
                         }
                         scope.launch {
-                            val spec = if (reduceMotion) {
-                                tween<Float>(durationMillis = 120)
-                            } else {
-                                spring(dampingRatio = 0.84f, stiffness = 420f)
-                            }
-                            offsetX.animateTo(0f, animationSpec = spec)
+                            offsetX.animateTo(0f, animationSpec = motionTokens.swipeSnapBackSpec(reduceMotion))
                         }
                     }
                 }
             }
     ) {
         val currentOffset = offsetX.value
+        val activeThreshold = if (currentOffset >= 0f) {
+            if (startAction?.isDestructive == true) destructiveThresholdPx else normalThresholdPx
+        } else {
+            if (endAction?.isDestructive == true) destructiveThresholdPx else normalThresholdPx
+        }
+        val isPastThreshold = abs(currentOffset) >= activeThreshold
+        val popScaleState = animateFloatAsState(
+            targetValue = if (isPastThreshold && !reduceMotion) 1.18f else 1f,
+            animationSpec = if (reduceMotion) snap() else spring(dampingRatio = 0.62f, stiffness = 560f),
+            label = "swipe_icon_pop"
+        )
+
         if (abs(currentOffset) > 1f) {
             val isPullingRight = currentOffset > 0f
             val action = if (isPullingRight) startAction else endAction
@@ -224,7 +240,6 @@ fun AuroDsSwipeableTrackRow(
                         .background(action.containerColor.copy(alpha = action.containerColor.alpha * bgAlpha))
                         .padding(horizontal = 20.dp)
                 ) {
-                    val iconScale = 0.84f + 0.16f * fraction
                     if (isPullingRight) {
                         Icon(
                             imageVector = action.icon,
@@ -233,6 +248,7 @@ fun AuroDsSwipeableTrackRow(
                             modifier = Modifier
                                 .size(20.dp)
                                 .graphicsLayer {
+                                    val iconScale = if (isPastThreshold) popScaleState.value else (0.86f + 0.14f * fraction)
                                     scaleX = iconScale
                                     scaleY = iconScale
                                     alpha = fraction
@@ -266,6 +282,7 @@ fun AuroDsSwipeableTrackRow(
                             modifier = Modifier
                                 .size(20.dp)
                                 .graphicsLayer {
+                                    val iconScale = if (isPastThreshold) popScaleState.value else (0.86f + 0.14f * fraction)
                                     scaleX = iconScale
                                     scaleY = iconScale
                                     alpha = fraction

@@ -4,7 +4,10 @@ import android.graphics.RenderEffect
 import android.graphics.Shader
 import android.os.Build
 import androidx.annotation.RequiresApi
-import androidx.compose.animation.core.Spring
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.tween
+import com.lucas.auro.designsystem.player.rememberSystemReduceMotion
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
@@ -393,21 +396,34 @@ private fun BottomBarItem(
 ) {
     val interactionSource = remember { MutableInteractionSource() }
     val isPressed by interactionSource.collectIsPressedAsState()
-    val scale by animateFloatAsState(
+    val reduceMotion = rememberSystemReduceMotion()
+    val motionTokens = AuroDs.motion
+    // A8: A — tabs swap colour in 150ms (no sliding indicator); press uses a critically damped spring.
+    val scaleState = animateFloatAsState(
         targetValue = if (isPressed) 0.95f else 1f,
-        animationSpec = spring(dampingRatio = 0.78f, stiffness = Spring.StiffnessMedium),
+        animationSpec = if (reduceMotion) tween(durationMillis = 90) else spring(dampingRatio = 1.0f, stiffness = 480f),
         label = "navItemScale"
     )
 
-    val isPillActive = selected && activeStyle == AuroDsBottomBarActiveStyle.GLASS_PILL
+    val usesPill = activeStyle == AuroDsBottomBarActiveStyle.GLASS_PILL
     val pillShape = remember { ContinuousRoundedCornerShape(size = 20.dp, cornerSmoothing = 0.6f) }
+    val pillAlphaState = animateFloatAsState(
+        targetValue = if (selected && usesPill) 1f else 0f,
+        animationSpec = if (reduceMotion) snap() else tween(durationMillis = 150),
+        label = "navPillAlpha"
+    )
 
-    val tint = when {
+    val targetTint = when {
         !selected && useGlassForeground -> Color.White.copy(alpha = 0.74f)
         !selected -> Color(0xFF8E8E9A)
         activeStyle == AuroDsBottomBarActiveStyle.ALBUM_ACCENT -> AuroDs.albumAccent.vibrant
         else -> Color.White
     }
+    val tint by animateColorAsState(
+        targetValue = targetTint,
+        animationSpec = motionTokens.fastTintSpec(reduceMotion),
+        label = "navItemTint"
+    )
 
     val labelStyle = AuroDs.typography.caption.copy(
         fontSize = 11.sp,
@@ -420,6 +436,7 @@ private fun BottomBarItem(
         modifier = modifier
             .defaultMinSize(minHeight = 48.dp)
             .graphicsLayer {
+                val scale = scaleState.value
                 scaleX = scale
                 scaleY = scale
             }
@@ -431,12 +448,20 @@ private fun BottomBarItem(
             )
             .padding(horizontal = 2.dp, vertical = 5.dp)
     ) {
-        val containerModifier = if (isPillActive) {
+        val containerModifier = if (usesPill) {
             Modifier
                 .fillMaxWidth()
-                .clip(pillShape)
-                .background(Color.White.copy(alpha = 0.13f))
-                .border(0.5.dp, Color.White.copy(alpha = 0.14f), pillShape)
+                .drawWithCache {
+                    val outline = pillShape.createOutline(size, layoutDirection, this)
+                    val hairline = Stroke(width = 0.5.dp.toPx())
+                    onDrawBehind {
+                        val a = pillAlphaState.value
+                        if (a > 0.001f) {
+                            drawOutline(outline, Color.White.copy(alpha = 0.13f * a))
+                            drawOutline(outline, Color.White.copy(alpha = 0.14f * a), style = hairline)
+                        }
+                    }
+                }
                 .padding(horizontal = 6.dp, vertical = 5.dp)
         } else {
             Modifier.padding(horizontal = 6.dp, vertical = 5.dp)

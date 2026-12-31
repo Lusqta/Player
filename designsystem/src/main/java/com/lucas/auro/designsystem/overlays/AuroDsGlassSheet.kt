@@ -5,13 +5,35 @@ import android.graphics.Shader
 import android.os.Build
 import androidx.annotation.RequiresApi
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.VisibilityThreshold
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.input.pointer.positionChange
+import androidx.compose.ui.input.pointer.util.VelocityTracker
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.unit.IntOffset
+import com.lucas.auro.designsystem.components.AuroDsLiveEqualizerBars
+import com.lucas.auro.designsystem.components.rememberAuroFavoritePulse
+import com.lucas.auro.designsystem.motion.auroRubberBand
+import com.lucas.auro.designsystem.theme.AuroDsMotion
+import kotlinx.coroutines.CoroutineScope
+import kotlin.math.abs
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
-import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -42,7 +64,6 @@ import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FavoriteBorder
-import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.Repeat
 import androidx.compose.material.icons.rounded.RepeatOne
@@ -56,7 +77,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
@@ -94,9 +114,148 @@ import com.lucas.auro.designsystem.player.rememberSystemReduceMotion
 import com.lucas.auro.designsystem.shape.ContinuousRoundedCornerShape
 import com.lucas.auro.designsystem.shape.rememberAuroDeviceCornerRadius
 import com.lucas.auro.designsystem.theme.AuroDs
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
 private class SheetOriginHolder(var value: Offset = Offset.Zero)
+
+/**
+ * A2: A — shared interruptible sheet physics.
+ * [progress] drives the open/close presentation, [drag] is the live 1:1 finger offset
+ * (negative values = rubber-band stretch above the resting edge).
+ */
+private class AuroSheetMotionState(initiallyVisible: Boolean) {
+    val progress = Animatable(if (initiallyVisible) 1f else 0f)
+    val drag = Animatable(0f)
+    var dismissedByGesture = false
+    var travelPx = 0f
+    var settleJob: Job? = null
+}
+
+@Composable
+private fun rememberAuroSheetMotion(visible: Boolean, reduceMotion: Boolean): AuroSheetMotionState {
+    val state = remember { AuroSheetMotionState(visible) }
+    val motion = AuroDs.motion
+    LaunchedEffect(visible, reduceMotion) {
+        state.settleJob?.cancel()
+        state.settleJob = null
+        if (visible) {
+            state.dismissedByGesture = false
+            state.drag.snapTo(0f)
+            state.progress.animateTo(1f, motion.tapSpatialSpec(reduceMotion))
+        } else {
+            if (state.dismissedByGesture) {
+                // Already flung off-screen by the finger: never yank it back up.
+                state.progress.snapTo(0f)
+            } else {
+                state.progress.animateTo(
+                    0f,
+                    if (reduceMotion) tween(140) else spring(dampingRatio = 1.0f, stiffness = 380f)
+                )
+            }
+            state.drag.snapTo(0f)
+            state.dismissedByGesture = false
+        }
+    }
+    return state
+}
+
+private const val SheetRestGuardMs = 70L
+private const val SheetFlickBackVelocity = -240f
+private const val SheetDismissVelocity = 650f
+
+private fun Modifier.auroSheetDragHandle(
+    state: AuroSheetMotionState,
+    scope: CoroutineScope,
+    motion: AuroDsMotion,
+    reduceMotion: Boolean,
+    dismissThresholdPx: Float,
+    rubberLimitPx: Float,
+    onDismiss: () -> Unit
+): Modifier = pointerInput(state, dismissThresholdPx, rubberLimitPx, reduceMotion) {
+    val tracker = VelocityTracker()
+    awaitEachGesture {
+        val down = awaitFirstDown(requireUnconsumed = false)
+        // Catch the sheet mid-flight: stop any running snap-back right under the finger.
+        state.settleJob?.cancel()
+        state.settleJob = null
+        scope.launch { state.drag.stop() }
+        tracker.resetTracking()
+        tracker.addPosition(down.uptimeMillis, Offset.Zero)
+        var totalY = 0f
+        var raw = state.drag.value.coerceAtLeast(0f)
+        var lastMoveTime = down.uptimeMillis
+        var releaseTime = down.uptimeMillis
+        var dragging = false
+        var slopAccum = 0f
+        val slop = viewConfiguration.touchSlop
+        while (true) {
+            val event = awaitPointerEvent()
+            val change = event.changes.firstOrNull { it.id == down.id } ?: break
+            if (!change.pressed) {
+                releaseTime = change.uptimeMillis
+                break
+            }
+            val dy = change.positionChange().y
+            if (dy == 0f) continue
+            if (!dragging) {
+                slopAccum += dy
+                if (abs(slopAccum) < slop) continue
+                dragging = true
+            }
+            change.consume()
+            totalY += dy
+            raw += dy
+            val value = if (raw >= 0f) raw else -auroRubberBand(-raw, rubberLimitPx)
+            scope.launch { state.drag.snapTo(value) }
+            tracker.addPosition(change.uptimeMillis, Offset(0f, totalY))
+            lastMoveTime = change.uptimeMillis
+        }
+        if (!dragging && state.drag.value == 0f) return@awaitEachGesture
+
+        // Finger rested before lifting → no residual fling.
+        val vy = if (releaseTime - lastMoveTime > SheetRestGuardMs) 0f else tracker.calculateVelocity().y
+        val current = state.drag.value
+        val flickBack = vy < SheetFlickBackVelocity
+        val shouldDismiss = !flickBack && current > 0f &&
+            (current > dismissThresholdPx || vy > SheetDismissVelocity)
+        if (shouldDismiss) {
+            state.dismissedByGesture = true
+            state.settleJob = scope.launch {
+                val target = state.travelPx.coerceAtLeast(current + 1f)
+                var notified = false
+                state.drag.animateTo(
+                    targetValue = target,
+                    animationSpec = motion.sheetDismissSpec(reduceMotion),
+                    initialVelocity = vy.coerceAtLeast(0f)
+                ) {
+                    if (!notified && value >= target * 0.96f) {
+                        notified = true
+                        onDismiss()
+                    }
+                }
+                if (!notified) onDismiss()
+            }
+        } else {
+            state.settleJob = scope.launch {
+                state.drag.animateTo(0f, motion.sheetSnapBackSpec(reduceMotion), initialVelocity = vy)
+            }
+        }
+    }
+}
+
+/** Fills the gap revealed under a sheet while it is rubber-banded above its resting edge. */
+private fun Modifier.auroSheetStretchFill(state: AuroSheetMotionState, color: Color): Modifier =
+    drawBehind {
+        val up = -state.drag.value
+        if (up > 0.5f) {
+            drawRect(
+                color = color,
+                topLeft = Offset(0f, size.height - up),
+                size = Size(size.width, up)
+            )
+        }
+    }
 
 /**
  * Reusable dark frosted glass bottom sheet (Etapa 4 — Option 3A):
@@ -116,21 +275,12 @@ fun AuroDsGlassSheet(
     content: @Composable ColumnScope.() -> Unit
 ) {
     val reduceMotion = rememberSystemReduceMotion()
-    val progress = remember { Animatable(if (visible) 1f else 0f) }
-    var dragOffsetPx by remember { mutableFloatStateOf(0f) }
+    val sheetMotion = rememberAuroSheetMotion(visible, reduceMotion)
+    val progress = sheetMotion.progress
+    val motionTokens = AuroDs.motion
     val density = LocalDensity.current
     val scope = rememberCoroutineScope()
-
-    LaunchedEffect(visible, reduceMotion) {
-        dragOffsetPx = 0f
-        val target = if (visible) 1f else 0f
-        val spec = if (reduceMotion) {
-            tween<Float>(durationMillis = 160)
-        } else {
-            spring(dampingRatio = 0.88f, stiffness = 380f)
-        }
-        progress.animateTo(targetValue = target, animationSpec = spec)
-    }
+    val currentOnDismiss by rememberUpdatedState(onDismiss)
 
     if (!visible && progress.value <= 0.002f) return
 
@@ -151,18 +301,20 @@ fun AuroDsGlassSheet(
         Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
     val originHolder = remember { SheetOriginHolder() }
     val dismissThresholdPx = with(density) { 110.dp.toPx() }
+    val rubberLimitPx = with(density) { 96.dp.toPx() }
     val slideTravelPx = with(density) { 480.dp.toPx() }
 
     BoxWithConstraints(modifier = modifier.fillMaxSize()) {
         val maxSheetHeight = maxHeight * maxHeightFraction.coerceIn(0.35f, 0.96f)
 
-        // Dimmed scrim behind sheet
+        // Dimmed scrim behind sheet (fades 1:1 with the finger)
         Box(
             modifier = Modifier
                 .fillMaxSize()
                 .graphicsLayer {
-                    val dragFraction = (dragOffsetPx / slideTravelPx).coerceIn(0f, 1f)
-                    alpha = (progress.value * (1f - dragFraction * 0.65f)).coerceIn(0f, 1f)
+                    val travel = if (sheetMotion.travelPx > 0f) sheetMotion.travelPx else slideTravelPx
+                    val dragFraction = (sheetMotion.drag.value / travel).coerceIn(0f, 1f)
+                    alpha = (progress.value * (1f - dragFraction)).coerceIn(0f, 1f)
                 }
                 .background(Color.Black.copy(alpha = 0.54f))
                 .clickable(
@@ -172,14 +324,28 @@ fun AuroDsGlassSheet(
                 )
         )
 
+        // Fill strip revealed under the sheet while it is rubber-banded upward
+        Box(
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .fillMaxWidth()
+                .height(96.dp)
+                .auroSheetStretchFill(
+                    sheetMotion,
+                    if (useFrostedGlass) Color(0xFF0A0B10) else Color(0xFF121218)
+                )
+        )
+
         // Sheet container aligned to bottom
         Box(
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .fillMaxWidth()
                 .heightIn(max = maxSheetHeight)
+                .onSizeChanged { sheetMotion.travelPx = it.height.toFloat() }
                 .graphicsLayer {
-                    translationY = (1f - progress.value) * slideTravelPx + dragOffsetPx.coerceAtLeast(0f)
+                    val travel = if (sheetMotion.travelPx > 0f) sheetMotion.travelPx else slideTravelPx
+                    translationY = (1f - progress.value) * travel + sheetMotion.drag.value
                 }
                 .clip(sheetShape)
                 .onGloballyPositioned { coords ->
@@ -217,23 +383,16 @@ fun AuroDsGlassSheet(
                     contentAlignment = Alignment.Center,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(28.dp)
-                        .pointerInput(dismissThresholdPx) {
-                            detectVerticalDragGestures(
-                                onVerticalDrag = { change, dragAmount ->
-                                    change.consume()
-                                    dragOffsetPx = (dragOffsetPx + dragAmount).coerceAtLeast(0f)
-                                },
-                                onDragCancel = { dragOffsetPx = 0f },
-                                onDragEnd = {
-                                    if (dragOffsetPx > dismissThresholdPx) {
-                                        onDismiss()
-                                    } else {
-                                        scope.launch { dragOffsetPx = 0f }
-                                    }
-                                }
-                            )
-                        }
+                        .height(32.dp)
+                        .auroSheetDragHandle(
+                            state = sheetMotion,
+                            scope = scope,
+                            motion = motionTokens,
+                            reduceMotion = reduceMotion,
+                            dismissThresholdPx = dismissThresholdPx,
+                            rubberLimitPx = rubberLimitPx,
+                            onDismiss = { currentOnDismiss() }
+                        )
                 ) {
                     Box(
                         modifier = Modifier
@@ -386,6 +545,12 @@ fun AuroDsTrackMenuSheet(
                 )
             }
             val menuFavInteraction = remember { MutableInteractionSource() }
+            val menuFavPulse = rememberAuroFavoritePulse(isFavorite = isFavorite, itemKey = title)
+            val menuFavTint by animateColorAsState(
+                targetValue = if (isFavorite) AuroDs.albumAccent.vibrant else Color.White.copy(alpha = 0.90f),
+                animationSpec = if (rememberSystemReduceMotion()) snap() else tween(durationMillis = 180),
+                label = "menuFavoriteTint"
+            )
             Box(
                 contentAlignment = Alignment.Center,
                 modifier = Modifier
@@ -401,8 +566,14 @@ fun AuroDsTrackMenuSheet(
                 Icon(
                     imageVector = if (isFavorite) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
                     contentDescription = if (isFavorite) "Remover dos favoritos" else "Favoritar",
-                    tint = if (isFavorite) AuroDs.albumAccent.vibrant else Color.White.copy(alpha = 0.90f),
-                    modifier = Modifier.size(22.dp)
+                    tint = menuFavTint,
+                    modifier = Modifier
+                        .size(22.dp)
+                        .graphicsLayer {
+                            val s = menuFavPulse.value
+                            scaleX = s
+                            scaleY = s
+                        }
                 )
             }
         }
@@ -512,25 +683,18 @@ fun AuroDsQueueSheet(
     onMoveToNext: ((AuroDsQueueItem) -> Unit)? = null,
     onItemLongClick: ((AuroDsQueueItem) -> Unit)? = null,
     showRowRemoveButton: Boolean = false,
+    isPlaying: Boolean = true,
     nowPlayingArtwork: @Composable () -> Unit,
     itemArtwork: @Composable (AuroDsQueueItem) -> Unit
 ) {
     val reduceMotion = rememberSystemReduceMotion()
-    val progress = remember { Animatable(if (visible) 1f else 0f) }
-    var dragOffsetPx by remember { mutableFloatStateOf(0f) }
+    val sheetMotion = rememberAuroSheetMotion(visible, reduceMotion)
+    val progress = sheetMotion.progress
+    val motionTokens = AuroDs.motion
     val density = LocalDensity.current
     val haptic = LocalHapticFeedback.current
-
-    LaunchedEffect(visible, reduceMotion) {
-        dragOffsetPx = 0f
-        val target = if (visible) 1f else 0f
-        val spec = if (reduceMotion) {
-            tween<Float>(durationMillis = 160)
-        } else {
-            spring(dampingRatio = 0.88f, stiffness = 380f)
-        }
-        progress.animateTo(targetValue = target, animationSpec = spec)
-    }
+    val scope = rememberCoroutineScope()
+    val currentOnDismiss by rememberUpdatedState(onDismiss)
 
     if (!visible && progress.value <= 0.002f) return
 
@@ -539,16 +703,30 @@ fun AuroDsQueueSheet(
         Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
     val originHolder = remember { SheetOriginHolder() }
     val dismissThresholdPx = with(density) { 120.dp.toPx() }
+    val rubberLimitPx = with(density) { 96.dp.toPx() }
     val cardShape = remember { ContinuousRoundedCornerShape(14.dp, 0.6f) }
 
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
         val fullHeightPx = constraints.maxHeight.toFloat().coerceAtLeast(1f)
+        sheetMotion.travelPx = fullHeightPx
+
+        // Fill strip revealed under the page while it is rubber-banded upward
+        Box(
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .fillMaxWidth()
+                .height(96.dp)
+                .auroSheetStretchFill(
+                    sheetMotion,
+                    if (useFrostedGlass) Color(0xFF0A0B10) else Color(0xFF0E0F15)
+                )
+        )
 
         Box(
             modifier = Modifier
                 .fillMaxSize()
                 .graphicsLayer {
-                    translationY = (1f - progress.value) * fullHeightPx + dragOffsetPx.coerceAtLeast(0f)
+                    translationY = (1f - progress.value) * fullHeightPx + sheetMotion.drag.value
                 }
                 .onGloballyPositioned { coords ->
                     originHolder.value = coords.positionInRoot()
@@ -586,22 +764,15 @@ fun AuroDsQueueSheet(
                     modifier = Modifier
                         .fillMaxWidth()
                         .statusBarsPadding()
-                        .pointerInput(dismissThresholdPx) {
-                            detectVerticalDragGestures(
-                                onVerticalDrag = { change, dragAmount ->
-                                    change.consume()
-                                    dragOffsetPx = (dragOffsetPx + dragAmount).coerceAtLeast(0f)
-                                },
-                                onDragCancel = { dragOffsetPx = 0f },
-                                onDragEnd = {
-                                    if (dragOffsetPx > dismissThresholdPx) {
-                                        onDismiss()
-                                    } else {
-                                        dragOffsetPx = 0f
-                                    }
-                                }
-                            )
-                        }
+                        .auroSheetDragHandle(
+                            state = sheetMotion,
+                            scope = scope,
+                            motion = motionTokens,
+                            reduceMotion = reduceMotion,
+                            dismissThresholdPx = dismissThresholdPx,
+                            rubberLimitPx = rubberLimitPx,
+                            onDismiss = { currentOnDismiss() }
+                        )
                         .padding(start = 10.dp, end = 12.dp, top = 8.dp, bottom = 12.dp)
                 ) {
                     val closeInteraction = remember { MutableInteractionSource() }
@@ -713,11 +884,11 @@ fun AuroDsQueueSheet(
                             color = AuroDs.albumAccent.vibrant
                         )
                         Spacer(Modifier.width(8.dp))
-                        Icon(
-                            imageVector = Icons.Rounded.GraphicEq,
-                            contentDescription = null,
-                            tint = AuroDs.albumAccent.vibrant,
-                            modifier = Modifier.size(18.dp)
+                        AuroDsLiveEqualizerBars(
+                            isPlaying = isPlaying,
+                            color = AuroDs.albumAccent.vibrant,
+                            width = 16.dp,
+                            height = 14.dp
                         )
                     }
                 }
@@ -829,7 +1000,15 @@ fun AuroDsQueueSheet(
                                 onStartAction = onMoveToNext?.let { handler -> { handler(item) } },
                                 endAction = removeAction,
                                 onEndAction = { onRemoveItem(item) },
-                                modifier = Modifier.animateItem()
+                                modifier = Modifier.animateItem(
+                                    fadeInSpec = if (reduceMotion) snap() else tween(durationMillis = 180),
+                                    placementSpec = if (reduceMotion) snap() else spring(
+                                        dampingRatio = 0.88f,
+                                        stiffness = 400f,
+                                        visibilityThreshold = IntOffset.VisibilityThreshold
+                                    ),
+                                    fadeOutSpec = if (reduceMotion) snap() else tween(durationMillis = 140)
+                                )
                             ) {
                                 Row(
                                     verticalAlignment = Alignment.CenterVertically,
@@ -907,12 +1086,28 @@ fun AuroDsQueueSheet(
             }
 
             // 3. Elevated Undo bar after removing an item or clearing the queue
-            if (canUndoClear && onUndoClear != null) {
+            var lastUndoMessage by remember { mutableStateOf(undoMessage) }
+            if (canUndoClear) lastUndoMessage = undoMessage
+            val lastUndoHandler = remember { mutableStateOf<(() -> Unit)?>(null) }
+            if (onUndoClear != null) lastUndoHandler.value = onUndoClear
+            AnimatedVisibility(
+                visible = canUndoClear && onUndoClear != null,
+                enter = if (reduceMotion) {
+                    fadeIn(tween(120))
+                } else {
+                    slideInVertically(spring(dampingRatio = 0.88f, stiffness = 420f)) { it } + fadeIn(tween(180))
+                },
+                exit = if (reduceMotion) {
+                    fadeOut(tween(100))
+                } else {
+                    slideOutVertically(tween(140)) { it / 2 } + fadeOut(tween(140))
+                },
+                modifier = Modifier.align(Alignment.BottomCenter)
+            ) {
                 val undoInteraction = remember { MutableInteractionSource() }
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier
-                        .align(Alignment.BottomCenter)
                         .navigationBarsPadding()
                         .padding(horizontal = 16.dp, vertical = 14.dp)
                         .fillMaxWidth()
@@ -921,7 +1116,7 @@ fun AuroDsQueueSheet(
                         .padding(start = 16.dp, end = 8.dp, top = 8.dp, bottom = 8.dp)
                 ) {
                     Text(
-                        text = undoMessage,
+                        text = lastUndoMessage,
                         style = AuroDs.typography.label.copy(fontSize = 14.sp),
                         color = Color.White,
                         modifier = Modifier.weight(1f)
@@ -935,7 +1130,7 @@ fun AuroDsQueueSheet(
                             .clickable(
                                 interactionSource = undoInteraction,
                                 indication = null,
-                                onClick = onUndoClear
+                                onClick = { lastUndoHandler.value?.invoke() }
                             )
                             .padding(horizontal = 14.dp, vertical = 6.dp)
                     ) {
@@ -1163,8 +1358,17 @@ private fun QueueMinimalToggle(
     onClick: () -> Unit
 ) {
     val interactionSource = remember { MutableInteractionSource() }
-    val tint = if (isActive) AuroDs.albumAccent.vibrant else Color.White.copy(alpha = 0.78f)
-    val bgColor = if (isActive) AuroDs.albumAccent.vibrant.copy(alpha = 0.16f) else Color.White.copy(alpha = 0.06f)
+    val tintSpec = AuroDs.motion.fastTintSpec(rememberSystemReduceMotion())
+    val tint by animateColorAsState(
+        targetValue = if (isActive) AuroDs.albumAccent.vibrant else Color.White.copy(alpha = 0.78f),
+        animationSpec = tintSpec,
+        label = "queueToggleTint"
+    )
+    val bgColor by animateColorAsState(
+        targetValue = if (isActive) AuroDs.albumAccent.vibrant.copy(alpha = 0.16f) else Color.White.copy(alpha = 0.06f),
+        animationSpec = tintSpec,
+        label = "queueToggleBg"
+    )
 
     Box(
         contentAlignment = Alignment.Center,

@@ -1,6 +1,7 @@
 package com.lucas.auro.designsystem.screens
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -37,7 +38,6 @@ import androidx.compose.material.icons.automirrored.rounded.QueueMusic
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FavoriteBorder
-import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.SearchOff
@@ -45,6 +45,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -58,11 +59,13 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.lucas.auro.designsystem.components.AuroDsAlbumGridTile
+import com.lucas.auro.designsystem.components.AuroDsLiveEqualizerBars
 import com.lucas.auro.designsystem.components.AuroDsRowSwipeAction
 import com.lucas.auro.designsystem.components.AuroDsSwipeableTrackRow
 import com.lucas.auro.designsystem.components.auroPressScale
 import com.lucas.auro.designsystem.glass.AuroDsOrganicGlassSpec
 import com.lucas.auro.designsystem.glass.auroStaticCrystalSurface
+import com.lucas.auro.designsystem.player.rememberSystemReduceMotion
 import com.lucas.auro.designsystem.shape.ContinuousRoundedCornerShape
 import com.lucas.auro.designsystem.theme.AuroDs
 
@@ -134,11 +137,14 @@ fun AuroDsSearchScreen(
     favoriteTrackIds: Set<String> = emptySet(),
     onTrackSwipeQueue: ((AuroDsSearchTrackHit) -> Unit)? = null,
     onTrackSwipeFavorite: ((AuroDsSearchTrackHit) -> Unit)? = null,
+    isPlaying: Boolean = true,
     artwork: @Composable (Int) -> Unit,
     artistArtwork: @Composable (AuroDsSearchArtistHit) -> Unit
 ) {
     val spacing = AuroDs.spacing
     val haptic = LocalHapticFeedback.current
+    val reduceMotion = rememberSystemReduceMotion()
+    val motionTokens = AuroDs.motion
     val chipShape = ContinuousRoundedCornerShape(12.dp, 0.6f)
     val recentPillShape = ContinuousRoundedCornerShape(18.dp, 0.6f)
     val showArtists = (selectedFilter == AuroDsSearchFilter.ALL || selectedFilter == AuroDsSearchFilter.ARTISTS) && matchedArtists.isNotEmpty()
@@ -273,13 +279,23 @@ fun AuroDsSearchScreen(
                     ) { filter ->
                         val selected = filter == selectedFilter
                         val chipInteraction = remember { MutableInteractionSource() }
+                        val chipBg by animateColorAsState(
+                            targetValue = if (selected) Color.White else AuroDs.colors.surface,
+                            animationSpec = motionTokens.fastTintSpec(reduceMotion),
+                            label = "searchFilterChipBg"
+                        )
+                        val chipText by animateColorAsState(
+                            targetValue = if (selected) Color.Black else AuroDs.colors.textSecondary,
+                            animationSpec = motionTokens.fastTintSpec(reduceMotion),
+                            label = "searchFilterChipText"
+                        )
                         Box(
                             contentAlignment = Alignment.Center,
                             modifier = Modifier
                                 .auroPressScale(chipInteraction, pressedScale = 0.94f)
                                 .defaultMinSize(minHeight = 36.dp)
                                 .clip(chipShape)
-                                .background(if (selected) Color.White else AuroDs.colors.surface)
+                                .background(chipBg)
                                 .clickable(
                                     interactionSource = chipInteraction,
                                     indication = null,
@@ -293,7 +309,7 @@ fun AuroDsSearchScreen(
                                     fontSize = 13.sp,
                                     fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium
                                 ),
-                                color = if (selected) Color.Black else AuroDs.colors.textSecondary
+                                color = chipText
                             )
                         }
                     }
@@ -655,13 +671,13 @@ fun AuroDsSearchScreen(
                                 Column(modifier = Modifier.weight(1f)) {
                                     Row(verticalAlignment = Alignment.CenterVertically) {
                                         if (isActive) {
-                                            Icon(
-                                                imageVector = Icons.Rounded.GraphicEq,
+                                            AuroDsLiveEqualizerBars(
+                                                isPlaying = isPlaying,
+                                                color = Color.White,
+                                                width = 14.dp,
+                                                height = 12.dp,
                                                 contentDescription = "Tocando",
-                                                tint = Color.White,
-                                                modifier = Modifier
-                                                    .padding(end = 6.dp)
-                                                    .size(15.dp)
+                                                modifier = Modifier.padding(end = 6.dp)
                                             )
                                         }
                                         Text(

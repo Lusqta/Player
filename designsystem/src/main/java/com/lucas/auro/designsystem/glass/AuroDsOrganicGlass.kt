@@ -136,8 +136,8 @@ data class AuroDsOrganicGlassSpec(
  */
 class AuroDsBackdropState internal constructor(
     val layer: GraphicsLayer,
-    internal val readInvalidation: () -> Unit,
-    internal val backgroundColor: Color
+    internal var readInvalidation: () -> Unit,
+    internal var backgroundColor: Color
 ) {
     @Volatile
     var hasRecorded: Boolean = false
@@ -153,8 +153,11 @@ fun rememberAuroBackdropState(
     invalidateOn: () -> Unit = {}
 ): AuroDsBackdropState {
     val layer = rememberGraphicsLayer()
-    return remember(layer, backgroundColor, invalidateOn) {
+    return remember(layer) {
         AuroDsBackdropState(layer, invalidateOn, backgroundColor)
+    }.apply {
+        this.backgroundColor = backgroundColor
+        this.readInvalidation = invalidateOn
     }
 }
 

@@ -134,19 +134,20 @@ fun AuroDsSwitch(
     modifier: Modifier = Modifier,
     enabled: Boolean = true
 ) {
+    val reduceMotion = rememberSystemReduceMotion()
     val trackColor by animateColorAsState(
         targetValue = if (checked) Color.White else AuroDs.colors.border,
-        animationSpec = AuroDs.motion.defaultSpring(),
+        animationSpec = AuroDs.motion.fastTintSpec(reduceMotion),
         label = "auro_switch_track"
     )
     val thumbColor by animateColorAsState(
         targetValue = if (checked) Color.Black else Color(0xFF9A9AA6),
-        animationSpec = AuroDs.motion.defaultSpring(),
+        animationSpec = AuroDs.motion.fastTintSpec(reduceMotion),
         label = "auro_switch_thumb"
     )
     val progress by animateFloatAsState(
         targetValue = if (checked) 1f else 0f,
-        animationSpec = AuroDs.motion.defaultSpring(),
+        animationSpec = AuroDs.motion.tapSpatialSpec(reduceMotion),
         label = "auro_switch_progress"
     )
 
@@ -323,7 +324,7 @@ fun Modifier.auroPressScale(
         animationSpec = if (reduceMotion) {
             tween(durationMillis = 90)
         } else {
-            spring(dampingRatio = 0.72f, stiffness = Spring.StiffnessMedium)
+            spring(dampingRatio = 0.96f, stiffness = 520f)
         },
         label = "auro_press_scale"
     )

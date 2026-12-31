@@ -8,10 +8,13 @@ import android.os.Build
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import com.lucas.auro.designsystem.components.rememberAnimatedAlbumAccent
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
@@ -79,16 +82,23 @@ fun AuroDsPlayerBackdrop(
     animateBackdrop: Boolean = true,
     showHeroArtwork: Boolean = true,
     reducedTransparency: Boolean = false,
+    isPlaying: Boolean = true,
     ambientDriftState: State<Float>? = null,
     scrimAlpha: () -> Float = { 1f },
     artwork: @Composable () -> Unit
 ) {
     val reduceMotion = rememberSystemReduceMotion()
-    val resolvedDrift = ambientDriftState ?: rememberAuroAmbientDriftState(animateBackdrop && !reduceMotion)
-    val deepBase = albumAccent.deepBackdrop
-    val upperTint = lerp(albumAccent.dominant, deepBase, 0.42f)
+    val animatedAccent = rememberAnimatedAlbumAccent(albumAccent)
+    val playingGlowState = animateFloatAsState(
+        targetValue = if (isPlaying) 1f else 0.32f,
+        animationSpec = if (reduceMotion) snap() else tween(durationMillis = 420),
+        label = "backdrop_play_glow"
+    )
+    val resolvedDrift = ambientDriftState ?: rememberAuroAmbientDriftState(animateBackdrop && isPlaying && !reduceMotion)
+    val deepBase = animatedAccent.deepBackdrop
+    val upperTint = lerp(animatedAccent.dominant, deepBase, 0.42f)
     val floorTint = lerp(deepBase, Color.Black, 0.24f)
-    val midGlow = lerp(albumAccent.dominant, deepBase, 0.22f)
+    val midGlow = lerp(animatedAccent.dominant, deepBase, 0.22f)
 
     Box(
         modifier = modifier
@@ -110,7 +120,7 @@ fun AuroDsPlayerBackdrop(
                     val radialGlow = Brush.radialGradient(
                         colors = listOf(
                             midGlow.copy(alpha = 0.40f),
-                            albumAccent.dominant.copy(alpha = 0.22f),
+                            animatedAccent.dominant.copy(alpha = 0.22f),
                             Color.Transparent
                         ),
                         center = Offset(size.width * 0.50f, size.height * 0.62f),
@@ -118,7 +128,7 @@ fun AuroDsPlayerBackdrop(
                     )
                     val lowerDeckGlow = Brush.radialGradient(
                         colors = listOf(
-                            albumAccent.vibrant.copy(alpha = 0.14f),
+                            animatedAccent.vibrant.copy(alpha = 0.14f),
                             Color.Transparent
                         ),
                         center = Offset(size.width * 0.50f, size.height * 0.84f),
@@ -127,8 +137,9 @@ fun AuroDsPlayerBackdrop(
                     onDrawBehind {
                         drawRect(baseVertical)
                         if (!reducedTransparency) {
-                            drawRect(radialGlow)
-                            drawRect(lowerDeckGlow)
+                            val glowFactor = playingGlowState.value
+                            drawRect(radialGlow, alpha = glowFactor)
+                            drawRect(lowerDeckGlow, alpha = glowFactor)
                         }
                     }
                 }
@@ -139,7 +150,8 @@ fun AuroDsPlayerBackdrop(
             AmbientBlurredUnderlay(
                 deepBase = deepBase,
                 driftState = resolvedDrift,
-                animate = animateBackdrop && !reduceMotion,
+                playingGlowState = playingGlowState,
+                animate = animateBackdrop && isPlaying && !reduceMotion,
                 artwork = artwork
             )
         }
@@ -159,7 +171,7 @@ fun AuroDsPlayerBackdrop(
         // 3. Full-screen atmospheric scrim veils (drawn across 100% height — zero seam)
         if (showHeroArtwork) {
             AuroDsPlayerAtmosphericScrim(
-                albumAccent = albumAccent,
+                albumAccent = animatedAccent,
                 modifier = Modifier
                     .fillMaxSize()
                     .graphicsLayer { alpha = scrimAlpha() }
@@ -340,6 +352,7 @@ fun AuroDsPlayerAtmosphericScrim(
 private fun AmbientBlurredUnderlay(
     deepBase: Color,
     driftState: State<Float>,
+    playingGlowState: State<Float>,
     animate: Boolean,
     artwork: @Composable () -> Unit
 ) {
@@ -366,11 +379,12 @@ private fun AmbientBlurredUnderlay(
                 .graphicsLayer {
                     val driftProgress = driftState.value
                     val scaleProgress = scaleState.value
+                    val glowFactor = playingGlowState.value
                     scaleX = scaleProgress
                     scaleY = scaleProgress
                     translationX = driftProgress * 28.dp.toPx()
                     translationY = size.height * 0.14f + driftProgress * 14.dp.toPx()
-                    alpha = 0.56f
+                    alpha = 0.56f * (0.45f + 0.55f * glowFactor)
                 }
                 .blur(36.dp, BlurredEdgeTreatment.Unbounded)
         ) {

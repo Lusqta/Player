@@ -16,6 +16,7 @@ val LocalAuroDsTypography = staticCompositionLocalOf { AuroDsTypography() }
 val LocalAuroDsSpacing = staticCompositionLocalOf { AuroDsSpacing() }
 val LocalAuroDsShapes = staticCompositionLocalOf { AuroDsShapes() }
 val LocalAuroDsMotion = staticCompositionLocalOf { AuroDsMotion() }
+val LocalAuroDsAnimateAmbient = staticCompositionLocalOf { true }
 
 object AuroDs {
     val colors: AuroDsColors
@@ -49,6 +50,7 @@ fun AuroDsTheme(
     spacing: AuroDsSpacing = AuroDsSpacing(),
     shapes: AuroDsShapes = AuroDsShapes(),
     motion: AuroDsMotion = AuroDsMotion(),
+    animateAmbient: Boolean = true,
     content: @Composable () -> Unit
 ) {
     val materialScheme = darkColorScheme(
@@ -82,6 +84,7 @@ fun AuroDsTheme(
         LocalAuroDsSpacing provides spacing,
         LocalAuroDsShapes provides shapes,
         LocalAuroDsMotion provides motion,
+        LocalAuroDsAnimateAmbient provides animateAmbient,
         LocalContentColor provides colors.textPrimary
     ) {
         MaterialTheme(

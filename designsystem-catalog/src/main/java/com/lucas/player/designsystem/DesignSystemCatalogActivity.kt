@@ -6,6 +6,11 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.annotation.DrawableRes
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -85,6 +90,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
@@ -99,6 +105,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.util.Locale
 import com.lucas.auro.designsystem.components.AuroDsAlbumGridTile
+import com.lucas.auro.designsystem.components.AuroDsToastBanner
 import com.lucas.auro.designsystem.components.AuroDsTrackRow
 import com.lucas.auro.designsystem.glass.AuroDsBackdropState
 import com.lucas.auro.designsystem.glass.AuroDsGlassIcon
@@ -108,6 +115,7 @@ import com.lucas.auro.designsystem.glass.AuroDsOrganicGlassBox
 import com.lucas.auro.designsystem.glass.AuroDsOrganicGlassSpec
 import com.lucas.auro.designsystem.glass.auroBackdropSource
 import com.lucas.auro.designsystem.glass.rememberAuroBackdropState
+import com.lucas.auro.designsystem.motion.AuroDsNavTransitions
 import com.lucas.auro.designsystem.navigation.AuroDsBottomBar
 import com.lucas.auro.designsystem.navigation.AuroDsBottomBarActiveStyle
 import com.lucas.auro.designsystem.navigation.AuroDsBottomBarMaterial
@@ -434,9 +442,14 @@ internal fun CatalogRoot(
     var undoQueueMessage by remember { mutableStateOf("Fila limpa") }
     var favoriteTrackIds by remember { mutableStateOf(setOf("sza_2", "m83_2")) }
     var toastMessage by remember { mutableStateOf<String?>(null) }
-    LaunchedEffect(toastMessage) {
-        if (toastMessage != null) {
-            delay(2400L)
+    var toastSeq by remember { mutableIntStateOf(0) }
+    fun showToast(msg: String) {
+        toastMessage = msg
+        toastSeq++
+    }
+    LaunchedEffect(toastSeq) {
+        if (toastSeq > 0) {
+            delay(2200L)
             toastMessage = null
         }
     }
@@ -564,7 +577,13 @@ internal fun CatalogRoot(
     }
     val audioSpec = remember(currentAlbum, selectedAlbum) { sampleAudioSpec(currentAlbum, selectedAlbum) }
 
-    AuroDsTheme(albumAccent = currentAlbum.accent) {
+    val lyricsBackdropScale = animateFloatAsState(
+        targetValue = if (showLyrics && !reduceMotion) 0.95f else 1f,
+        animationSpec = if (reduceMotion) snap() else spring(dampingRatio = 1.0f, stiffness = 360f),
+        label = "lyricsHostScale"
+    )
+
+    AuroDsTheme(albumAccent = currentAlbum.accent, animateAmbient = animateBackdrop) {
         Box(modifier = Modifier.fillMaxSize().background(AuroDs.colors.background)) {
             // Live backdrop sibling recorded only while a frosted glass sheet is visible
             Box(
@@ -593,6 +612,7 @@ internal fun CatalogRoot(
                     reducedTransparency = reducedTransparency,
                     animateBackdrop = animateBackdrop,
                     backdropState = homeBackdropState,
+                    trackKey = selectedAlbum,
                     showMiniPlayer = tabs[selectedTab] == CatalogTab.HOME &&
                         homeRoute != CatalogHomeRoute.EQUALIZER &&
                         homeRoute != CatalogHomeRoute.SETTINGS &&
@@ -654,7 +674,13 @@ internal fun CatalogRoot(
                     artwork = {
                         FullBleedAlbumArtwork(album = currentAlbum)
                     },
-                    modifier = Modifier.fillMaxSize()
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .graphicsLayer {
+                            val s = lyricsBackdropScale.value
+                            scaleX = s
+                            scaleY = s
+                        }
                 ) {
                     when (tabs[selectedTab]) {
                         CatalogTab.HOME -> Box(
@@ -663,10 +689,24 @@ internal fun CatalogRoot(
                                 .background(AuroDs.colors.background)
                                 .auroBackdropSource(homeBackdropState, AuroDs.colors.background)
                         ) {
-                            when (homeRoute) {
+                            AnimatedContent(
+                                targetState = homeRoute,
+                                transitionSpec = {
+                                    val forward = targetState != CatalogHomeRoute.FEED &&
+                                        routeDepth(targetState) >= routeDepth(initialState)
+                                    if (forward) {
+                                        AuroDsNavTransitions.pushTransform(reduceMotion)
+                                    } else {
+                                        AuroDsNavTransitions.popTransform(reduceMotion)
+                                    }
+                                },
+                                label = "homeRouteNav"
+                            ) { route ->
+                                when (route) {
                                 CatalogHomeRoute.FEED -> Etapa2HomeBalancedScreen(
                                     albums = SAMPLE_ALBUMS,
                                     selectedIndex = selectedAlbum,
+                                    isPlaying = isPlaying,
                                     listState = homeListState,
                                     bottomBarSpec = bottomBarSpec,
                                     motionPreset = motionPreset,
@@ -778,6 +818,7 @@ internal fun CatalogRoot(
                                         reducedTransparency = reducedTransparency,
                                         listState = searchListState,
                                         favoriteTrackIds = favoriteTrackIds,
+                                        isPlaying = isPlaying,
                                         onTrackSwipeQueue = { hit ->
                                             queue = queue + AuroDsQueueItem(
                                                 id = "q_${System.nanoTime()}",
@@ -786,12 +827,12 @@ internal fun CatalogRoot(
                                                 durationLabel = hit.durationLabel,
                                                 albumIndex = hit.albumIndex
                                             )
-                                            toastMessage = "\"${hit.title}\" adicionada à fila"
+                                            showToast("\"${hit.title}\" adicionada à fila")
                                         },
                                         onTrackSwipeFavorite = { hit ->
                                             val added = hit.id !in favoriteTrackIds
                                             favoriteTrackIds = if (added) favoriteTrackIds + hit.id else favoriteTrackIds - hit.id
-                                            toastMessage = if (added) "Adicionada aos favoritos" else "Removida dos favoritos"
+                                            showToast(if (added) "Adicionada aos favoritos" else "Removida dos favoritos")
                                         },
                                         onBack = { homeRoute = CatalogHomeRoute.FEED },
                                         onArtistClick = { hit ->
@@ -914,6 +955,7 @@ internal fun CatalogRoot(
                                     albumAccent = currentAlbum.accent,
                                     listState = albumListState,
                                     favoriteTrackIds = favoriteTrackIds,
+                                    isPlaying = isPlaying,
                                     onTrackSwipeQueue = { track ->
                                         queue = queue + AuroDsQueueItem(
                                             id = "q_${System.nanoTime()}",
@@ -922,12 +964,12 @@ internal fun CatalogRoot(
                                             durationLabel = track.durationLabel,
                                             albumIndex = selectedAlbum
                                         )
-                                        toastMessage = "\"${track.title}\" adicionada à fila"
+                                        showToast("\"${track.title}\" adicionada à fila")
                                     },
                                     onTrackSwipeFavorite = { track ->
                                         val added = track.id !in favoriteTrackIds
                                         favoriteTrackIds = if (added) favoriteTrackIds + track.id else favoriteTrackIds - track.id
-                                        toastMessage = if (added) "Adicionada aos favoritos" else "Removida dos favoritos"
+                                        showToast(if (added) "Adicionada aos favoritos" else "Removida dos favoritos")
                                     },
                                     onBack = { homeRoute = CatalogHomeRoute.FEED },
                                     onArtistClick = { homeRoute = CatalogHomeRoute.ARTIST },
@@ -983,14 +1025,15 @@ internal fun CatalogRoot(
                                                 durationLabel = track.durationLabel,
                                                 albumIndex = selectedAlbum
                                             )
-                                            toastMessage = "\"${track.title}\" adicionada à fila"
+                                            showToast("\"${track.title}\" adicionada à fila")
                                         },
                                         onTrackSwipeFavorite = { track ->
                                             val added = track.id !in favoriteTrackIds
                                             favoriteTrackIds = if (added) favoriteTrackIds + track.id else favoriteTrackIds - track.id
-                                            toastMessage = if (added) "Adicionada aos favoritos" else "Removida dos favoritos"
+                                            showToast(if (added) "Adicionada aos favoritos" else "Removida dos favoritos")
                                         },
                                         onAlbumLongClick = { activeSheet = CatalogOverlaySheet.TRACK_MENU },
+                                        isPlaying = isPlaying,
                                         onBack = { homeRoute = CatalogHomeRoute.FEED },
                                         onPlayPopular = {
                                             isPlaying = true
@@ -1026,6 +1069,7 @@ internal fun CatalogRoot(
                                         }
                                     )
                                 }
+                            }
                             }
                         }
 
@@ -1080,8 +1124,13 @@ internal fun CatalogRoot(
                     }
                 }
 
-                // Full-screen synchronized lyrics overlay (4A)
-                if (showLyrics) {
+                // Full-screen synchronized lyrics overlay (4A — A6: A vertical modal rise/exit)
+                AnimatedVisibility(
+                    visible = showLyrics,
+                    enter = AuroDsNavTransitions.modalRiseEnter(reduceMotion),
+                    exit = AuroDsNavTransitions.modalRiseExit(reduceMotion),
+                    modifier = Modifier.fillMaxSize()
+                ) {
                     AuroDsLyricsScreen(
                         title = currentAlbum.title,
                         artist = currentAlbum.artist,
@@ -1180,7 +1229,7 @@ internal fun CatalogRoot(
                 onMoveToNext = { item ->
                     lastClearedQueue = null
                     queue = listOf(item) + queue.filterNot { it.id == item.id }
-                    toastMessage = "\"${item.title}\" movida para tocar a seguir"
+                    showToast("\"${item.title}\" movida para tocar a seguir")
                 },
                 onItemLongClick = { activeSheet = CatalogOverlaySheet.TRACK_MENU },
                 onClearQueue = {
@@ -1211,6 +1260,7 @@ internal fun CatalogRoot(
                     lastClearedQueue?.let { queue = it }
                     lastClearedQueue = null
                 },
+                isPlaying = isPlaying,
                 nowPlayingArtwork = { FullBleedAlbumArtwork(album = currentAlbum) },
                 itemArtwork = { item ->
                     FullBleedAlbumArtwork(album = SAMPLE_ALBUMS[item.albumIndex.coerceIn(0, SAMPLE_ALBUMS.lastIndex)])
@@ -1226,31 +1276,29 @@ internal fun CatalogRoot(
                 artwork = { FullBleedAlbumArtwork(album = currentAlbum) }
             )
 
-            // Quick feedback pill for G1 swipe actions (Queue / Favorite)
-            toastMessage?.let { msg ->
-                Box(
-                    contentAlignment = Alignment.Center,
-                    modifier = Modifier
-                        .align(Alignment.BottomCenter)
-                        .padding(horizontal = 20.dp, vertical = 152.dp)
-                        .clip(AuroDs.shapes.pill)
-                        .background(Color(0xEB1D1F27))
-                        .padding(horizontal = 16.dp, vertical = 10.dp)
-                ) {
-                    Text(
-                        text = msg,
-                        style = AuroDs.typography.label,
-                        color = Color.White,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-            }
+            // Quick feedback pill for G1 swipe actions (Queue / Favorite — A3: A slide & fade)
+            AuroDsToastBanner(
+                message = toastMessage,
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .padding(horizontal = 20.dp, vertical = 152.dp)
+            )
         }
     }
 }
 
 private fun tabsIndexIsHome(tabIndex: Int): Boolean = tabIndex == CatalogTab.HOME.ordinal
+
+private fun routeDepth(route: CatalogHomeRoute): Int = when (route) {
+    CatalogHomeRoute.FEED -> 0
+    CatalogHomeRoute.LIBRARY,
+    CatalogHomeRoute.SEARCH,
+    CatalogHomeRoute.EQUALIZER,
+    CatalogHomeRoute.SETTINGS,
+    CatalogHomeRoute.MOTION_LAB -> 1
+    CatalogHomeRoute.ALBUM,
+    CatalogHomeRoute.ARTIST -> 2
+}
 
 private fun formatTime(totalSeconds: Int): String {
     val safe = totalSeconds.coerceAtLeast(0)
@@ -1333,6 +1381,7 @@ private fun Etapa2HomeBalancedScreen(
     albums: List<SampleAlbum>,
     selectedIndex: Int,
     listState: LazyListState,
+    isPlaying: Boolean = true,
     bottomBarSpec: AuroDsBottomBarSpec,
     motionPreset: AuroDsPlayerMotionPreset,
     onBottomBarSpecChange: (AuroDsBottomBarSpec) -> Unit,
@@ -1448,6 +1497,7 @@ private fun Etapa2HomeBalancedScreen(
                         title = album.title,
                         artist = album.artist,
                         isSelected = actualIdx == selectedIndex,
+                        isPlaying = isPlaying,
                         onClick = { onSelectAlbum(actualIdx) },
                         onLongClick = { onOpenMenu() },
                         modifier = Modifier.weight(1f)
@@ -1501,6 +1551,7 @@ private fun Etapa2HomeBalancedScreen(
                 artist = album.artist,
                 duration = formatTime(album.durationSec),
                 isActive = idx == selectedIndex,
+                isPlaying = isPlaying,
                 onClick = {
                     onSelectAlbum(idx)
                     onOpenPlayer()

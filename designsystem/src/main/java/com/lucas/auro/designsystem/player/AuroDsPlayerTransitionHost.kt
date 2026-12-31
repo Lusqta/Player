@@ -1,10 +1,12 @@
 package com.lucas.auro.designsystem.player
 
+import android.os.SystemClock
 import android.provider.Settings
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.AnimationSpec
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -14,6 +16,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -39,17 +42,21 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.lerp
+import com.lucas.auro.designsystem.components.AuroDsBlurCrossfade
+import com.lucas.auro.designsystem.components.rememberAnimatedAlbumAccent
 import com.lucas.auro.designsystem.glass.AuroDsBackdropState
 import com.lucas.auro.designsystem.glass.AuroDsGlassShadowSpec
 import com.lucas.auro.designsystem.glass.AuroDsOrganicGlassSpec
 import com.lucas.auro.designsystem.glass.auroBackdropSource
 import com.lucas.auro.designsystem.glass.rememberAuroBackdropState
+import com.lucas.auro.designsystem.motion.auroProjectMomentum
 import com.lucas.auro.designsystem.shape.ContinuousRoundedCornerShape
 import com.lucas.auro.designsystem.shape.concentricCornerRadius
 import com.lucas.auro.designsystem.shape.rememberAuroDeviceCornerRadius
 import com.lucas.auro.designsystem.theme.AuroDsAlbumAccent
 import kotlinx.coroutines.launch
 import kotlin.math.PI
+import kotlin.math.abs
 import kotlin.math.roundToInt
 import kotlin.math.sin
 
@@ -58,14 +65,25 @@ enum class AuroDsPlayerMotionPreset(val label: String, val subtitle: String) {
     ELASTIC_TACTILE("Elástica", "Micro-respiro suave"),
     SNAPPY_DIRECT("Rápida", "Seca e direta");
 
-    fun animationSpec(reduceMotion: Boolean): AnimationSpec<Float> {
-        if (reduceMotion) return tween(durationMillis = 160)
+    fun tapAnimationSpec(reduceMotion: Boolean): AnimationSpec<Float> {
+        if (reduceMotion) return tween(durationMillis = 150)
         return when (this) {
-            FLUID_IOS -> spring(dampingRatio = 0.88f, stiffness = 380f)
-            ELASTIC_TACTILE -> spring(dampingRatio = 0.75f, stiffness = 320f)
-            SNAPPY_DIRECT -> spring(dampingRatio = 0.96f, stiffness = 680f)
+            FLUID_IOS -> spring(dampingRatio = 1.0f, stiffness = 360f)
+            ELASTIC_TACTILE -> spring(dampingRatio = 0.96f, stiffness = 340f)
+            SNAPPY_DIRECT -> spring(dampingRatio = 1.0f, stiffness = 620f)
         }
     }
+
+    fun flickAnimationSpec(reduceMotion: Boolean): AnimationSpec<Float> {
+        if (reduceMotion) return tween(durationMillis = 150)
+        return when (this) {
+            FLUID_IOS -> spring(dampingRatio = 0.82f, stiffness = 360f)
+            ELASTIC_TACTILE -> spring(dampingRatio = 0.75f, stiffness = 320f)
+            SNAPPY_DIRECT -> spring(dampingRatio = 0.90f, stiffness = 620f)
+        }
+    }
+
+    fun animationSpec(reduceMotion: Boolean): AnimationSpec<Float> = tapAnimationSpec(reduceMotion)
 }
 
 @Stable
@@ -81,11 +99,13 @@ class AuroDsPlayerSheetState(initialProgress: Float = 0f) {
     suspend fun expand(
         preset: AuroDsPlayerMotionPreset,
         reduceMotion: Boolean,
-        initialVelocity: Float = 0f
+        initialVelocity: Float = 0f,
+        fromGesture: Boolean = false
     ) {
+        val spec = if (fromGesture) preset.flickAnimationSpec(reduceMotion) else preset.tapAnimationSpec(reduceMotion)
         progressAnimatable.animateTo(
             targetValue = 1f,
-            animationSpec = preset.animationSpec(reduceMotion),
+            animationSpec = spec,
             initialVelocity = initialVelocity
         )
     }
@@ -93,11 +113,13 @@ class AuroDsPlayerSheetState(initialProgress: Float = 0f) {
     suspend fun collapse(
         preset: AuroDsPlayerMotionPreset,
         reduceMotion: Boolean,
-        initialVelocity: Float = 0f
+        initialVelocity: Float = 0f,
+        fromGesture: Boolean = false
     ) {
+        val spec = if (fromGesture) preset.flickAnimationSpec(reduceMotion) else preset.tapAnimationSpec(reduceMotion)
         progressAnimatable.animateTo(
             targetValue = 0f,
-            animationSpec = preset.animationSpec(reduceMotion),
+            animationSpec = spec,
             initialVelocity = initialVelocity
         )
     }
@@ -109,23 +131,23 @@ class AuroDsPlayerSheetState(initialProgress: Float = 0f) {
     suspend fun settle(
         velocityY: Float,
         travelPx: Float,
-        startedExpanded: Boolean,
+        @Suppress("UNUSED_PARAMETER") startedExpanded: Boolean,
         preset: AuroDsPlayerMotionPreset,
-        reduceMotion: Boolean
+        reduceMotion: Boolean,
+        rested: Boolean = false
     ) {
         val safeTravel = travelPx.coerceAtLeast(1f)
-        // Dragging UP gives negative velocityY -> positive expansion progress velocity
-        val progressVelocity = (-velocityY / safeTravel).coerceIn(-6f, 6f)
-        val shouldExpand = when {
-            progressVelocity > 0.85f -> true
-            progressVelocity < -0.85f -> false
-            startedExpanded -> progress > 0.62f
-            else -> progress > 0.38f
-        }
+        val effVy = if (rested) 0f else velocityY
+        // Dragging UP gives negative velocityY -> positive expansion velocity
+        val posVelocity = -effVy
+        val projected = progress + auroProjectMomentum(posVelocity, decelerationRate = 0.998f) / safeTravel
+        val shouldExpand = projected > 0.5f
+        val progressVelocity = (posVelocity / safeTravel).coerceIn(-6f, 6f)
+        val fromGesture = abs(posVelocity) > 120f
         if (shouldExpand) {
-            expand(preset, reduceMotion, initialVelocity = progressVelocity)
+            expand(preset, reduceMotion, initialVelocity = progressVelocity, fromGesture = fromGesture)
         } else {
-            collapse(preset, reduceMotion, initialVelocity = progressVelocity)
+            collapse(preset, reduceMotion, initialVelocity = progressVelocity, fromGesture = fromGesture)
         }
     }
 }
@@ -210,6 +232,7 @@ fun AuroDsPlayerTransitionHost(
     animateBackdrop: Boolean,
     backdropState: AuroDsBackdropState,
     bottomBar: @Composable () -> Unit,
+    trackKey: Any = "$title|$artist",
     onMenuClick: () -> Unit = {},
     onFavoriteClick: () -> Unit = {},
     onSeek: (Float) -> Unit = {},
@@ -229,6 +252,7 @@ fun AuroDsPlayerTransitionHost(
     val scope = rememberCoroutineScope()
     val reduceMotion = rememberSystemReduceMotion()
     val screenRadius = rememberAuroDeviceCornerRadius(fallback = 38.dp)
+    val animatedAccent = rememberAnimatedAlbumAccent(albumAccent)
 
     val miniMarginDp = 12.dp
     val miniHeightDp = 64.dp
@@ -236,15 +260,18 @@ fun AuroDsPlayerTransitionHost(
     val miniCornerRadius = concentricCornerRadius(screenRadius, miniMarginDp, minRadius = 18.dp)
 
     var bottomBarHeightPx by remember { mutableIntStateOf(with(density) { 64.dp.roundToPx() }) }
+    var coverDragFraction by remember { mutableFloatStateOf(0f) }
 
     val playerDriftState = rememberAuroAmbientDriftState(
-        animate = animateBackdrop && !reduceMotion && sheetState.progress > 0.95f
+        animate = animateBackdrop && isPlaying && !reduceMotion && sheetState.progress > 0.95f
     )
     val playerBackdropState = rememberAuroBackdropState(
-        backgroundColor = albumAccent.deepBackdrop
+        backgroundColor = animatedAccent.deepBackdrop
     ) {
         sheetState.progress
         playerDriftState.value
+        animatedAccent.dominant
+        animatedAccent.deepBackdrop
     }
 
     BoxWithConstraints(modifier = modifier.fillMaxSize()) {
@@ -261,8 +288,40 @@ fun AuroDsPlayerTransitionHost(
         val floatLiftPx = with(density) { 20.dp.toPx() }
         val floatShadowPx = with(density) { 18.dp.toPx() }
 
-        // Layer 1: Edge-to-edge scrolling feed / active screen content
-        content()
+        // Layer 1: Edge-to-edge scrolling feed receding smoothly 1:1 behind expanding Player (A1: A)
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(Color.Black)
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .graphicsLayer {
+                        val p = sheetState.progress.coerceIn(0f, 1f)
+                        if (!reduceMotion && p > 0.001f) {
+                            val bgScale = 1f - 0.07f * p
+                            scaleX = bgScale
+                            scaleY = bgScale
+                            shape = ContinuousRoundedCornerShape((18f * p).dp, 0.6f)
+                            clip = true
+                        }
+                    }
+            ) {
+                content()
+            }
+
+            if (sheetState.isOverlayActive) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .graphicsLayer {
+                            alpha = 0.38f * sheetState.progress.coerceIn(0f, 1f)
+                        }
+                        .background(Color.Black)
+                )
+            }
+        }
 
         // Layer 2: Bottom Bar flush beneath floating Mini Player (retract quickly during 0.00..0.25)
         if (sheetState.progress < 0.995f) {
@@ -291,11 +350,16 @@ fun AuroDsPlayerTransitionHost(
                         }
                         .pointerInput(motionPreset, reduceMotion, travelPx) {
                             val velocityTracker = VelocityTracker()
+                            var lastEventTime = 0L
                             detectVerticalDragGestures(
-                                onDragStart = { velocityTracker.resetTracking() },
+                                onDragStart = {
+                                    velocityTracker.resetTracking()
+                                    lastEventTime = 0L
+                                },
                                 onVerticalDrag = { change, dragAmount ->
                                     change.consume()
                                     velocityTracker.addPosition(change.uptimeMillis, change.position)
+                                    lastEventTime = change.uptimeMillis
                                     val delta = -dragAmount / travelPx
                                     scope.launch {
                                         sheetState.snapTo(sheetState.progress + delta)
@@ -303,13 +367,28 @@ fun AuroDsPlayerTransitionHost(
                                 },
                                 onDragCancel = {
                                     scope.launch {
-                                        sheetState.settle(0f, travelPx, startedExpanded = false, motionPreset, reduceMotion)
+                                        sheetState.settle(
+                                            velocityY = 0f,
+                                            travelPx = travelPx,
+                                            startedExpanded = false,
+                                            preset = motionPreset,
+                                            reduceMotion = reduceMotion,
+                                            rested = true
+                                        )
                                     }
                                 },
                                 onDragEnd = {
                                     val vy = velocityTracker.calculateVelocity().y
+                                    val rested = lastEventTime > 0L && (SystemClock.uptimeMillis() - lastEventTime > 70L)
                                     scope.launch {
-                                        sheetState.settle(vy, travelPx, startedExpanded = false, motionPreset, reduceMotion)
+                                        sheetState.settle(
+                                            velocityY = vy,
+                                            travelPx = travelPx,
+                                            startedExpanded = false,
+                                            preset = motionPreset,
+                                            reduceMotion = reduceMotion,
+                                            rested = rested
+                                        )
                                     }
                                 }
                             )
@@ -325,8 +404,9 @@ fun AuroDsPlayerTransitionHost(
                         reducedTransparency = reducedTransparency,
                         horizontalMargin = miniMarginDp,
                         artworkAlpha = { if (sheetState.isOverlayActive) 0f else 1f },
+                        trackKey = trackKey,
                         onClick = {
-                            scope.launch { sheetState.expand(motionPreset, reduceMotion) }
+                            scope.launch { sheetState.expand(motionPreset, reduceMotion, fromGesture = false) }
                         },
                         onPlayPause = onPlayPause,
                         onNext = onNext,
@@ -344,11 +424,16 @@ fun AuroDsPlayerTransitionHost(
                     .fillMaxSize()
                     .pointerInput(motionPreset, reduceMotion, travelPx) {
                         val velocityTracker = VelocityTracker()
+                        var lastEventTime = 0L
                         detectVerticalDragGestures(
-                            onDragStart = { velocityTracker.resetTracking() },
+                            onDragStart = {
+                                velocityTracker.resetTracking()
+                                lastEventTime = 0L
+                            },
                             onVerticalDrag = { change, dragAmount ->
                                 change.consume()
                                 velocityTracker.addPosition(change.uptimeMillis, change.position)
+                                lastEventTime = change.uptimeMillis
                                 val delta = -dragAmount / travelPx
                                 scope.launch {
                                     sheetState.snapTo(sheetState.progress + delta)
@@ -356,13 +441,28 @@ fun AuroDsPlayerTransitionHost(
                             },
                             onDragCancel = {
                                 scope.launch {
-                                    sheetState.settle(0f, travelPx, startedExpanded = true, motionPreset, reduceMotion)
+                                    sheetState.settle(
+                                        velocityY = 0f,
+                                        travelPx = travelPx,
+                                        startedExpanded = true,
+                                        preset = motionPreset,
+                                        reduceMotion = reduceMotion,
+                                        rested = true
+                                    )
                                 }
                             },
                             onDragEnd = {
                                 val vy = velocityTracker.calculateVelocity().y
+                                val rested = lastEventTime > 0L && (SystemClock.uptimeMillis() - lastEventTime > 70L)
                                 scope.launch {
-                                    sheetState.settle(vy, travelPx, startedExpanded = true, motionPreset, reduceMotion)
+                                    sheetState.settle(
+                                        velocityY = vy,
+                                        travelPx = travelPx,
+                                        startedExpanded = true,
+                                        preset = motionPreset,
+                                        reduceMotion = reduceMotion,
+                                        rested = rested
+                                    )
                                 }
                             }
                         )
@@ -421,19 +521,20 @@ fun AuroDsPlayerTransitionHost(
                             .fillMaxSize()
                             .auroBackdropSource(
                                 state = playerBackdropState,
-                                backgroundColor = albumAccent.deepBackdrop
+                                backgroundColor = animatedAccent.deepBackdrop
                             )
                     ) {
                         AuroDsPlayerBackdrop(
-                            albumAccent = albumAccent,
+                            albumAccent = animatedAccent,
                             animateBackdrop = animateBackdrop && !reduceMotion && p > 0.95f,
                             showHeroArtwork = false,
                             reducedTransparency = reducedTransparency,
+                            isPlaying = isPlaying,
                             ambientDriftState = playerDriftState,
                             artwork = artwork
                         )
 
-                        // Shared artwork morphing seamlessly inside the recorded backdrop source
+                        // Shared artwork morphing seamlessly inside the recorded backdrop source with blur-masked crossfade (A4: B)
                         Box(
                             modifier = Modifier
                                 .layout { measurable, _ ->
@@ -455,33 +556,43 @@ fun AuroDsPlayerTransitionHost(
                                     clip = !reduceMotion && (coverLeftR > 0.dp || coverRightR > 0.dp)
                                 }
                         ) {
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxSize()
-                                    .graphicsLayer {
-                                        val melt = if (reduceMotion) 1f else smoothstep(0.40f, 0.76f, sheetState.progress)
-                                        alpha = 1f - melt
-                                    }
+                            AuroDsBlurCrossfade(
+                                targetKey = trackKey,
+                                blurPeak = 5.dp,
+                                externalBlur = (coverDragFraction * 3f).dp,
+                                reducedTransparency = reducedTransparency,
+                                modifier = Modifier.fillMaxSize()
                             ) {
-                                artwork()
-                            }
-                            if (reduceMotion || p > 0.38f) {
-                                AuroDsPlayerHeroMelt(
-                                    reducedTransparency = reducedTransparency,
-                                    modifier = Modifier
-                                        .fillMaxSize()
-                                        .graphicsLayer {
-                                            val melt = if (reduceMotion) 1f else smoothstep(0.40f, 0.76f, sheetState.progress)
-                                            alpha = melt
-                                        },
-                                    artwork = artwork
-                                )
+                                Box(modifier = Modifier.fillMaxSize()) {
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxSize()
+                                            .graphicsLayer {
+                                                val melt = if (reduceMotion) 1f else smoothstep(0.40f, 0.76f, sheetState.progress)
+                                                alpha = 1f - melt
+                                            }
+                                    ) {
+                                        artwork()
+                                    }
+                                    if (reduceMotion || p > 0.38f) {
+                                        AuroDsPlayerHeroMelt(
+                                            reducedTransparency = reducedTransparency,
+                                            modifier = Modifier
+                                                .fillMaxSize()
+                                                .graphicsLayer {
+                                                    val melt = if (reduceMotion) 1f else smoothstep(0.40f, 0.76f, sheetState.progress)
+                                                    alpha = melt
+                                                },
+                                            artwork = artwork
+                                        )
+                                    }
+                                }
                             }
                         }
 
                         // Atmospheric scrim veils inside the same recorded backdrop source
                         AuroDsPlayerAtmosphericScrim(
-                            albumAccent = albumAccent,
+                            albumAccent = animatedAccent,
                             modifier = Modifier
                                 .fillMaxSize()
                                 .graphicsLayer {
@@ -500,18 +611,20 @@ fun AuroDsPlayerTransitionHost(
                     durationLabel = durationLabel,
                     isPlaying = isPlaying,
                     isFavorite = isFavorite,
-                    albumAccent = albumAccent,
+                    albumAccent = animatedAccent,
                     animateBackdrop = animateBackdrop,
                     showBackdrop = false,
                     reducedTransparency = reducedTransparency,
                     backdropState = playerBackdropState,
                     glassSpec = buttonGlassSpec,
                     shadowSpec = shadowSpec,
+                    trackKey = trackKey,
+                    onCoverDragFraction = { coverDragFraction = it },
                     controlsProgress = { sheetState.progress },
                     topInsetOffsetPx = { if (reduceMotion) 0f else lerpFloat(miniTopPx, 0f, sheetState.progress) },
                     bottomInsetOffsetPx = { if (reduceMotion) 0f else (miniTopPx + miniHeightPx - fullHeightPx) * (1f - sheetState.progress) },
                     onCollapse = {
-                        scope.launch { sheetState.collapse(motionPreset, reduceMotion) }
+                        scope.launch { sheetState.collapse(motionPreset, reduceMotion, fromGesture = false) }
                     },
                     onMenuClick = onMenuClick,
                     onFavoriteClick = onFavoriteClick,

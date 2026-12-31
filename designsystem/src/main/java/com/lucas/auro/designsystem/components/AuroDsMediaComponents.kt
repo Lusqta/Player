@@ -15,9 +15,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.GraphicEq
-import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
@@ -46,6 +43,7 @@ fun AuroDsTrackRow(
     modifier: Modifier = Modifier,
     isActive: Boolean = false,
     useAccentColor: Boolean = false,
+    isPlaying: Boolean = true,
     onLongClick: (() -> Unit)? = null,
     artwork: @Composable () -> Unit
 ) {
@@ -83,13 +81,13 @@ fun AuroDsTrackRow(
         Column(modifier = Modifier.weight(1f)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 if (isActive) {
-                    Icon(
-                        imageVector = Icons.Rounded.GraphicEq,
+                    AuroDsLiveEqualizerBars(
+                        isPlaying = isPlaying,
+                        color = activeTint,
+                        width = 14.dp,
+                        height = 12.dp,
                         contentDescription = "Tocando",
-                        tint = activeTint,
-                        modifier = Modifier
-                            .padding(end = 6.dp)
-                            .size(15.dp)
+                        modifier = Modifier.padding(end = 6.dp)
                     )
                 }
                 Text(
@@ -134,6 +132,7 @@ fun AuroDsAlbumGridTile(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     isSelected: Boolean = false,
+    isPlaying: Boolean = true,
     onLongClick: (() -> Unit)? = null,
     artwork: @Composable () -> Unit
 ) {
@@ -171,11 +170,12 @@ fun AuroDsAlbumGridTile(
                         .clip(CircleShape)
                         .background(Color.Black.copy(alpha = 0.72f))
                 ) {
-                    Icon(
-                        imageVector = Icons.Rounded.GraphicEq,
-                        contentDescription = "Tocando agora",
-                        tint = Color.White,
-                        modifier = Modifier.size(14.dp)
+                    AuroDsLiveEqualizerBars(
+                        isPlaying = isPlaying,
+                        color = Color.White,
+                        width = 13.dp,
+                        height = 11.dp,
+                        contentDescription = "Tocando agora"
                     )
                 }
             }

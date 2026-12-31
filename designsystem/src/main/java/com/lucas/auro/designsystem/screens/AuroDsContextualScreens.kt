@@ -1,5 +1,8 @@
 package com.lucas.auro.designsystem.screens
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -16,6 +19,7 @@ import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -33,7 +37,6 @@ import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.rounded.QueueMusic
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FavoriteBorder
-import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Shuffle
@@ -41,6 +44,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -65,7 +69,10 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.lucas.auro.designsystem.components.AuroDsLiveEqualizerBars
 import com.lucas.auro.designsystem.components.AuroDsRowSwipeAction
+import com.lucas.auro.designsystem.components.rememberAnimatedAlbumAccent
+import com.lucas.auro.designsystem.components.rememberAuroFavoritePulse
 import com.lucas.auro.designsystem.components.AuroDsSwipeableTrackRow
 import com.lucas.auro.designsystem.components.auroPressScale
 import com.lucas.auro.designsystem.glass.AuroDsBackdropState
@@ -135,6 +142,7 @@ fun AuroDsAlbumScreen(
     favoriteTrackIds: Set<String> = emptySet(),
     onTrackSwipeQueue: ((AuroDsAlbumTrack) -> Unit)? = null,
     onTrackSwipeFavorite: ((AuroDsAlbumTrack) -> Unit)? = null,
+    isPlaying: Boolean = true,
     artwork: @Composable () -> Unit
 ) {
     val deepBase = albumAccent.deepBackdrop
@@ -228,11 +236,12 @@ fun AuroDsAlbumScreen(
                             modifier = Modifier.width(28.dp)
                         ) {
                             if (isActive) {
-                                Icon(
-                                    imageVector = Icons.Rounded.GraphicEq,
-                                    contentDescription = "Tocando",
-                                    tint = albumAccent.vibrant,
-                                    modifier = Modifier.size(18.dp)
+                                AuroDsLiveEqualizerBars(
+                                    isPlaying = isPlaying,
+                                    color = albumAccent.vibrant,
+                                    width = 16.dp,
+                                    height = 14.dp,
+                                    contentDescription = "Tocando"
                                 )
                             } else {
                                 Text(
@@ -381,6 +390,7 @@ fun AuroDsArtistScreen(
     onTrackSwipeQueue: ((AuroDsAlbumTrack) -> Unit)? = null,
     onTrackSwipeFavorite: ((AuroDsAlbumTrack) -> Unit)? = null,
     onAlbumLongClick: ((AuroDsArtistAlbumItem) -> Unit)? = null,
+    isPlaying: Boolean = true,
     heroArtwork: @Composable () -> Unit,
     trackArtwork: @Composable (AuroDsAlbumTrack) -> Unit,
     albumTileArtwork: @Composable (AuroDsArtistAlbumItem) -> Unit
@@ -489,13 +499,13 @@ fun AuroDsArtistScreen(
                         Column(modifier = Modifier.weight(1f)) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 if (isActive) {
-                                    Icon(
-                                        imageVector = Icons.Rounded.GraphicEq,
+                                    AuroDsLiveEqualizerBars(
+                                        isPlaying = isPlaying,
+                                        color = albumAccent.vibrant,
+                                        width = 14.dp,
+                                        height = 12.dp,
                                         contentDescription = "Tocando",
-                                        tint = albumAccent.vibrant,
-                                        modifier = Modifier
-                                            .padding(end = 5.dp)
-                                            .size(15.dp)
+                                        modifier = Modifier.padding(end = 5.dp)
                                     )
                                 }
                                 Text(
@@ -624,8 +634,9 @@ private fun DeepContextualCanvas(
     albumAccent: AuroDsAlbumAccent,
     modifier: Modifier = Modifier
 ) {
-    val deepBase = albumAccent.deepBackdrop
-    val upperTint = lerp(albumAccent.dominant, deepBase, 0.35f)
+    val animatedAccent = rememberAnimatedAlbumAccent(albumAccent)
+    val deepBase = animatedAccent.deepBackdrop
+    val upperTint = lerp(animatedAccent.dominant, deepBase, 0.35f)
     val floorTint = lerp(deepBase, Color.Black, 0.28f)
 
     Box(
@@ -641,8 +652,8 @@ private fun DeepContextualCanvas(
                 ) as ShaderBrush
                 val radial = Brush.radialGradient(
                     colors = listOf(
-                        albumAccent.dominant.copy(alpha = 0.28f),
-                        albumAccent.dominant.copy(alpha = 0.08f),
+                        animatedAccent.dominant.copy(alpha = 0.28f),
+                        animatedAccent.dominant.copy(alpha = 0.08f),
                         Color.Transparent
                     ),
                     center = Offset(size.width * 0.50f, size.height * 0.28f),
@@ -735,9 +746,17 @@ private fun CircularActionTrio(
     reducedTransparency: Boolean,
     onPlay: () -> Unit,
     onShuffle: () -> Unit,
-    onFavorite: () -> Unit
+    onFavorite: () -> Unit,
+    itemKey: Any = Unit
 ) {
     val useGlassShadow = !reducedTransparency
+    val reduceMotion = rememberSystemReduceMotion()
+    val favPulse = rememberAuroFavoritePulse(isFavorite = isFavorite, itemKey = itemKey)
+    val favTint by animateColorAsState(
+        targetValue = if (isFavorite) albumAccent.vibrant else Color.White,
+        animationSpec = if (reduceMotion) snap() else tween(durationMillis = 180),
+        label = "contextFavTint"
+    )
     Row(
         horizontalArrangement = Arrangement.spacedBy(20.dp),
         verticalAlignment = Alignment.CenterVertically
@@ -778,7 +797,9 @@ private fun CircularActionTrio(
                 imageVector = Icons.Rounded.PlayArrow,
                 contentDescription = "Reproduzir",
                 tint = Color.Black,
-                modifier = Modifier.size(32.dp)
+                modifier = Modifier
+                    .offset(x = 2.dp)
+                    .size(32.dp)
             )
         }
 
@@ -793,8 +814,13 @@ private fun CircularActionTrio(
             AuroDsGlassIcon(
                 imageVector = if (isFavorite) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
                 contentDescription = if (isFavorite) "Remover dos favoritos" else "Favoritar",
-                tint = if (isFavorite) albumAccent.vibrant else Color.White,
+                tint = favTint,
                 iconSize = 22.dp,
+                modifier = Modifier.graphicsLayer {
+                    val s = favPulse.value
+                    scaleX = s
+                    scaleY = s
+                },
                 shadowSpec = shadowSpec,
                 enableShadow = useGlassShadow
             )
@@ -935,7 +961,8 @@ private fun SquareAlbumHeroHeader(
             reducedTransparency = reducedTransparency,
             onPlay = onPlay,
             onShuffle = onShuffle,
-            onFavorite = onFavoriteClick
+            onFavorite = onFavoriteClick,
+            itemKey = title
         )
     }
 }
@@ -1076,7 +1103,8 @@ private fun ProgressiveHeroHeader(
                 reducedTransparency = reducedTransparency,
                 onPlay = onPlay,
                 onShuffle = onShuffle,
-                onFavorite = onFavoriteClick
+                onFavorite = onFavoriteClick,
+                itemKey = title
             )
         }
     }

@@ -1,5 +1,9 @@
 package com.lucas.auro.designsystem.screens
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Animatable
+import androidx.compose.runtime.LaunchedEffect
+import com.lucas.auro.designsystem.player.rememberSystemReduceMotion
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -125,6 +129,26 @@ fun AuroDsEqualizerScreen(
     val cardShape = ContinuousRoundedCornerShape(20.dp, 0.6f)
     val chipShape = ContinuousRoundedCornerShape(12.dp, 0.6f)
     var activeDragBand by remember { mutableIntStateOf(-1) }
+    // A8: A — the curve and fader caps flow toward each new gain with a firm spring (0.94 / 340);
+    // the band under the finger tracks 1:1 (snap) so dragging never lags.
+    val reduceMotion = rememberSystemReduceMotion()
+    val motionTokens = AuroDs.motion
+    val animatedGains = remember {
+        List(10) { idx -> Animatable(bandGains.getOrElse(idx) { 0f }.coerceIn(-12f, 12f)) }
+    }
+    for (idx in 0 until 10) {
+        val target = bandGains.getOrElse(idx) { 0f }.coerceIn(-12f, 12f)
+        LaunchedEffect(idx, target) {
+            if (reduceMotion || activeDragBand == idx) {
+                animatedGains[idx].snapTo(target)
+            } else {
+                animatedGains[idx].animateTo(target, motionTokens.dspCurveSpec(reduceMotion))
+            }
+        }
+    }
+    val animatedGainOf: (Int) -> Float = remember(animatedGains) {
+        { idx -> animatedGains.getOrNull(idx)?.value ?: 0f }
+    }
 
     Column(
         modifier = modifier
@@ -235,13 +259,23 @@ fun AuroDsEqualizerScreen(
                     ) { preset ->
                         val selected = preset.id == activePresetId
                         val chipInteraction = remember(preset.id) { MutableInteractionSource() }
+                        val chipBg by animateColorAsState(
+                            targetValue = if (selected) Color.White else AuroDs.colors.surface,
+                            animationSpec = motionTokens.fastTintSpec(reduceMotion),
+                            label = "eqPresetChipBg"
+                        )
+                        val chipText by animateColorAsState(
+                            targetValue = if (selected) Color.Black else AuroDs.colors.textSecondary,
+                            animationSpec = motionTokens.fastTintSpec(reduceMotion),
+                            label = "eqPresetChipText"
+                        )
                         Box(
                             contentAlignment = Alignment.Center,
                             modifier = Modifier
                                 .defaultMinSize(minHeight = 36.dp)
                                 .auroPressScale(chipInteraction, pressedScale = 0.94f)
                                 .clip(chipShape)
-                                .background(if (selected) Color.White else AuroDs.colors.surface)
+                                .background(chipBg)
                                 .clickable(
                                     interactionSource = chipInteraction,
                                     indication = null,
@@ -255,7 +289,7 @@ fun AuroDsEqualizerScreen(
                                     fontSize = 13.sp,
                                     fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium
                                 ),
-                                color = if (selected) Color.Black else AuroDs.colors.textSecondary
+                                color = chipText
                             )
                         }
                     }
@@ -339,7 +373,7 @@ fun AuroDsEqualizerScreen(
                         }
                         Spacer(Modifier.width(4.dp))
                         EqResponseCurve(
-                            gains = bandGains,
+                            gainOf = animatedGainOf,
                             enabled = eqEnabled,
                             modifier = Modifier
                                 .weight(1f)
@@ -388,7 +422,7 @@ fun AuroDsEqualizerScreen(
                                 )
                                 Spacer(Modifier.height(8.dp))
                                 VerticalEqFader(
-                                    gainDb = gain,
+                                    gainDb = { animatedGainOf(idx) },
                                     enabled = eqEnabled,
                                     isDragging = isDraggingThis,
                                     onDragStateChange = { dragging ->
@@ -559,7 +593,7 @@ fun AuroDsEqualizerScreen(
 
 @Composable
 private fun EqResponseCurve(
-    gains: List<Float>,
+    gainOf: (Int) -> Float,
     enabled: Boolean,
     modifier: Modifier = Modifier
 ) {
@@ -577,29 +611,9 @@ private fun EqResponseCurve(
             val plotH = (size.height - padV * 2f).coerceAtLeast(1f)
             val zeroY = padV + plotH / 2f
 
-            val points = List(10) { idx ->
-                val g = gains.getOrElse(idx) { 0f }.coerceIn(-12f, 12f)
-                val x = padH + (idx / 9f) * plotW
-                val y = padV + ((12f - g) / 24f) * plotH
-                Offset(x, y)
-            }
-
-            // Smooth monotone cubic curve passing through all 10 band points
-            val curvePath = Path().apply {
-                moveTo(points.first().x, points.first().y)
-                for (i in 0 until points.lastIndex) {
-                    val p0 = points[i]
-                    val p1 = points[i + 1]
-                    val cx = (p0.x + p1.x) / 2f
-                    cubicTo(cx, p0.y, cx, p1.y, p1.x, p1.y)
-                }
-            }
-            val fillPath = Path().apply {
-                addPath(curvePath)
-                lineTo(points.last().x, zeroY)
-                lineTo(points.first().x, zeroY)
-                close()
-            }
+            val points = Array(10) { Offset.Zero }
+            val curvePath = Path()
+            val fillPath = Path()
             val fillBrush = Brush.verticalGradient(
                 0.0f to fillTop,
                 0.5f to fillTop.copy(alpha = fillTop.alpha * 0.45f),
@@ -616,6 +630,28 @@ private fun EqResponseCurve(
             val dotRadius = 3.dp.toPx()
 
             onDrawBehind {
+                for (idx in 0 until 10) {
+                    val g = gainOf(idx).coerceIn(-12f, 12f)
+                    val x = padH + (idx / 9f) * plotW
+                    val y = padV + ((12f - g) / 24f) * plotH
+                    points[idx] = Offset(x, y)
+                }
+
+                // Smooth monotone cubic curve passing through all 10 band points
+                curvePath.reset()
+                curvePath.moveTo(points[0].x, points[0].y)
+                for (i in 0 until points.lastIndex) {
+                    val p0 = points[i]
+                    val p1 = points[i + 1]
+                    val cx = (p0.x + p1.x) / 2f
+                    curvePath.cubicTo(cx, p0.y, cx, p1.y, p1.x, p1.y)
+                }
+                fillPath.reset()
+                fillPath.addPath(curvePath)
+                fillPath.lineTo(points.last().x, zeroY)
+                fillPath.lineTo(points[0].x, zeroY)
+                fillPath.close()
+
                 // Horizontal +12 / -12 lines
                 drawLine(gridColor, Offset(padH, padV), Offset(size.width - padH, padV), strokeWidth = 1f)
                 drawLine(gridColor, Offset(padH, padV + plotH), Offset(size.width - padH, padV + plotH), strokeWidth = 1f)
@@ -651,7 +687,7 @@ private fun EqResponseCurve(
 
 @Composable
 private fun VerticalEqFader(
-    gainDb: Float,
+    gainDb: () -> Float,
     enabled: Boolean,
     isDragging: Boolean,
     onDragStateChange: (Boolean) -> Unit,
@@ -732,7 +768,7 @@ private fun VerticalEqFader(
                     )
 
                     // Active fill from 0 dB center toward thumb
-                    val thumbY = padV + ((12f - gainDb) / 24f) * usableH
+                    val thumbY = padV + ((12f - gainDb().coerceIn(-12f, 12f)) / 24f) * usableH
                     val topY = minOf(zeroY, thumbY)
                     val botY = maxOf(zeroY, thumbY)
                     if (botY > topY) {
