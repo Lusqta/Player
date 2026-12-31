@@ -577,6 +577,10 @@ internal fun CatalogRoot(
     }
     val audioSpec = remember(currentAlbum, selectedAlbum) { sampleAudioSpec(currentAlbum, selectedAlbum) }
 
+    val lyricsDragFraction = remember { mutableFloatStateOf(0f) }
+    LaunchedEffect(showLyrics) {
+        if (showLyrics) lyricsDragFraction.floatValue = 0f
+    }
     val lyricsBackdropScale = animateFloatAsState(
         targetValue = if (showLyrics && !reduceMotion) 0.95f else 1f,
         animationSpec = if (reduceMotion) snap() else spring(dampingRatio = 1.0f, stiffness = 360f),
@@ -677,7 +681,13 @@ internal fun CatalogRoot(
                     modifier = Modifier
                         .fillMaxSize()
                         .graphicsLayer {
-                            val s = lyricsBackdropScale.value
+                            val base = lyricsBackdropScale.value
+                            val drag = lyricsDragFraction.floatValue
+                            val s = if (showLyrics) {
+                                base + (1f - base) * drag
+                            } else {
+                                maxOf(base, 1f - (1f - base) * (1f - drag))
+                            }
                             scaleX = s
                             scaleY = s
                         }
@@ -1158,6 +1168,7 @@ internal fun CatalogRoot(
                             selectedAlbum = (selectedAlbum + 1) % SAMPLE_ALBUMS.size
                         },
                         onClose = { showLyrics = false },
+                        onDragDismissFraction = { lyricsDragFraction.floatValue = it },
                         artwork = { FullBleedAlbumArtwork(album = currentAlbum) }
                     )
                 }

@@ -1,11 +1,14 @@
 package com.lucas.auro.designsystem.player
 
 import android.os.Build
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -27,8 +30,6 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.ChatBubbleOutline
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
-import androidx.compose.material.icons.rounded.Pause
-import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -36,18 +37,28 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.BlurredEdgeTreatment
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.positionChange
+import androidx.compose.ui.input.pointer.util.VelocityTracker
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -62,8 +73,12 @@ import com.lucas.auro.designsystem.glass.AuroDsOrganicGlassBox
 import com.lucas.auro.designsystem.glass.AuroDsOrganicGlassSpec
 import com.lucas.auro.designsystem.glass.auroBackdropSource
 import com.lucas.auro.designsystem.glass.rememberAuroBackdropState
+import com.lucas.auro.designsystem.motion.auroRubberBand
 import com.lucas.auro.designsystem.theme.AuroDs
 import com.lucas.auro.designsystem.theme.AuroDsAlbumAccent
+import kotlin.math.abs
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
 
 @Immutable
 data class AuroDsLyricLine(
@@ -72,9 +87,20 @@ data class AuroDsLyricLine(
     val text: String
 )
 
+private class LyricsDragHolder(
+    var travelPx: Float = 0f,
+    var settleJob: Job? = null
+)
+
+private const val LyricsRestGuardMs = 70L
+private const val LyricsFlickBackVelocity = -240f
+private const val LyricsDismissVelocity = 650f
+
 /**
  * Minimal editorial full-screen synchronized `.lrc` lyrics view (Etapa 4 — refined):
- * - Top bar only: artwork + title/artist, organic crystal Play/Pause circle, and collapse chevron.
+ * - Top bar only: glass chevron, title/artist, and organic crystal Play/Pause circle.
+ * - Dragging the top bar downward dismisses the lyrics smoothly back to the Player (1:1 tracking,
+ *   interruptible mid-flight, velocity-aware fling, flick-back cancel, upward rubber-band).
  * - Uninterrupted lyrics all the way to the bottom edge (zero bottom buttons/bars).
  * - Apple Music depth-of-field: active line crisp white; inactive lines softly faded & blurred (API 31+),
  *   switching to crisp unblurred opacity hierarchy when Reduce Motion or [reducedTransparency] is enabled.
@@ -102,11 +128,21 @@ fun AuroDsLyricsScreen(
     onPlayPause: () -> Unit = {},
     onNext: () -> Unit = {},
     onClose: () -> Unit = {},
+    onDragDismissFraction: (Float) -> Unit = {},
     modifier: Modifier = Modifier,
     artwork: @Composable () -> Unit
 ) {
     val listState = rememberLazyListState()
     val reduceMotion = rememberSystemReduceMotion()
+    val motionTokens = AuroDs.motion
+    val density = LocalDensity.current
+    val scope = rememberCoroutineScope()
+    val currentOnClose by rememberUpdatedState(onClose)
+    val currentOnDragDismissFraction by rememberUpdatedState(onDragDismissFraction)
+    val dragOffsetY = remember { Animatable(0f) }
+    val dragHolder = remember { LyricsDragHolder() }
+    val dismissThresholdPx = with(density) { 120.dp.toPx() }
+    val rubberLimitPx = with(density) { 72.dp.toPx() }
     val disableBlur = reduceMotion || reducedTransparency
     val useGlassShadow = !reducedTransparency
     val driftState = rememberAuroAmbientDriftState(animate = animateBackdrop && !reduceMotion)
@@ -132,7 +168,25 @@ fun AuroDsLyricsScreen(
         }
     }
 
-    Box(modifier = modifier.fillMaxSize()) {
+    Box(
+        modifier = modifier
+            .fillMaxSize()
+            .onSizeChanged { dragHolder.travelPx = it.height.toFloat() }
+            .graphicsLayer {
+                translationY = dragOffsetY.value
+            }
+            .drawBehind {
+                // Keep the bottom edge sealed while rubber-banding upward above rest.
+                val up = -dragOffsetY.value
+                if (up > 0.5f) {
+                    drawRect(
+                        color = albumAccent.deepBackdrop,
+                        topLeft = Offset(0f, size.height - 1f),
+                        size = Size(size.width, up + 2f)
+                    )
+                }
+            }
+    ) {
         // 1. Live atmospheric Player backdrop + calming veil recorded into lyricsBackdropState
         Box(
             modifier = Modifier
@@ -168,10 +222,97 @@ fun AuroDsLyricsScreen(
 
         Column(modifier = Modifier.fillMaxSize()) {
             // 2. Symmetric minimal top bar (7B): glass chevron on left | text-only title/artist | glass Play/Pause on right
+            // Dragging anywhere on the top bar (including the status bar inset) pulls Lyrics down back to the Player.
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier
                     .fillMaxWidth()
+                    .pointerInput(reduceMotion, dismissThresholdPx, rubberLimitPx) {
+                        val tracker = VelocityTracker()
+                        awaitEachGesture {
+                            val down = awaitFirstDown(requireUnconsumed = false)
+                            if (dragHolder.settleJob != null || dragOffsetY.value != 0f) {
+                                dragHolder.settleJob?.cancel()
+                                dragHolder.settleJob = null
+                                scope.launch { dragOffsetY.stop() }
+                            }
+                            tracker.resetTracking()
+                            tracker.addPosition(down.uptimeMillis, Offset.Zero)
+                            var totalY = 0f
+                            var raw = dragOffsetY.value
+                            var lastMoveTime = down.uptimeMillis
+                            var releaseTime = down.uptimeMillis
+                            var dragging = false
+                            var slopX = 0f
+                            var slopY = 0f
+                            val slop = viewConfiguration.touchSlop
+                            while (true) {
+                                val event = awaitPointerEvent()
+                                val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                                if (!change.pressed) {
+                                    releaseTime = change.uptimeMillis
+                                    break
+                                }
+                                val delta = change.positionChange()
+                                if (delta == Offset.Zero) continue
+                                if (!dragging) {
+                                    slopX += delta.x
+                                    slopY += delta.y
+                                    if (abs(slopX) >= slop && abs(slopX) > abs(slopY)) {
+                                        return@awaitEachGesture
+                                    }
+                                    if (abs(slopY) < slop) continue
+                                    dragging = true
+                                }
+                                change.consume()
+                                val dy = delta.y
+                                totalY += dy
+                                raw += dy
+                                val value = if (raw >= 0f) raw else -auroRubberBand(-raw, rubberLimitPx)
+                                val travel = dragHolder.travelPx.coerceAtLeast(1f)
+                                scope.launch { dragOffsetY.snapTo(value) }
+                                currentOnDragDismissFraction((value / travel).coerceIn(0f, 1f))
+                                tracker.addPosition(change.uptimeMillis, Offset(0f, totalY))
+                                lastMoveTime = change.uptimeMillis
+                            }
+                            if (!dragging && dragOffsetY.value == 0f) return@awaitEachGesture
+
+                            val vy = if (releaseTime - lastMoveTime > LyricsRestGuardMs) 0f else tracker.calculateVelocity().y
+                            val current = dragOffsetY.value
+                            val flickBack = vy < LyricsFlickBackVelocity
+                            val shouldDismiss = !flickBack && current > 0f &&
+                                (current > dismissThresholdPx || vy > LyricsDismissVelocity)
+                            if (shouldDismiss) {
+                                val target = dragHolder.travelPx.coerceAtLeast(current + 1f)
+                                var notified = false
+                                dragHolder.settleJob = scope.launch {
+                                    dragOffsetY.animateTo(
+                                        targetValue = target,
+                                        animationSpec = motionTokens.sheetDismissSpec(reduceMotion),
+                                        initialVelocity = vy.coerceAtLeast(0f)
+                                    ) {
+                                        currentOnDragDismissFraction((value / target).coerceIn(0f, 1f))
+                                        if (!notified && value >= target * 0.96f) {
+                                            notified = true
+                                            currentOnClose()
+                                        }
+                                    }
+                                    if (!notified) currentOnClose()
+                                }
+                            } else {
+                                val travel = dragHolder.travelPx.coerceAtLeast(1f)
+                                dragHolder.settleJob = scope.launch {
+                                    dragOffsetY.animateTo(
+                                        targetValue = 0f,
+                                        animationSpec = motionTokens.sheetSnapBackSpec(reduceMotion),
+                                        initialVelocity = vy
+                                    ) {
+                                        currentOnDragDismissFraction((value / travel).coerceIn(0f, 1f))
+                                    }
+                                }
+                            }
+                        }
+                    }
                     .statusBarsPadding()
                     .padding(horizontal = 16.dp, vertical = 8.dp)
             ) {
