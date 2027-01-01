@@ -10,8 +10,13 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.derivedStateOf
@@ -39,6 +44,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.lerp
@@ -278,6 +284,13 @@ fun AuroDsPlayerTransitionHost(
         val fullWidthPx = constraints.maxWidth.toFloat()
         val fullHeightPx = constraints.maxHeight.toFloat()
         val heroHeightPx = fullHeightPx * 0.78f
+        val maxBleedPxCap = with(density) { 48.dp.toPx() }
+        val statusTopPx = WindowInsets.statusBars.getTop(density).toFloat().coerceIn(0f, maxBleedPxCap)
+        val squareSizeFullPx = minOf(fullWidthPx, heroHeightPx)
+        val targetTopBleedPx = statusTopPx.coerceIn(
+            0f,
+            ((heroHeightPx - squareSizeFullPx).coerceAtLeast(0f) * 0.25f).coerceAtMost(maxBleedPxCap)
+        )
         val miniMarginPx = with(density) { miniMarginDp.toPx() }
         val miniHeightPx = with(density) { miniHeightDp.toPx() }
         val miniGapPx = with(density) { miniGapDp.toPx() }
@@ -564,9 +577,14 @@ fun AuroDsPlayerTransitionHost(
                                 modifier = Modifier.fillMaxSize()
                             ) {
                                 Box(modifier = Modifier.fillMaxSize()) {
+                                    val currentTopBleedPx = if (reduceMotion) targetTopBleedPx else targetTopBleedPx * tailP
+                                    val crispSquareDp = with(density) { minOf(artW, artH).toDp() }
                                     Box(
                                         modifier = Modifier
-                                            .fillMaxSize()
+                                            .align(Alignment.TopCenter)
+                                            .width(crispSquareDp)
+                                            .height(crispSquareDp)
+                                            .offset { IntOffset(0, currentTopBleedPx.roundToInt()) }
                                             .graphicsLayer {
                                                 val melt = if (reduceMotion) 1f else smoothstep(0.40f, 0.76f, sheetState.progress)
                                                 alpha = 1f - melt
@@ -577,6 +595,7 @@ fun AuroDsPlayerTransitionHost(
                                     if (reduceMotion || p > 0.38f) {
                                         AuroDsPlayerHeroMelt(
                                             reducedTransparency = reducedTransparency,
+                                            topBleedPx = currentTopBleedPx,
                                             modifier = Modifier
                                                 .fillMaxSize()
                                                 .graphicsLayer {
